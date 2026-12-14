@@ -1,0 +1,24 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {playToggle} from '../lib/sound';
+import {Modal,Badge,Empty,Field,PageHead,Pri,Avatar,DataTable,Tr,Td} from './ui';
+function UserForm({crm,u,onClose,onDone}){
+ const [f,setF]=useState({name:'',email:'',password:'',role:'sales'}),[pw,setPw]=useState(''),[e,setE]=useState(''),s=k=>x=>setF({...f,[k]:x.target.value});
+ const go=async()=>{try{if(u)await crm.api('/users/'+u.id,{method:'PATCH',body:{password:pw}});else await crm.api('/users',{method:'POST',body:f});onDone()}catch(x){setE(x.msg||'Failed to save')}};
+ return <Modal title={u?`Reset password: ${u.name}`:'New User'} onClose={onClose}>
+  {u?<Field l="New password * (minimum 8 characters)"><input className="form-control" type="text" value={pw} onChange={x=>setPw(x.target.value)} autoFocus/></Field>:<>
+   <Field l="Name * (displayed as owner name)"><input className="form-control" value={f.name} onChange={s('name')} autoFocus/></Field>
+   <Field l="Email *"><input className="form-control" type="email" value={f.email} onChange={s('email')}/></Field>
+   <Field l="Password * (minimum 8 characters)"><input className="form-control" type="text" value={f.password} onChange={s('password')}/></Field>
+   <Field l="Role"><select className="form-select" value={f.role} onChange={s('role')}><option value="sales">Sales</option><option value="admin">Admin</option></select></Field></>}
+  {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save</button></Modal>}
+export default function Users({crm}){
+ const [rows,setRows]=useState(null),[nw,setNw]=useState(false),[rp,setRp]=useState(null),[e,setE]=useState('');
+ const ld=async()=>{try{setRows((await crm.api('/users')).users);setE('')}catch(x){setE(x.msg||'Failed to load users')}};
+ useEffect(()=>{ld()},[]);
+ const done=()=>{setNw(false);setRp(null);ld();crm.refresh()};
+ const tog=async u=>{try{await crm.api('/users/'+u.id,{method:'PATCH',body:{active:!u.active}});playToggle(!u.active);done()}catch(x){setE(x.msg)}};
+ return <><PageHead title="Users" count={rows?.length}><Pri i="user-plus" onClick={()=>setNw(true)}>Add User</Pri></PageHead>
+  {e&&<p className="text-danger fw-medium">{e}</p>}
+  {rows?(rows.length?<DataTable head={['User','Email','Role','Status','Action']}>{rows.map(u=><Tr key={u.id}><Td><span className="d-flex align-items-center"><Avatar n={u.name}/>{u.name}</span></Td><Td>{u.email}</Td><Td><span className={'badge badge-soft-'+(u.role==='admin'?'primary':'info')}>{u.role}</span></Td><Td><span className={'badge badge-soft-'+(u.active?'success':'danger')}>{u.active?'Active':'Inactive'}</span></Td><Td><div className="d-flex gap-2"><button className="btn btn-sm btn-outline-light shadow" onClick={()=>setRp(u)}>Reset password</button><button data-sound="none" className="btn btn-sm btn-outline-light shadow" disabled={u.id===crm.me?.id} onClick={()=>tog(u)}>{u.active?'Deactivate':'Activate'}</button></div></Td></Tr>)}</DataTable>:<div className="card"><Empty t="No users found."/></div>):<div className="center"><div className="spin"/></div>}
+  {nw&&<UserForm crm={crm} onClose={()=>setNw(false)} onDone={done}/>}{rp&&<UserForm crm={crm} u={rp} onClose={()=>setRp(null)} onDone={done}/>}</>}

@@ -1,0 +1,83 @@
+'use client';
+import {useEffect,useState} from 'react';
+import dynamic from 'next/dynamic';
+import {usePathname} from 'next/navigation';
+import {useCRM,USE_API} from '../lib/store';
+import {preloadPage,preloadLeadDetail} from '../lib/preload';
+import {PageSkeleton,Avatar} from '../components/ui';
+import Bell from '../components/Bell';
+import WhatsAppIcon from '../components/WhatsAppIcon';
+import HeaderSearch from '../components/HeaderSearch';
+import ProfileMenu from '../components/ProfileMenu';
+import {installUiSounds,playSidebar,playResize,playReveal} from '../lib/sound';
+
+const Skel=()=><PageSkeleton/>;
+const retry=(fn,n=2)=>fn().catch(e=>n>0?new Promise(r=>setTimeout(r,250)).then(()=>retry(fn,n-1)):Promise.reject(e));
+const Dashboard=dynamic(()=>retry(()=>import('../components/Dashboard')),{loading:Skel});
+const Leads=dynamic(()=>retry(()=>import('../components/Leads')),{loading:Skel});
+const Pipeline=dynamic(()=>retry(()=>import('../components/Pipeline')),{loading:Skel});
+const LeadDetail=dynamic(()=>retry(()=>import('../components/LeadDetail')),{loading:Skel});
+const FollowUps=dynamic(()=>retry(()=>import('../components/FollowUps')),{loading:Skel});
+const Calls=dynamic(()=>retry(()=>import('../components/Calls')),{loading:Skel});
+const NumberTree=dynamic(()=>retry(()=>import('../components/NumberTree')),{loading:Skel});
+const Billing=dynamic(()=>retry(()=>import('../components/Billing')),{loading:Skel});
+const TeamNumbers=dynamic(()=>retry(()=>import('../components/TeamNumbers')),{loading:Skel});
+const WhatsApp=dynamic(()=>retry(()=>import('../components/WhatsApp')),{loading:Skel});
+const AdReport=dynamic(()=>retry(()=>import('../components/AdReport')),{loading:Skel});
+const Integrations=dynamic(()=>retry(()=>import('../components/Integrations')),{loading:Skel});
+const Login=dynamic(()=>retry(()=>import('../components/Login')),{loading:Skel});
+const CallBar=dynamic(()=>retry(()=>import('../components/CallBar')),{ssr:false});
+const NAV=[['dashboard','Dashboard','dashboard'],['leads','Leads','chart-arcs'],['inbox','WhatsApp Inbox','brand-whatsapp'],['pipeline','Pipeline','timeline-event-exclamation'],['follow','Follow-ups','calendar-time'],['calls','Calls','phone-call'],['tree','Number Tree','hierarchy'],['billing','Billing','file-invoice'],['adreport','Ad Report','chart-bar'],['users','Team & Numbers','user-shield'],['integrations','Integrations','settings']];
+const V={dashboard:Dashboard,leads:Leads,pipeline:Pipeline,follow:FollowUps,calls:Calls,tree:NumberTree,billing:Billing,users:TeamNumbers,inbox:WhatsApp,adreport:AdReport,integrations:Integrations};
+const SLUG={dashboard:'dashboard',leads:'leads',inbox:'whatsapp-inbox',pipeline:'pipeline',follow:'follow-ups',calls:'calls',tree:'number-tree',billing:'billing',adreport:'ad-report',users:'team-numbers',integrations:'integrations'};
+const BY_SLUG=Object.fromEntries(Object.entries(SLUG).map(([k,v])=>[v,k]));
+const parsePath=p=>{const s=String(p||'/').replace(/^\/+|\/+$/g,'').split('/').filter(Boolean);if(!s.length)return{pg:'dashboard',lid:null};if(s[0]==='leads'&&s[1])return{pg:'leads',lid:s[1]};return{pg:BY_SLUG[s[0]]||'dashboard',lid:null}};
+export default function Page(){
+ const path=usePathname(),init=parsePath(path);
+ const crm=useCRM(),[pg,setPg]=useState(init.pg),[nav,setNav]=useState(false),[lid,setLid]=useState(init.lid),[flt,setFlt]=useState({}),[sideW,setSideW]=useState(252),[resizing,setResizing]=useState(false),[tip,setTip]=useState(null);
+ useEffect(()=>{try{const w=Number(localStorage.getItem('crm_side_w'));if(w>=72&&w<=340)setSideW(w<135?72:w)}catch{}},[]);
+ useEffect(()=>{const sync=()=>{const x=parsePath(window.location.pathname);setPg(x.pg);setLid(x.lid)};window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[]);
+ useEffect(()=>installUiSounds(),[]);
+ useEffect(()=>{if(!crm.loading&&!crm.needLogin)playReveal()},[pg,lid,crm.loading,crm.needLogin]);
+ useEffect(()=>{if(!nav)return;const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27)setNav(false)};document.addEventListener('keydown',k,true);return()=>document.removeEventListener('keydown',k,true)},[nav]);
+ const pushUrl=u=>{if(typeof window!=='undefined'&&window.location.pathname!==u)window.history.pushState(null,'',u)};
+ if(crm.loading)return <div className="p-4"><PageSkeleton/></div>;
+ if(crm.needLogin)return <Login crm={crm}/>;
+ const adm=crm.isAdmin,menu=NAV.filter(n=>adm||!['users','adreport','integrations'].includes(n[0])).filter(n=>USE_API||!['users','inbox','adreport','integrations'].includes(n[0]));
+ const curPg=menu.some(m=>m[0]===pg)?pg:'dashboard';
+ const go=(p,f={})=>{setPg(p);setFlt(f);setLid(null);setNav(false);pushUrl('/'+(SLUG[p]||'dashboard'));if(USE_API&&p==='calls')crm.refresh?.()};
+ const openLead=id=>{if(id)preloadLeadDetail();setLid(id);if(id)pushUrl('/leads/'+id);else pushUrl('/'+(SLUG[curPg]||'dashboard'))};
+ const View=V[curPg];
+ const collapsed=sideW<=120;
+ const setWidth=(w,fromW=sideW)=>{const n=w<=120?72:Math.min(340,Math.max(121,Math.round(w)));setSideW(n);try{localStorage.setItem('crm_side_w',String(n))}catch{}if((fromW<=120)!==(n<=120))playSidebar(n>120);return n};
+ const startResize=e=>{
+  if(e.button&&e.button!==0)return;
+  e.preventDefault();setResizing(true);setTip(null);
+  const startW=sideW;let lastSndW=startW,lastSndT=0;
+  const move=ev=>{const w=Math.min(340,Math.max(72,Math.round(ev.clientX)));setSideW(w);const t=performance.now();if(Math.abs(w-lastSndW)>=12&&t-lastSndT>=95){playResize(w>lastSndW);lastSndW=w;lastSndT=t}};
+  const up=ev=>{
+   window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+   setResizing(false);
+   const x=Math.round(ev.clientX);
+   if(startW<=120&&x>92&&x<=150){setWidth(215,startW);return}
+   setWidth(x,startW);
+  };
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+ };
+ const showTip=(e,text)=>{if(!collapsed||window.innerWidth<992)return;const r=e.currentTarget.getBoundingClientRect();setTip({text,top:r.top+r.height/2})};
+ const doLogout=()=>{if(!crm.pending||window.confirm(crm.pending+' change(s) have not been saved to the server yet. Logging out will discard them. Are you sure you want to log out?'))crm.logout()};
+ return <div className={'main-wrapper'+(resizing?' resizing':'')} style={{'--sidenav-width':sideW+'px'}}>
+  <header className="navbar-header"><div className="page-container topbar-menu"><div className="d-flex align-items-center gap-2 flex-shrink-0"><button className="btn topbar-link d-lg-none" onClick={()=>setNav(true)} aria-label="Menu"><i className="ti ti-menu-deep fs-20"/></button><img src="/logo.png" alt="StarChain Labs" className="crm-header-logo d-lg-none"/></div>
+   <HeaderSearch crm={crm} openLead={openLead} go={go}/>
+   <div className="d-flex align-items-center gap-2 flex-shrink-0">{crm.busy&&<small className="text-muted">Syncing…</small>}{USE_API&&<Bell crm={crm} openLead={openLead}/>}<ProfileMenu crm={crm} go={go} onLogout={doLogout} useApi={USE_API}/></div></div></header>
+  <div className={'sidebar'+(nav?' open':'')+(collapsed?' collapsed':'')} id="sidebar"><div className="sidebar-logo"><a className="logo logo-normal"><img src="/logo.png" alt="StarChain Labs" className="crm-sidebar-logo"/></a><button className="sidebar-close border-0 bg-transparent p-0 d-lg-none" onClick={()=>setNav(false)} aria-label="Close"><i className="ti ti-x"/></button></div>
+   <div className="sidebar-inner"><div id="sidebar-menu" className="sidebar-menu"><ul><li className="menu-title"><span>CRM</span></li><li><ul>{menu.map(([k,l,i])=><li key={k} className="submenu"><a className={curPg===k&&!lid?'active':''} onClick={()=>go(k)} onMouseEnter={e=>{preloadPage(k);showTip(e,l)}} onTouchStart={()=>preloadPage(k)} onMouseLeave={()=>setTip(null)} onFocus={e=>{preloadPage(k);showTip(e,l)}} onBlur={()=>setTip(null)} role="button" tabIndex={0} aria-label={l} onKeyDown={e=>e.key==='Enter'&&go(k)}><i className={k==='inbox'?'':'ti ti-'+i}>{k==='inbox'&&<WhatsAppIcon/>}</i><span>{l}</span></a></li>)}</ul></li></ul></div></div>
+   {crm.me&&<div className="crm-side-profile"><div onMouseEnter={e=>showTip(e,`${crm.me.name} (${crm.me.role})`)} onMouseLeave={()=>setTip(null)}><Avatar n={crm.me.name}/></div><div className="min-width-0 crm-side-user" style={{flex:1}}><div className="fw-semibold text-truncate fs-14">{crm.me.name}</div><small className="text-muted text-capitalize d-block">{crm.me.role}</small></div><button type="button" className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={doLogout} onMouseEnter={e=>showTip(e,'Logout')} onMouseLeave={()=>setTip(null)} aria-label="Logout"><i className="ti ti-arrow-bar-to-left"/></button></div>}
+   <div className="crm-side-resizer" onPointerDown={startResize} onDoubleClick={()=>setWidth(collapsed?252:72)} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · Double-click to collapse/expand"/>
+   <button type="button" data-sound="none" className="crm-side-toggle" onClick={()=>setWidth(collapsed?252:72)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'}><i className={'ti ti-chevron-'+(collapsed?'right':'left')}/></button></div>
+  {collapsed&&tip&&<div className="crm-side-tip" style={{top:tip.top,left:sideW+10}}>{tip.text}</div>}
+  {nav&&<div className="sidebar-overlay" onClick={()=>setNav(false)}/>}
+  <div className="page-wrapper"><div className="content">
+   {crm.offline&&<div className="alert alert-warning d-flex justify-content-between align-items-center gap-2 flex-wrap"><span><i className="ti ti-alert-triangle me-1"/>Unable to connect to the server. Working with local data{crm.pending?` (${crm.pending} change(s) pending sync)`:''}. Will retry automatically.</span><button className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={crm.retry}><i className="ti ti-refresh me-1"/>Retry</button></div>}
+   {crm.err&&<div className="alert alert-warning d-flex justify-content-between align-items-center">{crm.err}<button className="btn btn-sm border-0" onClick={()=>crm.setErr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
+   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt}/>}</div></div></div><CallBar crm={crm} openLead={openLead}/></div>}

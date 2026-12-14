@@ -1,0 +1,356 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen } from "../lib/store";
+import { useDebounce, usePagination } from "../lib/hooks";
+import { preloadLeadDetail } from "../lib/preload";
+import {
+  Modal,
+  Badge,
+  Empty,
+  Field,
+  PageHead,
+  Btn,
+  Pri,
+  Search,
+  Avatar,
+  DataTable,
+  Tr,
+  Td,
+  PaginationBar,
+  PhoneInput,
+  fmtPhone,
+} from "./ui";
+import { EstimateModal, LeadImportModal } from "./Modals";
+export function LeadForm({ crm, lead, onClose }) {
+  const [f, setF] = useState({
+      name: lead?.name || "",
+      phone: lead?.phone || "",
+      email: lead?.email || "",
+      line: lead?.line ?? 0,
+      owner: lead?.owner || (crm.me?.role === "sales" ? crm.me.name : OWNERS[0]),
+      value: lead?.value || "",
+      follow: lead?.follow || "",
+      source: lead?.source || "Manual",
+    }),
+    [e, setE] = useState("");
+  const s = (k) => (x) => setF({ ...f, [k]: x.target.value });
+  const go = () => {
+    const p = last10(f.phone);
+    if (!f.name.trim()) return setE("Enter a name");
+    if (p.length !== 10) return setE("Enter a 10-digit phone number");
+    const d = crm.leads.find((l) => l.id !== lead?.id && last10(l.phone) === p);
+    if (d) return setE(`This number already exists: ${d.name} (${d.owner})`);
+    if (lead) {
+      if (
+        !crm.updateLead(lead.id, {
+          name: f.name.trim(),
+          phone: p,
+          email: f.email.trim(),
+          owner: f.owner,
+          value: +f.value || 0,
+          ...(f.follow ? { follow: f.follow } : {}),
+        })
+      )
+        return;
+      onClose();
+      return;
+    }
+    if (
+      !crm.addLead({
+        ...f,
+        name: f.name.trim(),
+        phone: p,
+        email: f.email.trim(),
+        line: +f.line,
+        value: +f.value || 0,
+      })
+    )
+      return;
+    onClose();
+  };
+  return (
+    <Modal title={lead ? `Edit Lead — ${lead.name}` : "Add Lead"} onClose={onClose}>
+      <Field l="Name *">
+        <input
+          className="form-control"
+          value={f.name}
+          onChange={s("name")}
+          autoFocus
+        />
+      </Field>
+      <Field l="Phone *">
+        <PhoneInput
+          value={f.phone}
+          onChange={(v) => setF({ ...f, phone: v })}
+        />
+      </Field>
+      <Field l="Email (for PDF estimates & invoices)">
+        <input
+          className="form-control"
+          type="email"
+          placeholder="client@example.com"
+          value={f.email}
+          onChange={s("email")}
+        />
+      </Field>
+      <Field l="WhatsApp number (received on)">
+        <select className="form-select" value={f.line} onChange={s("line")}>
+          {LINES.map((n, i) => (
+            <option key={n} value={i}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field l="Owner">
+        <select
+          className="form-select"
+          value={f.owner}
+          onChange={s("owner")}
+          disabled={crm.me?.role === "sales"}
+        >
+          {OWNERS.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      </Field>
+      <Field l="Source">
+        <select className="form-select" value={f.source} onChange={s("source")}>
+          {[
+            "Meta Ad",
+            "WhatsApp",
+            "Call",
+            "Referral",
+            "Website",
+            "Walk-in",
+            "Manual",
+            "Other",
+          ].map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      </Field>
+      <Field l="Deal value (₹)">
+        <input
+          className="form-control"
+          type="number"
+          min="0"
+          value={f.value}
+          onChange={s("value")}
+        />
+      </Field>
+      <Field l="Next follow-up">
+        <input
+          className="form-control"
+          type="date"
+          min={day()}
+          value={f.follow}
+          onChange={s("follow")}
+        />
+      </Field>
+      {e && <p className="text-danger fw-medium">{e}</p>}
+      <button className="btn btn-primary" onClick={go}>
+        {lead ? "Save Changes" : "Create Lead"}
+      </button>
+    </Modal>
+  );
+}
+export default function Leads({ crm, openLead, filter }) {
+  const [q, setQ] = useState(""),
+    [o, setO] = useState(filter?.owner || ""),
+    [st, setSt] = useState(filter?.stage || ""),
+    [nw, setNw] = useState(false),
+    [ed, setEd] = useState(null),
+    [imp, setImp] = useState(false),
+    [est, setEst] = useState(null),
+    t = day();
+  useEffect(() => {
+    setO(filter?.owner || "");
+    setSt(filter?.stage || "");
+  }, [filter?.owner, filter?.stage]);
+  const dq = useDebounce(q, 160);
+  const payByLead = useMemo(() => {
+    const m = new Map();
+    for (const p of crm.payments || []) {
+      const cur = m.get(p.leadId) || { total: 0, latest: p };
+      cur.total += +p.amount || 0;
+      m.set(p.leadId, cur);
+    }
+    return m;
+  }, [crm.payments]);
+  const estLeads = useMemo(() => {
+    const s = new Set();
+    for (const d of crm.inv || []) if (d.type === "Estimate") s.add(d.leadId);
+    return s;
+  }, [crm.inv]);
+  const rows = useMemo(() => {
+    const ql = dq.trim().toLowerCase();
+    return crm.leads.filter(
+      (l) =>
+        (!o || l.owner === o) &&
+        (!st || l.stage === st) &&
+        (!ql || (l.name + " " + l.phone + " " + (l.email || "")).toLowerCase().includes(ql)),
+    );
+  }, [crm.leads, o, st, dq]);
+  const pg = usePagination(rows, 20);
+  return (
+    <>
+      <PageHead title="Leads" count={crm.leads.length}>
+        <Btn
+          i="package-export"
+          onClick={() =>
+            csv("leads.csv", [
+              ["Name", "Phone", "Owner", "Stage", "Value", "Follow-up"],
+              ...rows.map((l) => [
+                l.name,
+                l.phone,
+                l.owner,
+                l.stage,
+                l.value,
+                l.follow,
+              ]),
+            ])
+          }
+        >
+          Export
+        </Btn>
+        <Btn i="upload" onClick={() => setImp(true)}>
+          Import
+        </Btn>
+        <Pri onClick={() => setNw(true)}>Add Lead</Pri>
+      </PageHead>
+      <div className="d-flex align-items-center gap-2 flex-wrap mb-3">
+        <Search
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          ph="Search by name or phone"
+        />
+        <select
+          className="form-select w-auto"
+          aria-label="Owner"
+          value={o}
+          onChange={(e) => setO(e.target.value)}
+        >
+          <option value="">All owners</option>
+          {OWNERS.map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+        <select
+          className="form-select w-auto"
+          aria-label="Stage"
+          value={st}
+          onChange={(e) => setSt(e.target.value)}
+        >
+          <option value="">All stages</option>
+          {STAGES.map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+      </div>
+      {rows.length ? (
+        <>
+          <DataTable
+            head={["Lead", "Phone", "Owner", "Stage", "Value", "Payments", "Follow-up", "Action"]}
+          >
+            {pg.pagedItems.map((l) => {
+              const pi = payByLead.get(l.id);
+              const paid = pi?.total || 0;
+              const lp0 = pi?.latest;
+              const hasEst = estLeads.has(l.id);
+              return (
+              <Tr key={l.id} onClick={() => openLead(l.id)}>
+                <Td>
+                  <span className="d-flex align-items-center" onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}>
+                    <Avatar n={l.name} />
+                    {l.name}
+                  </span>
+                </Td>
+              <Td>
+                <span className="d-inline-flex align-items-center gap-2">
+                  {fmtPhone(l.phone)}
+                  <a
+                    href={`tel:+91${last10(l.phone)}`}
+                    className="btn btn-sm btn-outline-light shadow px-2 py-1"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      crm.startCall?.(l);
+                    }}
+                    aria-label={`Call ${l.name}`}
+                    title="Call"
+                  >
+                    <i className="ti ti-phone-call text-success" />
+                  </a>
+                </span>
+              </Td>
+              <Td>{l.owner}</Td>
+              <Td>
+                <Badge s={l.stage} />
+              </Td>
+              <Td>{inr(l.value)}</Td>
+                <Td>
+                  {paid > 0 ? (
+                    <div>
+                      <b className="text-success">{inr(paid)}</b>
+                      {lp0?.note && <small className="d-block text-muted">{lp0.note}</small>}
+                      <small className="d-block text-muted">{new Date(lp0.at).toLocaleDateString("en-IN")}</small>
+                    </div>
+                  ) : (
+                    <span className="text-muted">-</span>
+                  )}
+                </Td>
+              <Td
+                className={
+                  isOpen(l) && l.follow && l.follow < t
+                    ? "text-danger fw-medium"
+                    : ""
+                }
+              >
+                {l.follow || "-"}
+              </Td>
+              <Td>
+                <div className="d-flex align-items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-light shadow"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEd(l);
+                    }}
+                    title="Edit Lead"
+                    aria-label={`Edit ${l.name}`}
+                  >
+                    <i className="ti ti-edit" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-light shadow"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEst(l);
+                    }}
+                    title={hasEst ? "Edit Estimate" : "Create Estimate"}
+                  >
+                    <i className="ti ti-file-report me-1" />
+                    {hasEst ? "Edit Estimate" : "Estimate"}
+                  </button>
+                </div>
+              </Td>
+            </Tr>
+            );
+          })}
+          </DataTable>
+          <PaginationBar page={pg.page} totalPages={pg.totalPages} total={pg.total} pageSize={pg.pageSize} onPage={pg.setPage} onPageSize={pg.setPageSize} />
+        </>
+      ) : (
+        <div className="card">
+          <Empty t="No leads found." />
+        </div>
+      )}
+      {nw && <LeadForm crm={crm} onClose={() => setNw(false)} />}
+      {ed && <LeadForm crm={crm} lead={ed} onClose={() => setEd(null)} />}
+      {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}
+      {est && <EstimateModal lead={est} crm={crm} onClose={() => setEst(null)} />}
+    </>
+  );
+}

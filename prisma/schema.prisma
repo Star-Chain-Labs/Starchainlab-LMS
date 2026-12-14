@@ -1,0 +1,236 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// MongoDB (Atlas). Mongo me SQL-migration nahi hoti: `npm run db:push` collections + unique indexes bana deta hai.
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(cuid()) @map("_id")
+  name         String     @unique
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  role         String     @default("sales") // admin | sales
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  leads        Lead[]
+  activities   Activity[]
+  documents    Document[]
+  payments     Payment[]
+  numbers      WaNumber[]
+
+  @@map("users")
+}
+
+// Business WhatsApp numbers. idx = UI me "line" (0,1,2..). Owner = is number par aaye naye customer ka default owner.
+model WaNumber {
+  id            String  @id @default(cuid()) @map("_id")
+  idx           Int     @unique
+  label         String  @default("")
+  display       String  // jaise 98260 00001
+  phoneNumberId  String  @default("") @map("phone_number_id") // Meta WhatsApp Phone Number ID
+  callyzerApiKey String  @default("") @map("callyzer_api_key")
+  callyzerBaseUrl String @default("") @map("callyzer_base_url")
+  ownerId        String? @map("owner_id")
+  owner         User?   @relation(fields: [ownerId], references: [id])
+  active        Boolean @default(true)
+
+  @@map("wa_numbers")
+}
+
+model Lead {
+  id            String     @id @map("_id")
+  name          String
+  phone         String     @unique // last 10 digit => duplicate rule DB index se bhi
+  email         String     @default("")
+  ownerId       String     @map("owner_id")
+  owner         User       @relation(fields: [ownerId], references: [id])
+  stage         String     @default("New")
+  value         Int        @default(0)
+  follow        String     @default("") // YYYY-MM-DD (IST), Won/Lost me khaali
+  source        String     @default("Manual")
+  adId          String     @default("") @map("ad_id") // Meta Click-to-WhatsApp referral se (pehli baar wala)
+  waNumberIndex Int        @default(0) @map("wa_number_index")
+  u             BigInt
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+  activities    Activity[]
+  documents     Document[]
+  payments      Payment[]
+  messages      WaMessage[]
+  calls         Call[]
+
+  @@index([ownerId])
+  @@index([stage])
+  @@map("leads")
+}
+
+model Activity {
+  id           String   @id @map("_id")
+  leadId       String   @map("lead_id")
+  lead         Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type         String // chat | call | note | stage
+  text         String
+  recordingUrl String   @default("") @map("recording_url")
+  source       String   @default("manual") // manual | whatsapp | callyzer | sheet
+  byId         String?  @map("by_id")
+  by           User?    @relation(fields: [byId], references: [id], onDelete: SetNull)
+  byName       String   @default("") @map("by_name")
+  at           DateTime @default(now())
+  u            BigInt
+
+  @@index([leadId, at])
+  @@map("activities")
+}
+
+model Document {
+  id          String    @id @map("_id")
+  leadId      String    @map("lead_id")
+  lead        Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type        String // Estimate | Invoice
+  amount      Int
+  status      String    @default("Draft") // Draft | Sent | Converted | Paid
+  at          DateTime  @default(now())
+  paidAt      DateTime? @map("paid_at")
+  createdById String?   @map("created_by_id")
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  payments    Payment[]
+  u           BigInt
+
+  @@index([leadId])
+  @@map("documents")
+}
+
+model Payment {
+  id         String   @id @map("_id")
+  leadId     String   @map("lead_id")
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  documentId String   @map("document_id")
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  amount     Int
+  method     String   @default("Other") // Cash | UPI | Bank | Card | Cheque | Other
+  note       String   @default("")
+  at         DateTime @default(now())
+  byId       String?  @map("by_id")
+  by         User?    @relation(fields: [byId], references: [id], onDelete: SetNull)
+  u          BigInt
+
+  @@index([documentId])
+  @@index([leadId])
+  @@map("payments")
+}
+
+// WhatsApp messages (customer <-> business). waMessageId unique => duplicate webhook ignore.
+model WaMessage {
+  id            String   @id @default(cuid()) @map("_id")
+  waMessageId   String   @unique @map("wa_message_id")
+  leadId        String   @map("lead_id")
+  lead          Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  numberIdx     Int      @map("number_idx")
+  phoneNumberId String   @map("phone_number_id")
+  customerWa    String   @map("customer_wa") // customer ka WhatsApp ID (country code ke saath)
+  direction     String // in | out
+  echo          Boolean  @default(false) // business app se bheja gaya (smb_message_echoes)
+  kind          String   @default("text")
+  body          String   @default("")
+  adId          String   @default("") @map("ad_id")
+  status        String   @default("")
+  at            DateTime
+  u             BigInt
+
+  @@index([leadId, at])
+  @@index([numberIdx, at])
+  @@map("wa_messages")
+}
+
+// Callyzer call log. AI: transcript -> summaryDraft -> (salesperson confirm) -> summaryFinal
+model Call {
+  id            String    @id @default(cuid()) @map("_id")
+  callyzerId    String    @unique @map("callyzer_id")
+  leadId        String?   @map("lead_id")
+  lead          Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  empNumber     String    @default("") @map("emp_number")
+  clientNumber  String    @map("client_number") // last 10 digit
+  direction     String // Incoming | Outgoing | Missed | Rejected
+  duration      Int       @default(0)
+  at            DateTime
+  recordingUrl  String    @default("") @map("recording_url")
+  driveFileId   String    @default("") @map("drive_file_id")
+  note          String    @default("")
+  transcript    String    @default("")
+  summaryDraft  String    @default("") @map("summary_draft")
+  summaryFinal  String    @default("") @map("summary_final")
+  summaryStatus String    @default("none") @map("summary_status") // none | pending | draft | final | failed
+  confirmedById String?   @map("confirmed_by_id")
+  confirmedAt   DateTime? @map("confirmed_at")
+  aiError       String    @default("") @map("ai_error")
+  u             BigInt
+
+  @@index([leadId, at])
+  @@index([clientNumber, at])
+  @@map("calls")
+}
+
+// Background queue (Mongo me). Worker /api/cron se chalta hai.
+model Job {
+  id        String    @id @default(cuid()) @map("_id")
+  type      String // call_ai
+  refId     String    @map("ref_id")
+  status    String    @default("queued") // queued | running | done | failed
+  attempts  Int       @default(0)
+  runAfter  DateTime  @default(now()) @map("run_after")
+  startedAt DateTime? @map("started_at")
+  error     String    @default("")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([status, runAfter])
+  @@unique([type, refId])
+  @@map("jobs")
+}
+
+model Notification {
+  id     String   @id @default(cuid()) @map("_id")
+  key    String   @unique // dedupe (ek din me ek hi reminder)
+  userId String   @map("user_id")
+  kind   String // overdue | admin_digest
+  leadId String?  @map("lead_id")
+  text   String
+  read   Boolean  @default(false)
+  at     DateTime @default(now())
+
+  @@index([userId, read, at])
+  @@map("notifications")
+}
+
+model Setting {
+  key       String   @id @map("_id")
+  value     String   @default("")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+// Meta Marketing API se: ad -> adset -> campaign naam + spend (account currency me, lifetime)
+model MetaAd {
+  id           String   @id @default(cuid()) @map("_id")
+  adId         String   @unique @map("ad_id")
+  name         String   @default("")
+  adsetId      String   @default("") @map("adset_id")
+  adsetName    String   @default("") @map("adset_name")
+  campaignId   String   @default("") @map("campaign_id")
+  campaignName String   @default("") @map("campaign_name")
+  status       String   @default("")
+  spend        Float    @default(0)
+  impressions  Int      @default(0)
+  clicks       Int      @default(0)
+  metaLeads    Int      @default(0) @map("meta_leads")
+  currency     String   @default("")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([campaignId])
+  @@map("meta_ads")
+}

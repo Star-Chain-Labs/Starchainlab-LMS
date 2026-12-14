@@ -1,0 +1,106 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import {COUNTRIES} from '../lib/countries';
+export const STG={New:['info','rgb(13,202,240)'],Contacted:['warning','rgb(247,185,36)'],Interested:['primary','rgb(228,31,7)'],Proposal:['secondary','rgb(123,75,214)'],Won:['success','rgb(25,157,91)'],Lost:['danger','rgb(100,100,100)']};
+const DS={Draft:'secondary',Sent:'info',Converted:'warning',Paid:'success',Estimate:'warning',Invoice:'info'};
+export const Badge=({s})=><span className={'badge badge-soft-'+(STG[s]?.[0]||DS[s]||'secondary')}>{s}</span>;
+const CL=['info','danger','success','warning','primary'];
+export const Avatar=({n=''})=>{const c=CL[(n.charCodeAt(0)||0)%5];return <span className={`avatar rounded-circle bg-soft-${c} flex-shrink-0 me-2`}><span className={'avatar-title text-'+c}>{n.slice(0,2).toUpperCase()}</span></span>};
+export function Modal({title,onClose,children}){
+ useEffect(()=>{const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27){e.preventDefault();onClose?.()}};document.addEventListener('keydown',k,true);return()=>document.removeEventListener('keydown',k,true)},[onClose]);
+ return <div className="crm-ov" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="card crm-md mb-0" role="dialog" aria-label={title}><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">{title}</h5><button className="btn btn-icon btn-sm btn-outline-light" onClick={onClose} aria-label="Close"><i className="ti ti-x"/></button></div><div className="card-body">{children}</div></div></div>}
+export const Empty=({t,children})=><div className="text-center text-muted p-4"><i className="ti ti-box fs-24 d-block mb-2"/><p className="mb-2">{t}</p>{children}</div>;
+export const Field=({l,children})=><div className="mb-3"><label className="form-label">{l}</label>{children}</div>;
+export const PageHead=({title,count,children})=><div className="d-flex align-items-center justify-content-between gap-2 mb-4 flex-wrap"><div><h4 className="mb-1">{title}{count!=null&&<span className="badge badge-soft-primary ms-2">{count}</span>}</h4><nav aria-label="breadcrumb"><ol className="breadcrumb mb-0 p-0"><li className="breadcrumb-item">Home</li><li className="breadcrumb-item active">{title}</li></ol></nav></div><div className="gap-2 d-flex align-items-center flex-wrap">{children}</div></div>;
+export const Btn=({i,children,...p})=><button className="btn btn-outline-light shadow" {...p}>{i&&<i className={'ti ti-'+i+' me-1'}/>}{children}</button>;
+export const Pri=({i='square-rounded-plus-filled',children,...p})=><button className="btn btn-primary" {...p}><i className={'ti ti-'+i+' me-1'}/>{children}</button>;
+export const Search=({value,onChange,ph='Search'})=><div className="input-icon input-icon-start position-relative"><span className="input-icon-addon text-dark"><i className="ti ti-search"/></span><input className="form-control" placeholder={ph} value={value} onChange={onChange}/></div>;
+export function DataTable({head,children}){return <div className="card"><div className="card-body p-0"><div className="table-responsive table-nowrap custom-table"><div className="ant-table-wrapper css-1odpy5d"><div className="ant-table css-1odpy5d"><div className="ant-table-container"><div className="ant-table-content"><table style={{tableLayout:'auto'}}><thead className="ant-table-thead"><tr>{head.map(h=><th key={h} className="ant-table-cell" scope="col">{h}</th>)}</tr></thead><tbody className="ant-table-tbody">{children}</tbody></table></div></div></div></div></div></div></div>}
+export const Tr=({children,onClick})=><tr className={'ant-table-row ant-table-row-level-0'+(onClick?' crm-click':'')} onClick={onClick}>{children}</tr>;
+export const Td=({children,wrap,className=''})=><td className={'ant-table-cell '+className} style={wrap?{whiteSpace:'normal',minWidth:220}:undefined}>{children}</td>;
+export const Lnk=({onClick,children})=><a href="#" className="fw-medium" onClick={e=>{e.preventDefault();e.stopPropagation();onClick()}}>{children}</a>;
+const CODES=[...new Set(COUNTRIES.map(c=>c[0]))].sort((a,b)=>b.length-a.length);
+const splitPhone=v=>{
+ const s=String(v||'').trim(),m=CODES.find(c=>s.startsWith(c));
+ let d=(m?s.slice(m.length):s).replace(/\D/g,'');
+ if(!m&&d.length>10&&d.startsWith('91'))d=d.slice(2);
+ else if(!m&&d.length===11&&d.startsWith('0'))d=d.slice(1);
+ return[m||'+91',d.slice(0,10)];
+};
+export const fmtPhone=v=>{
+ const s=String(v||'').trim();if(!s)return'—';
+ const [c,d]=splitPhone(s);
+ if(!d)return s;
+ const f=d.length>5?d.slice(0,5)+' '+d.slice(5):d;
+ return `${c} ${f}`;
+};
+export function PhoneInput({value='',onChange,placeholder='98260 00001'}){
+ const [cc,dig]=splitPhone(value),[o,setO]=useState(false),[q,setQ]=useState(''),[hi,setHi]=useState(0),[pos,setPos]=useState(null),wrap=useRef(null),drop=useRef(null),inp=useRef(null);
+ const cur=COUNTRIES.find(c=>c[0]===cc)||COUNTRIES[0];
+ const fmt=d=>d.length>5?d.slice(0,5)+' '+d.slice(5,10):d.slice(0,10);
+ const emit=(c,d)=>onChange?.(d?`${c} ${fmt(d)}`:'');
+ const onNum=e=>{
+  let d=e.target.value.replace(/\D/g,'');
+  if(d.length>10&&d.startsWith(cc.slice(1)))d=d.slice(cc.length-1);
+  else if(d.length===11&&d.startsWith('0'))d=d.slice(1);
+  emit(cc,d.slice(0,10));
+ };
+ useEffect(()=>{
+  if(!o)return;
+  const onK=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27){e.stopPropagation();setO(false)}};
+  const onM=e=>{if(wrap.current&&!wrap.current.contains(e.target)&&(!drop.current||!drop.current.contains(e.target)))setO(false)};
+  document.addEventListener('keydown',onK,true);document.addEventListener('mousedown',onM);
+  return()=>{document.removeEventListener('keydown',onK,true);document.removeEventListener('mousedown',onM)};
+ },[o]);
+ const toggle=()=>{
+  if(o){setO(false);return}
+  if(wrap.current){
+   const r=wrap.current.getBoundingClientRect(),spaceBelow=window.innerHeight-r.bottom;
+   setPos({left:Math.max(12,Math.min(r.left,window.innerWidth-Math.min(300,window.innerWidth-24)-12)),width:Math.min(Math.max(r.width,260),window.innerWidth-24),top:spaceBelow<240?Math.max(12,r.top-258):r.bottom+6});
+  }
+  setQ('');setHi(0);setO(true);
+ };
+ const ql=q.trim().toLowerCase(),list=ql?COUNTRIES.filter(([c,iso,name])=>c.includes(ql)||iso.toLowerCase().includes(ql)||name.toLowerCase().includes(ql)):COUNTRIES;
+ const pick=c=>{emit(c,dig);setO(false);setTimeout(()=>inp.current?.focus(),0)};
+ const onSearchKey=e=>{
+  if(!list.length)return;
+  if(e.key==='ArrowDown'){e.preventDefault();setHi(i=>(i+1)%list.length)}
+  else if(e.key==='ArrowUp'){e.preventDefault();setHi(i=>(i-1+list.length)%list.length)}
+  else if(e.key==='Enter'){e.preventDefault();pick((list[hi]||list[0])[0])}
+ };
+ return <div ref={wrap} className="crm-phone-group">
+  <button type="button" className="btn btn-outline-light crm-cc-btn" onClick={toggle} aria-label="Country code" aria-expanded={o}>
+   <span className="fw-semibold">{cur[1]}</span><span>{cc}</span><i className={'ti ti-chevron-'+(o?'up':'down')+' fs-12 text-muted'}/>
+  </button>
+  <input ref={inp} type="tel" inputMode="numeric" className="form-control crm-phone-inp" placeholder={placeholder} value={fmt(dig)} onChange={onNum}/>
+  {o&&pos&&<div ref={drop} className="card crm-cc-drop" style={{left:pos.left,top:pos.top,width:pos.width}}>
+   <div className="p-2 border-bottom"><div className="input-icon input-icon-start position-relative"><span className="input-icon-addon text-muted"><i className="ti ti-search"/></span><input type="search" className="form-control form-control-sm" placeholder="Search country or +code…" value={q} onChange={e=>{setQ(e.target.value);setHi(0)}} onKeyDown={onSearchKey} autoFocus/></div></div>
+   <div className="crm-cc-list">{list.length?list.map(([c,iso,name],idx)=><button key={iso+c} type="button" className={'crm-cc-item'+((idx===hi)||(c===cc&&iso===cur[1])?' active':'')} onClick={()=>pick(c)}><span className="text-truncate"><b className="me-2">{iso}</b>{name}</span><span className="text-muted fw-medium flex-shrink-0">{c}</span></button>):<div className="text-muted text-center p-3 fs-13">No country found</div>}</div>
+  </div>}
+ </div>;
+}
+
+
+export function PageSkeleton(){
+ return <div className="crm-skel-wrap" aria-busy="true" aria-label="Loading">
+  <div className="d-flex justify-content-between align-items-center mb-3"><div className="crm-skel" style={{width:180,height:26}}/><div className="d-flex gap-2"><div className="crm-skel" style={{width:90,height:34}}/><div className="crm-skel" style={{width:110,height:34}}/></div></div>
+  <div className="stat-grid">{[1,2,3,4].map(i=><div key={i} className="card mb-0"><div className="card-body"><div className="crm-skel mb-2" style={{width:'55%',height:14}}/><div className="crm-skel" style={{width:'40%',height:24}}/></div></div>)}</div>
+  <div className="card mt-3"><div className="card-body">{[1,2,3,4,5].map(i=><div key={i} className="crm-skel mb-2" style={{width:'100%',height:34}}/>)}</div></div>
+ </div>;
+}
+
+export function PaginationBar({page,totalPages,total,pageSize,onPage,onPageSize}){
+ if(!total)return null;
+ const start=(page-1)*pageSize+1,end=Math.min(total,page*pageSize);
+ return <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 border-top">
+  <small className="text-muted">Showing <b>{start}</b>–<b>{end}</b> of <b>{total}</b></small>
+  <div className="d-flex align-items-center gap-2">
+   {onPageSize&&<select className="form-select form-select-sm w-auto" aria-label="Rows per page" value={pageSize} onChange={e=>onPageSize(+e.target.value)}>{[10,20,50,100].map(n=><option key={n} value={n}>{n} / page</option>)}</select>}
+   {totalPages>1&&<div className="btn-group btn-group-sm">
+    <button type="button" className="btn btn-outline-light" disabled={page<=1} onClick={()=>onPage(page-1)}>Prev</button>
+    <span className="btn btn-outline-light disabled">{page} / {totalPages}</span>
+    <button type="button" className="btn btn-outline-light" disabled={page>=totalPages} onClick={()=>onPage(page+1)}>Next</button>
+   </div>}
+  </div>
+ </div>;
+}
