@@ -147,5 +147,3 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
 - `npm run db:push` — Push Prisma schema & indexes to MongoDB
 - `npm run db:seed` — Seed initial admin/sales users & numbers
 - `npm test` — Run unit tests (`tests/whatsapp.test.mjs`, `tests/calls.test.mjs`, `tests/meta-sheet.test.mjs`)
-#   S t a r c h a i n l a b - L M S  
- 
