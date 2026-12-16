@@ -1,10 +1,11 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {playToggle,playDelete} from '../lib/sound';
+import {toast} from '../lib/toast';
 import {Modal,Badge,Empty,Field,PageHead,Pri,Avatar,DataTable,Tr,Td} from './ui';
 function UserForm({crm,u,onClose,onDone}){
  const [f,setF]=useState({name:'',email:'',password:'',role:'sales'}),[pw,setPw]=useState(''),[e,setE]=useState(''),s=k=>x=>setF({...f,[k]:x.target.value});
- const go=async()=>{try{if(u)await crm.api('/users/'+u.id,{method:'PATCH',body:{password:pw}});else await crm.api('/users',{method:'POST',body:f});onDone()}catch(x){setE(x.msg||'Failed to save')}};
+ const go=async()=>{try{if(u)await crm.api('/users/'+u.id,{method:'PATCH',body:{password:pw}});else await crm.api('/users',{method:'POST',body:f});toast.success(u?'Password updated':'User created');onDone()}catch(x){const m=x.msg||'Failed to save';setE(m);toast.error(m)}};
  return <Modal title={u?`Reset password: ${u.name}`:'New User'} onClose={onClose}>
   {u?<Field l="New password * (minimum 8 characters)"><input className="form-control" type="text" value={pw} onChange={x=>setPw(x.target.value)} autoFocus/></Field>:<>
    <Field l="Name * (displayed as owner name)"><input className="form-control" value={f.name} onChange={s('name')} autoFocus/></Field>
@@ -17,8 +18,8 @@ export default function Users({crm}){
  const ld=async()=>{try{setRows((await crm.api('/users')).users);setE('')}catch(x){setE(x.msg||'Failed to load users')}};
  useEffect(()=>{ld()},[]);
  const done=()=>{setNw(false);setRp(null);ld();crm.refresh()};
- const tog=async u=>{try{await crm.api('/users/'+u.id,{method:'PATCH',body:{active:!u.active}});playToggle(!u.active);done()}catch(x){setE(x.msg)}};
- const del=async u=>{if(!window.confirm(`Delete user "${u.name}" (${u.email})?`))return;try{await crm.api('/users/'+u.id,{method:'DELETE'});playDelete();done()}catch(x){setE(x.msg||'Failed to delete user')}};
+ const tog=async u=>{try{await crm.api('/users/'+u.id,{method:'PATCH',body:{active:!u.active}});playToggle(!u.active);toast.success(`${u.name} ${u.active?'deactivated':'activated'}`);done()}catch(x){setE(x.msg);toast.error(x.msg||'Failed to update user')}};
+ const del=async u=>{if(!window.confirm(`Delete user "${u.name}" (${u.email})?`))return;try{await crm.api('/users/'+u.id,{method:'DELETE'});playDelete();toast.success(`${u.name} deleted`);done()}catch(x){const m=x.msg||'Failed to delete user';setE(m);toast.error(m)}};
  return <><PageHead title="Users" count={rows?.length}><Pri i="user-plus" onClick={()=>setNw(true)}>Add User</Pri></PageHead>
   {e&&<p className="text-danger fw-medium">{e}</p>}
   {rows?(rows.length?<DataTable head={['User','Email','Role','Status','Action']}>{rows.map(u=><Tr key={u.id}><Td><span className="d-flex align-items-center"><Avatar n={u.name}/>{u.name}</span></Td><Td>{u.email}</Td><Td><span className={'badge badge-soft-'+(u.role==='admin'?'primary':'info')}>{u.role}</span></Td><Td><span className={'badge badge-soft-'+(u.active?'success':'danger')}>{u.active?'Active':'Inactive'}</span></Td><Td><div className="d-flex gap-2"><button className="btn btn-sm btn-outline-light shadow" onClick={()=>setRp(u)}>Reset password</button><button data-sound="none" className="btn btn-sm btn-outline-light shadow" disabled={u.id===crm.me?.id} onClick={()=>tog(u)}>{u.active?'Deactivate':'Activate'}</button><button type="button" data-sound="none" className="btn btn-sm btn-outline-danger" disabled={u.id===crm.me?.id} onClick={()=>del(u)} title="Delete user" aria-label={`Delete ${u.name}`}><i className="ti ti-trash"/></button></div></Td></Tr>)}</DataTable>:<div className="card"><Empty t="No users found."/></div>):<div className="center"><div className="spin"/></div>}

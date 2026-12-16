@@ -3,6 +3,7 @@ import {useState} from 'react';
 import {Modal,Field} from './ui';
 import {isOpen,day,USE_API} from '../lib/store';
 import {playAdd,playNote} from '../lib/sound';
+import {toast} from '../lib/toast';
 import {waDocUrl} from '../lib/pdf';
 export function StageModal({lead,to,onSave,onClose}){
  const open=to!=='Won'&&to!=='Lost',[note,setNote]=useState(''),[f,setF]=useState(''),[e,setE]=useState('');
@@ -56,7 +57,7 @@ export function EstimateModal({lead,leads,crm,onClose}){
     : crm.addDoc({leadId:cur.id,type:'Estimate',amount:+amt,status:'Sent'});
   if(!doc){setBz(false);return}
   playAdd();
-  try{await sendDocAuto({doc,lead:cur,email:m,crm})}catch(x){crm.setErr?.(x.msg||'Updated, but email failed')}
+  try{await sendDocAuto({doc,lead:cur,email:m,crm});toast.success(existingDoc?'Estimate updated & due mail sent':'Estimate created & sent')}catch(x){const msg=x.msg||'Saved, but email failed';crm.setErr?.(msg);toast.error(msg)}
   setBz(false);onClose();
  };
  return <Modal title={cur?(existingDoc?`Edit Estimate — ${cur.name}`:`Create Estimate — ${cur.name}`):'Create Estimate'} onClose={()=>!bz&&onClose()}>
@@ -71,8 +72,8 @@ export function SendDocModal({doc,lead,crm,onClose,onSent}){
   const m=String(mail||'').trim();
   if(!m||!m.includes('@'))return setE('Enter a valid email address');
   setBz(true);setE('');
-  try{const r=await sendDocAuto({doc,lead,email:m,crm});playNote();onSent?.(r.to||m);onClose()}
-  catch(x){setE(x.msg||'Failed to send email')}
+  try{const r=await sendDocAuto({doc,lead,email:m,crm});playNote();toast.success(`${doc.type} sent to ${r.to||m}`);onSent?.(r.to||m);onClose()}
+  catch(x){const msg=x.msg||'Failed to send email';setE(msg);toast.error(msg)}
   setBz(false);
  };
  return <Modal title={`Send ${doc.type} — ${lead?.name||''}`} onClose={()=>!bz&&onClose()}>

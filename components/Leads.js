@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen } from "../lib/store";
 import { useDebounce, usePagination } from "../lib/hooks";
 import { preloadLeadDetail } from "../lib/preload";
+import { toast } from "../lib/toast";
 import {
   Modal,
   Badge,
@@ -36,10 +37,10 @@ export function LeadForm({ crm, lead, onClose }) {
   const s = (k) => (x) => setF({ ...f, [k]: x.target.value });
   const go = () => {
     const p = last10(f.phone);
-    if (!f.name.trim()) return setE("Enter a name");
-    if (p.length !== 10) return setE("Enter a 10-digit phone number");
+    if (!f.name.trim()) { toast.error("Enter a name"); return setE("Enter a name"); }
+    if (p.length !== 10) { toast.error("Enter a 10-digit phone number"); return setE("Enter a 10-digit phone number"); }
     const d = crm.leads.find((l) => l.id !== lead?.id && last10(l.phone) === p);
-    if (d) return setE(`This number already exists: ${d.name} (${d.owner})`);
+    if (d) { const msg = `This number already exists: ${d.name} (${d.owner})`; toast.error(msg); return setE(msg); }
     if (lead) {
       if (
         !crm.updateLead(lead.id, {

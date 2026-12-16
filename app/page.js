@@ -9,6 +9,7 @@ import Bell from '../components/Bell';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import HeaderSearch from '../components/HeaderSearch';
 import ProfileMenu from '../components/ProfileMenu';
+import Toaster from '../components/Toast';
 import {installUiSounds,playSidebar,playResize,playReveal} from '../lib/sound';
 
 const Skel=()=><PageSkeleton/>;
@@ -41,8 +42,8 @@ export default function Page(){
  useEffect(()=>{if(!crm.loading&&!crm.needLogin)playReveal()},[pg,lid,crm.loading,crm.needLogin]);
  useEffect(()=>{if(!nav)return;const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27)setNav(false)};document.addEventListener('keydown',k,true);return()=>document.removeEventListener('keydown',k,true)},[nav]);
  const pushUrl=u=>{if(typeof window!=='undefined'&&window.location.pathname!==u)window.history.pushState(null,'',u)};
- if(crm.loading)return <div className="p-4"><PageSkeleton/></div>;
- if(crm.needLogin)return <Login crm={crm}/>;
+ if(crm.loading)return <><Toaster/><div className="p-4"><PageSkeleton/></div></>;
+ if(crm.needLogin)return <><Toaster/><Login crm={crm}/></>;
  const adm=crm.isAdmin,menu=NAV.filter(n=>adm||!['users','adreport','integrations'].includes(n[0])).filter(n=>USE_API||!['users','inbox','adreport','integrations'].includes(n[0]));
  const curPg=menu.some(m=>m[0]===pg)?pg:'dashboard';
  const go=(p,f={})=>{setPg(p);setFlt(f);setLid(null);setNav(false);pushUrl('/'+(SLUG[p]||'dashboard'));if(USE_API&&p==='calls')crm.refresh?.()};
@@ -67,6 +68,7 @@ export default function Page(){
  const showTip=(e,text)=>{if(!collapsed||window.innerWidth<992)return;const r=e.currentTarget.getBoundingClientRect();setTip({text,top:r.top+r.height/2})};
  const doLogout=()=>{if(!crm.pending||window.confirm(crm.pending+' change(s) have not been saved to the server yet. Logging out will discard them. Are you sure you want to log out?'))crm.logout()};
  return <div className={'main-wrapper'+(resizing?' resizing':'')} style={{'--sidenav-width':sideW+'px'}}>
+  <Toaster/>
   <header className="navbar-header"><div className="page-container topbar-menu"><div className="d-flex align-items-center gap-2 flex-shrink-0"><button className="btn topbar-link d-lg-none" onClick={()=>setNav(true)} aria-label="Menu"><i className="ti ti-menu-deep fs-20"/></button><img src="/logo.png" alt="StarChain Labs" className="crm-header-logo d-lg-none"/></div>
    <HeaderSearch crm={crm} openLead={openLead} go={go}/>
    <div className="d-flex align-items-center gap-2 flex-shrink-0">{crm.busy&&<small className="text-muted">Syncing…</small>}{USE_API&&<Bell crm={crm} openLead={openLead}/>}<ProfileMenu crm={crm} go={go} onLogout={doLogout} useApi={USE_API}/></div></div></header>
