@@ -160,6 +160,7 @@ export default function Leads({ crm, openLead, filter }) {
   const [q, setQ] = useState(""),
     [o, setO] = useState(filter?.owner || ""),
     [st, setSt] = useState(filter?.stage || ""),
+    [adF, setAdF] = useState(""),
     [nw, setNw] = useState(false),
     [ed, setEd] = useState(null),
     [imp, setImp] = useState(false),
@@ -196,15 +197,21 @@ export default function Leads({ crm, openLead, filter }) {
     for (const a of crm.acts || []) if (a.leadId && !m.has(a.leadId)) m.set(a.leadId, a);
     return m;
   }, [crm.acts]);
+  const adSets = useMemo(() => {
+    const s = new Set();
+    for (const a of crm.ads || []) if (a.adset || a.ad) s.add(a.adset || a.ad);
+    return [...s];
+  }, [crm.ads]);
   const rows = useMemo(() => {
     const ql = dq.trim().toLowerCase();
     return crm.leads.filter(
       (l) =>
         (!o || l.owner === o) &&
         (!st || l.stage === st) &&
+        (!adF || (adById.get(l.adId)?.adset || adById.get(l.adId)?.ad || "") === adF) &&
         (!ql || (l.name + " " + l.phone + " " + (l.email || "")).toLowerCase().includes(ql)),
     );
-  }, [crm.leads, o, st, dq]);
+  }, [crm.leads, o, st, adF, adById, dq]);
   const pg = usePagination(rows, 20);
   const selSet = useMemo(() => new Set(selIds), [selIds]);
   const selectedLeads = useMemo(() => crm.leads.filter((l) => selSet.has(l.id)), [crm.leads, selSet]);
@@ -278,6 +285,19 @@ export default function Leads({ crm, openLead, filter }) {
             <option key={x}>{x}</option>
           ))}
         </select>
+        {adSets.length > 0 && (
+          <select
+            className="form-select w-auto"
+            aria-label="Ad Set"
+            value={adF}
+            onChange={(e) => setAdF(e.target.value)}
+          >
+            <option value="">All Ad Sets</option>
+            {adSets.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        )}
         {pg.pagedItems.length > 0 && (
           <button type="button" className="btn btn-sm btn-outline-light" onClick={toggleAllPaged}>
             {allPagedSelected ? "Unselect Page" : "Select Page"}
