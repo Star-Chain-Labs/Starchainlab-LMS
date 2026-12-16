@@ -21,7 +21,7 @@ import {
   PhoneInput,
   fmtPhone,
 } from "./ui";
-import { EstimateModal, LeadImportModal } from "./Modals";
+import { AutoCallModal, EstimateModal, LeadImportModal } from "./Modals";
 export function LeadForm({ crm, lead, onClose }) {
   const [f, setF] = useState({
       name: lead?.name || "",
@@ -164,6 +164,8 @@ export default function Leads({ crm, openLead, filter }) {
     [ed, setEd] = useState(null),
     [imp, setImp] = useState(false),
     [est, setEst] = useState(null),
+    [selIds, setSelIds] = useState([]),
+    [ac, setAc] = useState(false),
     t = day();
   useEffect(() => {
     setO(filter?.owner || "");
@@ -194,9 +196,27 @@ export default function Leads({ crm, openLead, filter }) {
     );
   }, [crm.leads, o, st, dq]);
   const pg = usePagination(rows, 20);
+  const selSet = useMemo(() => new Set(selIds), [selIds]);
+  const selectedLeads = useMemo(() => crm.leads.filter((l) => selSet.has(l.id)), [crm.leads, selSet]);
+  const toggleSel = (id) => setSelIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const allPagedSelected = pg.pagedItems.length > 0 && pg.pagedItems.every((l) => selSet.has(l.id));
+  const toggleAllPaged = () => {
+    const ids = pg.pagedItems.map((l) => l.id);
+    if (allPagedSelected) setSelIds((prev) => prev.filter((x) => !ids.includes(x)));
+    else setSelIds((prev) => [...new Set([...prev, ...ids])]);
+  };
   return (
     <>
       <PageHead title="Leads" count={crm.leads.length}>
+        <Btn
+          i="phone-call"
+          onClick={() => {
+            if (!selectedLeads.length) return toast.error("Select at least 1 lead checkbox to start Auto Call");
+            setAc(true);
+          }}
+        >
+          {selectedLeads.length ? `Auto Call (${selectedLeads.length})` : "Auto Call"}
+        </Btn>
         <Btn
           i="package-export"
           onClick={() =>
@@ -248,19 +268,40 @@ export default function Leads({ crm, openLead, filter }) {
             <option key={x}>{x}</option>
           ))}
         </select>
+        {pg.pagedItems.length > 0 && (
+          <button type="button" className="btn btn-sm btn-outline-light" onClick={toggleAllPaged}>
+            {allPagedSelected ? "Unselect Page" : "Select Page"}
+          </button>
+        )}
+        {selIds.length > 0 && (
+          <button type="button" className="btn btn-sm btn-outline-light" onClick={() => setSelIds([])}>
+            Clear ({selIds.length})
+          </button>
+        )}
       </div>
       {rows.length ? (
         <>
           <DataTable
-            head={["Lead", "Phone", "Owner", "Stage", "Value", "Payments", "Follow-up", "Action"]}
+            head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payments", "Follow-up", "Action"]}
           >
             {pg.pagedItems.map((l) => {
               const pi = payByLead.get(l.id);
               const paid = pi?.total || 0;
               const lp0 = pi?.latest;
               const hasEst = estLeads.has(l.id);
+              const checked = selSet.has(l.id);
               return (
               <Tr key={l.id} onClick={() => openLead(l.id)}>
+                <Td>
+                  <input
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={checked}
+                    aria-label={`Select ${l.name}`}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={() => toggleSel(l.id)}
+                  />
+                </Td>
                 <Td>
                   <span className="d-flex align-items-center" onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}>
                     <Avatar n={l.name} />
@@ -352,6 +393,7 @@ export default function Leads({ crm, openLead, filter }) {
       {ed && <LeadForm crm={crm} lead={ed} onClose={() => setEd(null)} />}
       {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}
       {est && <EstimateModal lead={est} crm={crm} onClose={() => setEst(null)} />}
+      {ac && <AutoCallModal leads={selectedLeads} crm={crm} onClose={() => setAc(false)} />}
     </>
   );
 }

@@ -4,7 +4,7 @@ import {STAGES,OWNERS,isOpen,inr,day,USE_API} from '../lib/store';
 import {Empty,PageHead,Avatar,Lnk,DataTable,Tr,Td,STG} from './ui';
 import DashboardCharts from './DashboardCharts';
 import {LeadForm} from './Leads';
-import {FollowModal,EstimateModal} from './Modals';
+import {FollowModal,EstimateModal,SarvamCallModal} from './Modals';
 const sum=a=>a.reduce((s,l)=>s+(+l.value||0),0);
 const money=(n,c)=>n==null?'—':new Intl.NumberFormat('en-IN',{style:'currency',currency:c||'INR',maximumFractionDigits:0}).format(n);
 export default function Dashboard({crm,openLead,go}){
@@ -22,6 +22,7 @@ export default function Dashboard({crm,openLead,go}){
    <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setQa('lead')} title="Add Lead" aria-label="Add Lead"><i className="ti ti-user-plus"/></button>
    <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setQa('follow')} title="Set Next Follow-up" aria-label="Set Next Follow-up"><i className="ti ti-calendar-time"/></button>
    <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setQa('est')} title="Create Estimate" aria-label="Create Estimate"><i className="ti ti-file-report"/></button>
+   {USE_API&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setQa('ai')} title="Sarvam AI Calling Assistant" aria-label="Sarvam AI Calling Assistant"><i className="ti ti-sparkles text-primary"/></button>}
   </PageHead>
   <div className="stat-grid compact">{S.map(([l,v,i,c,fn])=><div key={l} className="card mb-0 crm-click" role="button" tabIndex={0} onClick={fn} onKeyDown={e=>e.key==='Enter'&&fn()}><div className="card-body d-flex align-items-center justify-content-between"><div className="min-width-0" style={{minWidth:0}}><span className="text-muted">{l}</span><h4 className="mb-0 mt-1">{v}</h4></div><span className={`avatar rounded bg-soft-${c}`}><span className={'avatar-title text-'+c}><i className={'ti ti-'+i+' fs-20'}/></span></span></div></div>)}</div>
   {T&&<><h5 className="mb-2">Meta Ads overview</h5><div className="stat-grid compact">{[['Spend',money(T.spend,ac),'report-money','warning'],['Meta leads',T.metaLeads||0,'chart-bar','info'],['CRM leads',T.adLeads,'chart-arcs','info'],['Cost per lead',money(T.cpl,ac),'target','primary'],['Won leads',T.won,'trophy','success'],...(TD?[["Today's ad spend",money(TD.spend,ac),'cash','warning'],["Today's ad leads",TD.metaLeads||0,'speakerphone','info'],["Today's cost / lead",money(TD.cpl,ac),'coin-rupee','primary']]:[])].map(([l,v,i,c])=><div key={l} className="card mb-0 crm-click" role="button" tabIndex={0} onClick={()=>go('adreport')} onKeyDown={e=>e.key==='Enter'&&go('adreport')}><div className="card-body d-flex align-items-center justify-content-between"><div className="min-width-0" style={{minWidth:0}}><span className="text-muted">{l}</span><h4 className="mb-0 mt-1">{v}</h4></div><span className={`avatar rounded bg-soft-${c}`}><span className={'avatar-title text-'+c}><i className={'ti ti-'+i+' fs-20'}/></span></span></div></div>)}</div></>}
@@ -33,4 +34,5 @@ export default function Dashboard({crm,openLead,go}){
   {qa==='lead'&&<LeadForm crm={crm} onClose={()=>setQa(null)}/>}
   {qa==='follow'&&<FollowModal leads={leads} crm={crm} onClose={()=>setQa(null)}/>}
   {qa==='est'&&<EstimateModal leads={leads} crm={crm} onClose={()=>setQa(null)}/>}
+  {qa==='ai'&&<SarvamCallModal leads={leads} crm={crm} onClose={()=>setQa(null)}/>}
  </>}

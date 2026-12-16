@@ -1,7 +1,7 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {Modal,Field} from './ui';
-import {isOpen,day,USE_API} from '../lib/store';
+import {isOpen,day,USE_API,last10} from '../lib/store';
 import {playAdd,playNote} from '../lib/sound';
 import {toast} from '../lib/toast';
 import {waDocUrl} from '../lib/pdf';
@@ -121,5 +121,221 @@ export function LeadImportModal({crm,onClose}){
   {e&&<p className="text-danger fw-medium mb-2">{e}</p>}
   {res&&<div className="alert alert-success py-2 mb-2">Imported <b>{res.added}</b> lead(s){res.skipped?`, skipped ${res.skipped} duplicate/invalid row(s)`:''}.</div>}
   <button type="button" className="btn btn-outline-light shadow" onClick={onClose}>Close</button>
+ </Modal>;
+}
+export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
+ const [tab,setTab]=useState(initialTab);
+ const [lid,setLid]=useState(leads[0]?.id||''),[goal,setGoal]=useState('Follow-up Call'),[lang,setLang]=useState('Hinglish'),[res,setRes]=useState(null),[bz,setBz]=useState(false),[e,setE]=useState('');
+ const [speaker,setSpeaker]=useState('priya'),[vLang,setVLang]=useState('hi-IN'),[turns,setTurns]=useState([]),[msg,setMsg]=useState(''),[rec,setRec]=useState(false),[saving,setSaving]=useState(false);
+ const mrRef=useRef(null),chunksRef=useRef([]),audioRef=useRef(null);
+ const cur=leads.find(l=>l.id===lid);
+ const playAudio=b64=>{
+  if(!b64)return;
+  try{
+   if(audioRef.current){audioRef.current.pause();audioRef.current=null}
+   const a=new Audio(`data:audio/wav;base64,${b64}`);audioRef.current=a;a.play().catch(()=>{});
+  }catch{}
+ };
+ const gen=async()=>{
+  if(!lid){toast.error('Select a lead');return setE('Select a lead')}
+  setBz(true);setE('');setRes(null);
+  try{
+   const r=await crm.api('/ai/call-script',{method:'POST',body:{leadId:lid,goal,language:lang}});
+   setRes(r);toast.success('AI calling script ready');
+  }catch(x){const m=x.msg||'Failed to generate script';setE(m);toast.error(m)}
+  setBz(false);
+ };
+ const startLive=async()=>{
+  setBz(true);setE('');setTurns([]);
+  try{
+   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:lid,goal,languageCode:vLang,speaker,action:'start',history:[]}});
+   setTurns([{role:'assistant',content:r.replyText,audio:r.audioBase64}]);
+   playAudio(r.audioBase64);
+  }catch(x){const m=x.msg||'Failed to start live voice agent';setE(m);toast.error(m)}
+  setBz(false);
+ };
+ const sendTurn=async({text:tx,blob}={})=>{
+  const clean=String(tx||'').trim();
+  if(!clean&&!blob)return;
+  setBz(true);setE('');
+  const hist=turns.map(t=>({role:t.role,content:t.content}));
+  try{
+   let r;
+   if(blob){
+    const fd=new FormData();
+    fd.append('audio',blob,'voice.webm');
+    fd.append('leadId',lid);fd.append('goal',goal);fd.append('languageCode',vLang);fd.append('speaker',speaker);
+    fd.append('history',JSON.stringify(hist));
+    const resp=await fetch('/api/ai/voice-agent',{method:'POST',credentials:'same-origin',body:fd});
+    r=await resp.json().catch(()=>({}));
+    if(!resp.ok)throw {msg:r.error||`Failed (${resp.status})`};
+   }else{
+    r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:lid,goal,languageCode:vLang,speaker,text:clean,history:hist}});
+   }
+   setTurns(p=>[...p,{role:'user',content:r.userText||clean},{role:'assistant',content:r.replyText,audio:r.audioBase64}]);
+   setMsg('');
+   playAudio(r.audioBase64);
+  }catch(x){const m=x.msg||'Voice agent turn failed';setE(m);toast.error(m)}
+  setBz(false);
+ };
+ const toggleMic=async()=>{
+  if(rec){
+   mrRef.current?.stop();setRec(false);return;
+  }
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   const mr=new MediaRecorder(stream);
+   chunksRef.current=[];
+   mr.ondataavailable=ev=>{if(ev.data?.size)chunksRef.current.push(ev.data)};
+   mr.onstop=()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    const blob=new Blob(chunksRef.current,{type:mr.mimeType||'audio/webm'});
+    if(blob.size>0)sendTurn({blob});
+   };
+   mrRef.current=mr;mr.start();setRec(true);
+  }catch{const m='Microphone permission denied or unavailable';setE(m);toast.error(m)}
+ };
+ const saveToLead=async()=>{
+  if(!lid||!turns.length)return;
+  setSaving(true);
+  const log=turns.map(t=>`${t.role==='assistant'?'AI Agent':'Client'}: ${t.content}`).join('\n');
+  try{
+   await crm.logAct?.(lid,'call',`Live AI Voice Call (${goal}):\n${log}`);
+   toast.success('Live voice call saved to lead');
+   onClose();
+  }catch(x){toast.error(x.msg||'Failed to save call log')}
+  setSaving(false);
+ };
+ return <Modal title="Sarvam AI — Calling & Live Voice Agent" onClose={()=>{if(bz||rec)return;audioRef.current?.pause();onClose()}}>
+  <div className="btn-group btn-group-sm mb-3 w-100">
+   <button type="button" className={`btn ${tab==='script'?'btn-primary':'btn-outline-light'}`} onClick={()=>setTab('script')}><i className="ti ti-file-text me-1"/>Call Script</button>
+   <button type="button" className={`btn ${tab==='voice'?'btn-primary':'btn-outline-light'}`} onClick={()=>setTab('voice')}><i className="ti ti-microphone me-1"/>Live Voice Agent</button>
+  </div>
+  <div className="row g-2 mb-3">
+   <div className="col-sm-5"><Field l="Lead"><select className="form-select" value={lid} onChange={x=>setLid(x.target.value)}><option value="">Select…</option>{leads.map(l=><option key={l.id} value={l.id}>{l.name} ({l.stage})</option>)}</select></Field></div>
+   <div className="col-sm-4"><Field l="Call Goal"><select className="form-select" value={goal} onChange={x=>setGoal(x.target.value)}>{['Follow-up Call','Demo Pitch','Payment Reminder','Closing Call'].map(g=><option key={g}>{g}</option>)}</select></Field></div>
+   {tab==='script'
+    ?<div className="col-sm-3"><Field l="Language"><select className="form-select" value={lang} onChange={x=>setLang(x.target.value)}>{['Hinglish','Hindi','English'].map(l=><option key={l}>{l}</option>)}</select></Field></div>
+    :<div className="col-sm-3"><Field l="Voice"><select className="form-select" value={speaker} onChange={x=>setSpeaker(x.target.value)}>{['priya','shubh','ritu','aditya','kavya','rahul'].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select></Field></div>}
+  </div>
+  {tab==='voice'&&<div className="row g-2 mb-3">
+   <div className="col-sm-4"><Field l="Spoken Language"><select className="form-select" value={vLang} onChange={x=>setVLang(x.target.value)}><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">Indian English</option></select></Field></div>
+   <div className="col-sm-8 d-flex align-items-end gap-2">
+    <button type="button" data-sound="none" className="btn btn-primary" disabled={bz||rec} onClick={startLive}><i className="ti ti-phone-call me-1"/>{turns.length?'Restart Call':'Start Live AI Call'}</button>
+    {turns.length>0&&lid&&<button type="button" data-sound="none" className="btn btn-outline-light" disabled={saving||bz} onClick={saveToLead}><i className="ti ti-check me-1"/>{saving?'Saving…':'Save to Lead'}</button>}
+   </div>
+  </div>}
+  {e&&<p className="text-danger fw-medium mb-2">{e}</p>}
+  {tab==='script'?<>
+   <div className="d-flex gap-2 mb-3">
+    <button type="button" data-sound="none" className="btn btn-primary" disabled={bz} onClick={gen}><i className="ti ti-sparkles me-1"/>{bz?'Generating…':'Generate Call Script'}</button>
+    {cur&&<a href={`tel:+91${String(cur.phone||'').replace(/\D/g,'').slice(-10)}`} onClick={()=>crm.startCall?.(cur)} className="btn btn-success"><i className="ti ti-phone-call me-1"/>Call {cur.name}</a>}
+   </div>
+   {res&&<div className="p-3 rounded border bg-light" style={{whiteSpace:'pre-wrap',fontSize:13}}><small className="text-muted d-block mb-1">Model: {res.model}</small>{res.script}</div>}
+  </>:<>
+   <div className="p-2 rounded border bg-light mb-3" style={{maxHeight:240,minHeight:120,overflowY:'auto'}}>
+    {!turns.length?<p className="text-muted text-center my-4 fs-13">Click <b>Start Live AI Call</b> to begin a real-time Sarvam Voice conversation (Saaras STT + Sarvam-105B + Bulbul TTS).</p>
+    :turns.map((t,i)=><div key={i} className={`mb-2 d-flex ${t.role==='user'?'justify-content-end':'justify-content-start'}`}>
+     <div className={`p-2 rounded ${t.role==='user'?'bg-primary text-white':'bg-white border'}`} style={{maxWidth:'85%',fontSize:13}}>
+      <div className="d-flex align-items-center justify-content-between gap-2 mb-1"><small style={{opacity:.75,fontWeight:600}}>{t.role==='user'?'Client / You':'Sarvam AI Agent'}</small>{t.audio&&<button type="button" className="btn btn-sm py-0 px-1 btn-outline-light" onClick={()=>playAudio(t.audio)} title="Replay voice"><i className="ti ti-volume"/></button>}</div>
+      <div>{t.content}</div>
+     </div>
+    </div>)}
+   </div>
+   <div className="d-flex gap-2">
+    <button type="button" data-sound="none" className={`btn ${rec?'btn-danger':'btn-success'}`} disabled={bz} onClick={toggleMic}><i className={`ti ${rec?'ti-player-stop':'ti-microphone'} me-1`}/>{rec?'Stop & Send':bz?'Thinking…':'Speak'}</button>
+    <input className="form-control" placeholder="Or type client reply…" value={msg} onChange={x=>setMsg(x.target.value)} onKeyDown={x=>{if(x.key==='Enter'&&!bz&&!rec)sendTurn({text:msg})}}/>
+    <button type="button" data-sound="none" className="btn btn-primary" disabled={bz||rec||!msg.trim()} onClick={()=>sendTurn({text:msg})}>Send</button>
+   </div>
+  </>}
+ </Modal>;
+}
+export function AutoCallModal({leads,crm,onClose}){
+ const [idx,setIdx]=useState(0),[running,setRunning]=useState(false),[mode,setMode]=useState('dialer'),[delay,setDelay]=useState(20),[secLeft,setSecLeft]=useState(0),[doneMap,setDoneMap]=useState({}),[note,setNote]=useState(''),[aiLine,setAiLine]=useState(''),[bz,setBz]=useState(false);
+ const audioRef=useRef(null);
+ const cur=leads[idx]||null,total=leads.length,finished=idx>=total;
+ const dialLead=l=>{
+  if(!l)return;
+  const p=last10(l.phone);
+  if(p.length!==10)return toast.error(`Invalid number for ${l.name}`);
+  crm.startCall?.(l);
+  const a=document.createElement('a');a.href=`tel:+91${p}`;a.click();
+ };
+ const runAiForLead=async l=>{
+  if(!l)return;
+  setBz(true);setAiLine('');
+  try{
+   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:l.id,goal:'Follow-up Call',languageCode:'hi-IN',speaker:'priya',action:'start',history:[]}});
+   setAiLine(r.replyText||'');
+   if(r.audioBase64){
+    audioRef.current?.pause();
+    const a=new Audio(`data:audio/wav;base64,${r.audioBase64}`);
+    audioRef.current=a;a.play().catch(()=>{});
+   }
+  }catch(e){toast.error(e.msg||'AI call failed')}
+  setBz(false);
+ };
+ const triggerCurrent=l=>{
+  if(!l)return;
+  if(mode==='ai')runAiForLead(l);
+  else dialLead(l);
+  setSecLeft(delay);
+ };
+ const startQueue=()=>{
+  if(!leads.length)return;
+  setRunning(true);
+  triggerCurrent(leads[idx]);
+ };
+ const advance=async(outcome='Called',skip=false)=>{
+  if(cur&&!skip){
+   setDoneMap(m=>({...m,[cur.id]:outcome}));
+   const msg=`Auto Call (${outcome})${note?': '+note:aiLine?'\nAI: '+aiLine:''}`;
+   try{await crm.logAct?.(cur.id,'call',msg)}catch{}
+  }else if(cur&&skip){
+   setDoneMap(m=>({...m,[cur.id]:'Skipped'}));
+  }
+  setNote('');setAiLine('');
+  const next=idx+1;
+  setIdx(next);
+  if(next>=total){
+   setRunning(false);setSecLeft(0);
+   toast.success(`Auto Call completed (${total} leads)`);
+  }else if(running){
+   triggerCurrent(leads[next]);
+  }
+ };
+ useEffect(()=>{
+  if(!running||finished)return;
+  if(secLeft<=0){advance('Auto-dialed');return}
+  const t=setTimeout(()=>setSecLeft(s=>s-1),1000);
+  return ()=>clearTimeout(t);
+ },[running,secLeft,finished]);
+ return <Modal title={`Auto Call Queue (${Math.min(idx+1,total)}/${total})`} onClose={()=>{setRunning(false);audioRef.current?.pause();onClose()}}>
+  <div className="row g-2 mb-3">
+   <div className="col-sm-6"><Field l="Auto Call Mode"><select className="form-select" disabled={running} value={mode} onChange={e=>setMode(e.target.value)}><option value="dialer">Phone Auto Dialer (tel: + Callyzer)</option><option value="ai">Sarvam AI Voice Agent</option></select></Field></div>
+   <div className="col-sm-6"><Field l="Auto-Next Delay"><select className="form-select" value={delay} onChange={e=>{const v=+e.target.value;setDelay(v);if(running)setSecLeft(v)}}><option value={10}>10 sec</option><option value={20}>20 sec</option><option value={30}>30 sec</option><option value={45}>45 sec</option><option value={60}>60 sec</option></select></Field></div>
+  </div>
+  {cur&&!finished?<div className="p-3 rounded border bg-light mb-3">
+   <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+    <div><h5 className="mb-0">{cur.name}</h5><small className="text-muted">+91 {last10(cur.phone)} · {cur.stage} · {cur.owner}</small></div>
+    <span className={`badge ${running?'badge-soft-success':'badge-soft-warning'}`}>{running?(bz?'AI Speaking…':`Next in ${secLeft}s`):'Paused'}</span>
+   </div>
+   {aiLine&&<div className="p-2 rounded bg-white border mb-2" style={{fontSize:13}}><b>AI:</b> {aiLine}</div>}
+   <input className="form-control form-control-sm mb-2" placeholder="Optional quick call note…" value={note} onChange={e=>setNote(e.target.value)}/>
+   <div className="d-flex flex-wrap gap-2">
+    {!running?<button type="button" data-sound="none" className="btn btn-success btn-sm" onClick={startQueue}><i className="ti ti-player-play me-1"/>{idx===0&&!Object.keys(doneMap).length?'Start Auto Call':'Resume Auto Call'}</button>
+     :<button type="button" data-sound="none" className="btn btn-warning btn-sm" onClick={()=>setRunning(false)}><i className="ti ti-player-pause me-1"/>Pause</button>}
+    <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>triggerCurrent(cur)}><i className="ti ti-phone-call me-1"/>Redial Now</button>
+    <button type="button" data-sound="none" className="btn btn-primary btn-sm" onClick={()=>advance('Connected')}>Connected & Next</button>
+    <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>advance('No Answer')}>No Answer & Next</button>
+    <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>advance('',true)}>Skip</button>
+   </div>
+  </div>:<div className="alert alert-success py-2 mb-3">All {total} selected leads have been processed.</div>}
+  <div className="border rounded" style={{maxHeight:200,overflowY:'auto'}}>
+   {leads.map((l,i)=>{const st=doneMap[l.id]||(i===idx&&running?'Calling':'Pending');return <div key={l.id} className={`d-flex justify-content-between align-items-center px-2 py-1 border-bottom ${i===idx?'bg-light fw-medium':''}`} style={{fontSize:13}}>
+    <span>{i+1}. {l.name} <small className="text-muted">({last10(l.phone)})</small></span>
+    <span className={`badge ${st==='Calling'?'badge-soft-success':st==='Skipped'?'badge-soft-secondary':st==='Pending'?'badge-soft-warning':'badge-soft-info'}`}>{st}</span>
+   </div>})}
+  </div>
  </Modal>;
 }
