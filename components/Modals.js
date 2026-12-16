@@ -126,7 +126,7 @@ export function LeadImportModal({crm,onClose}){
 export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
  const [tab,setTab]=useState(initialTab);
  const [lid,setLid]=useState(leads[0]?.id||''),[goal,setGoal]=useState('Follow-up Call'),[lang,setLang]=useState('Hinglish'),[res,setRes]=useState(null),[bz,setBz]=useState(false),[e,setE]=useState('');
- const [speaker,setSpeaker]=useState('priya'),[vLang,setVLang]=useState('hi-IN'),[turns,setTurns]=useState([]),[msg,setMsg]=useState(''),[rec,setRec]=useState(false),[saving,setSaving]=useState(false);
+ const [speaker,setSpeaker]=useState('priya'),[vLang,setVLang]=useState('hi-IN'),[topic,setTopic]=useState(''),[turns,setTurns]=useState([]),[msg,setMsg]=useState(''),[rec,setRec]=useState(false),[saving,setSaving]=useState(false);
  const mrRef=useRef(null),chunksRef=useRef([]),audioRef=useRef(null);
  const cur=leads.find(l=>l.id===lid);
  const playAudio=b64=>{
@@ -148,7 +148,7 @@ export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
  const startLive=async()=>{
   setBz(true);setE('');setTurns([]);
   try{
-   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:lid,goal,languageCode:vLang,speaker,action:'start',history:[]}});
+   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:lid,goal,topic,languageCode:vLang,speaker,action:'start',history:[]}});
    setTurns([{role:'assistant',content:r.replyText,audio:r.audioBase64}]);
    playAudio(r.audioBase64);
   }catch(x){const m=x.msg||'Failed to start live voice agent';setE(m);toast.error(m)}
@@ -164,13 +164,13 @@ export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
    if(blob){
     const fd=new FormData();
     fd.append('audio',blob,'voice.webm');
-    fd.append('leadId',lid);fd.append('goal',goal);fd.append('languageCode',vLang);fd.append('speaker',speaker);
+    fd.append('leadId',lid);fd.append('goal',goal);fd.append('topic',topic);fd.append('languageCode',vLang);fd.append('speaker',speaker);
     fd.append('history',JSON.stringify(hist));
     const resp=await fetch('/api/ai/voice-agent',{method:'POST',credentials:'same-origin',body:fd});
     r=await resp.json().catch(()=>({}));
     if(!resp.ok)throw {msg:r.error||`Failed (${resp.status})`};
    }else{
-    r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:lid,goal,languageCode:vLang,speaker,text:clean,history:hist}});
+    r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:lid,goal,topic,languageCode:vLang,speaker,text:clean,history:hist}});
    }
    setTurns(p=>[...p,{role:'user',content:r.userText||clean},{role:'assistant',content:r.replyText,audio:r.audioBase64}]);
    setMsg('');
@@ -220,7 +220,8 @@ export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
   </div>
   {tab==='voice'&&<div className="row g-2 mb-3">
    <div className="col-sm-4"><Field l="Spoken Language"><select className="form-select" value={vLang} onChange={x=>setVLang(x.target.value)}><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">Indian English</option></select></Field></div>
-   <div className="col-sm-8 d-flex align-items-end gap-2">
+   <div className="col-sm-8"><Field l="What should AI talk about? (optional)"><input className="form-control" placeholder="Auto uses Lead stage & history, or type exact topic…" value={topic} onChange={x=>setTopic(x.target.value)}/></Field></div>
+   <div className="col-12 d-flex align-items-center gap-2">
     <button type="button" data-sound="none" className="btn btn-primary" disabled={bz||rec} onClick={startLive}><i className="ti ti-phone-call me-1"/>{turns.length?'Restart Call':'Start Live AI Call'}</button>
     {turns.length>0&&lid&&<button type="button" data-sound="none" className="btn btn-outline-light" disabled={saving||bz} onClick={saveToLead}><i className="ti ti-check me-1"/>{saving?'Saving…':'Save to Lead'}</button>}
    </div>
@@ -251,9 +252,17 @@ export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
  </Modal>;
 }
 export function AutoCallModal({leads,crm,onClose}){
- const [idx,setIdx]=useState(0),[running,setRunning]=useState(false),[mode,setMode]=useState('dialer'),[delay,setDelay]=useState(20),[secLeft,setSecLeft]=useState(0),[doneMap,setDoneMap]=useState({}),[note,setNote]=useState(''),[aiLine,setAiLine]=useState(''),[bz,setBz]=useState(false);
- const audioRef=useRef(null);
+ const [idx,setIdx]=useState(0),[running,setRunning]=useState(false),[mode,setMode]=useState('dialer'),[delay,setDelay]=useState(20),[secLeft,setSecLeft]=useState(0),[doneMap,setDoneMap]=useState({}),[note,setNote]=useState(''),[aiTurns,setAiTurns]=useState([]),[aiTopic,setAiTopic]=useState(''),[vLang,setVLang]=useState('hi-IN'),[speaker,setSpeaker]=useState('priya'),[replyMsg,setReplyMsg]=useState(''),[rec,setRec]=useState(false),[bz,setBz]=useState(false);
+ const audioRef=useRef(null),mrRef=useRef(null),chunksRef=useRef([]);
  const cur=leads[idx]||null,total=leads.length,finished=idx>=total;
+ const playAudio=b64=>{
+  if(!b64)return;
+  try{
+   audioRef.current?.pause();
+   const a=new Audio(`data:audio/wav;base64,${b64}`);
+   audioRef.current=a;a.play().catch(()=>{});
+  }catch{}
+ };
  const dialLead=l=>{
   if(!l)return;
   const p=last10(l.phone);
@@ -263,17 +272,54 @@ export function AutoCallModal({leads,crm,onClose}){
  };
  const runAiForLead=async l=>{
   if(!l)return;
-  setBz(true);setAiLine('');
+  setBz(true);setAiTurns([]);
   try{
-   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:l.id,goal:'Follow-up Call',languageCode:'hi-IN',speaker:'priya',action:'start',history:[]}});
-   setAiLine(r.replyText||'');
-   if(r.audioBase64){
-    audioRef.current?.pause();
-    const a=new Audio(`data:audio/wav;base64,${r.audioBase64}`);
-    audioRef.current=a;a.play().catch(()=>{});
-   }
+   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:l.id,goal:l.stage==='New'?'New Lead Requirement Discovery':'Follow-up Call',topic:aiTopic,languageCode:vLang,speaker,action:'start',history:[]}});
+   setAiTurns([{role:'assistant',content:r.replyText||'',audio:r.audioBase64}]);
+   playAudio(r.audioBase64);
   }catch(e){toast.error(e.msg||'AI call failed')}
   setBz(false);
+ };
+ const sendCustomerTurn=async({text:tx,blob}={})=>{
+  if(!cur)return;
+  const clean=String(tx||'').trim();
+  if(!clean&&!blob)return;
+  setBz(true);
+  const hist=aiTurns.map(t=>({role:t.role,content:t.content}));
+  try{
+   let r;
+   if(blob){
+    const fd=new FormData();
+    fd.append('audio',blob,'voice.webm');
+    fd.append('leadId',cur.id);fd.append('goal',cur.stage==='New'?'New Lead Requirement Discovery':'Follow-up Call');fd.append('topic',aiTopic);fd.append('languageCode',vLang);fd.append('speaker',speaker);
+    fd.append('history',JSON.stringify(hist));
+    const resp=await fetch('/api/ai/voice-agent',{method:'POST',credentials:'same-origin',body:fd});
+    r=await resp.json().catch(()=>({}));
+    if(!resp.ok)throw {msg:r.error||`Failed (${resp.status})`};
+   }else{
+    r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:cur.id,goal:cur.stage==='New'?'New Lead Requirement Discovery':'Follow-up Call',topic:aiTopic,languageCode:vLang,speaker,text:clean,history:hist}});
+   }
+   setAiTurns(p=>[...p,{role:'user',content:r.userText||clean},{role:'assistant',content:r.replyText,audio:r.audioBase64}]);
+   setReplyMsg('');
+   setSecLeft(delay);
+   playAudio(r.audioBase64);
+  }catch(e){toast.error(e.msg||'Voice agent reply failed')}
+  setBz(false);
+ };
+ const toggleMic=async()=>{
+  if(rec){mrRef.current?.stop();setRec(false);return}
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   const mr=new MediaRecorder(stream);
+   chunksRef.current=[];
+   mr.ondataavailable=ev=>{if(ev.data?.size)chunksRef.current.push(ev.data)};
+   mr.onstop=()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    const blob=new Blob(chunksRef.current,{type:mr.mimeType||'audio/webm'});
+    if(blob.size>0)sendCustomerTurn({blob});
+   };
+   mrRef.current=mr;mr.start();setRec(true);
+  }catch{toast.error('Microphone permission denied or unavailable')}
  };
  const triggerCurrent=l=>{
   if(!l)return;
@@ -289,12 +335,13 @@ export function AutoCallModal({leads,crm,onClose}){
  const advance=async(outcome='Called',skip=false)=>{
   if(cur&&!skip){
    setDoneMap(m=>({...m,[cur.id]:outcome}));
-   const msg=`Auto Call (${outcome})${note?': '+note:aiLine?'\nAI: '+aiLine:''}`;
+   const conv=aiTurns.map(t=>`${t.role==='assistant'?'AI Agent':'Customer'}: ${t.content}`).join('\n');
+   const msg=`Auto Call (${outcome})${note?': '+note:''}${conv?'\n'+conv:''}`;
    try{await crm.logAct?.(cur.id,'call',msg)}catch{}
   }else if(cur&&skip){
    setDoneMap(m=>({...m,[cur.id]:'Skipped'}));
   }
-  setNote('');setAiLine('');
+  setNote('');setAiTurns([]);setReplyMsg('');
   const next=idx+1;
   setIdx(next);
   if(next>=total){
@@ -305,28 +352,43 @@ export function AutoCallModal({leads,crm,onClose}){
   }
  };
  useEffect(()=>{
-  if(!running||finished)return;
+  if(!running||finished||rec||bz)return;
   if(secLeft<=0){advance('Auto-dialed');return}
   const t=setTimeout(()=>setSecLeft(s=>s-1),1000);
   return ()=>clearTimeout(t);
- },[running,secLeft,finished]);
- return <Modal title={`Auto Call Queue (${Math.min(idx+1,total)}/${total})`} onClose={()=>{setRunning(false);audioRef.current?.pause();onClose()}}>
+ },[running,secLeft,finished,rec,bz]);
+ return <Modal title={`Auto Call Queue (${Math.min(idx+1,total)}/${total})`} onClose={()=>{if(rec)mrRef.current?.stop();setRunning(false);audioRef.current?.pause();onClose()}}>
   <div className="row g-2 mb-3">
    <div className="col-sm-6"><Field l="Auto Call Mode"><select className="form-select" disabled={running} value={mode} onChange={e=>setMode(e.target.value)}><option value="dialer">Phone Auto Dialer (tel: + Callyzer)</option><option value="ai">Sarvam AI Voice Agent</option></select></Field></div>
    <div className="col-sm-6"><Field l="Auto-Next Delay"><select className="form-select" value={delay} onChange={e=>{const v=+e.target.value;setDelay(v);if(running)setSecLeft(v)}}><option value={10}>10 sec</option><option value={20}>20 sec</option><option value={30}>30 sec</option><option value={45}>45 sec</option><option value={60}>60 sec</option></select></Field></div>
+   {mode==='ai'&&<>
+    <div className="col-sm-4"><Field l="Language"><select className="form-select" value={vLang} onChange={e=>setVLang(e.target.value)}><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">Indian English</option></select></Field></div>
+    <div className="col-sm-3"><Field l="Voice"><select className="form-select" value={speaker} onChange={e=>setSpeaker(e.target.value)}>{['priya','shubh','ritu','aditya','kavya','rahul'].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select></Field></div>
+    <div className="col-sm-5"><Field l="Call Topic (optional)"><input className="form-control" placeholder="Auto asks New leads for requirement…" value={aiTopic} onChange={e=>setAiTopic(e.target.value)}/></Field></div>
+   </>}
   </div>
   {cur&&!finished?<div className="p-3 rounded border bg-light mb-3">
    <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
     <div><h5 className="mb-0">{cur.name}</h5><small className="text-muted">+91 {last10(cur.phone)} · {cur.stage} · {cur.owner}</small></div>
-    <span className={`badge ${running?'badge-soft-success':'badge-soft-warning'}`}>{running?(bz?'AI Speaking…':`Next in ${secLeft}s`):'Paused'}</span>
+    <span className={`badge ${running?'badge-soft-success':'badge-soft-warning'}`}>{rec?'Listening…':bz?'AI Speaking…':running?`Next in ${secLeft}s`:'Paused'}</span>
    </div>
-   {aiLine&&<div className="p-2 rounded bg-white border mb-2" style={{fontSize:13}}><b>AI:</b> {aiLine}</div>}
+   {mode==='ai'&&aiTurns.length>0&&<div className="p-2 rounded bg-white border mb-2" style={{maxHeight:150,overflowY:'auto',fontSize:13}}>
+    {aiTurns.map((t,i)=><div key={i} className="mb-1 d-flex justify-content-between align-items-start gap-2">
+     <div><b>{t.role==='assistant'?'AI':'Customer'}:</b> <span>{t.content}</span></div>
+     {t.audio&&<button type="button" className="btn btn-sm py-0 px-1 btn-outline-light" onClick={()=>playAudio(t.audio)} title="Replay voice"><i className="ti ti-volume"/></button>}
+    </div>)}
+   </div>}
+   {mode==='ai'&&<div className="d-flex gap-2 mb-2">
+    <button type="button" data-sound="none" className={`btn btn-sm ${rec?'btn-danger':'btn-outline-success'}`} disabled={bz} onClick={toggleMic}><i className={`ti ${rec?'ti-player-stop':'ti-microphone'} me-1`}/>{rec?'Stop & Send':'Record Reply'}</button>
+    <input className="form-control form-control-sm" placeholder="Or type customer reply / requirement…" value={replyMsg} onChange={e=>setReplyMsg(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!bz&&!rec)sendCustomerTurn({text:replyMsg})}}/>
+    <button type="button" data-sound="none" className="btn btn-sm btn-primary" disabled={bz||rec||!replyMsg.trim()} onClick={()=>sendCustomerTurn({text:replyMsg})}>Send</button>
+   </div>}
    <input className="form-control form-control-sm mb-2" placeholder="Optional quick call note…" value={note} onChange={e=>setNote(e.target.value)}/>
    <div className="d-flex flex-wrap gap-2">
     {!running?<button type="button" data-sound="none" className="btn btn-success btn-sm" onClick={startQueue}><i className="ti ti-player-play me-1"/>{idx===0&&!Object.keys(doneMap).length?'Start Auto Call':'Resume Auto Call'}</button>
      :<button type="button" data-sound="none" className="btn btn-warning btn-sm" onClick={()=>setRunning(false)}><i className="ti ti-player-pause me-1"/>Pause</button>}
     <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>triggerCurrent(cur)}><i className="ti ti-phone-call me-1"/>Redial Now</button>
-    <button type="button" data-sound="none" className="btn btn-primary btn-sm" onClick={()=>advance('Connected')}>Connected & Next</button>
+    <button type="button" data-sound="none" className="btn btn-primary btn-sm" onClick={()=>advance('Connected')}>Save & Next</button>
     <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>advance('No Answer')}>No Answer & Next</button>
     <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>advance('',true)}>Skip</button>
    </div>

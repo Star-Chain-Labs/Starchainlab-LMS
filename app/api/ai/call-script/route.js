@@ -1,6 +1,6 @@
 import { route } from '@/lib/server/auth';
 import { db } from '@/lib/server/db';
-import { scope } from '@/lib/server/services';
+import { scope, getSetting, parseBusinessCatalog } from '@/lib/server/services';
 import { sarvamChat } from '@/lib/server/sarvam';
 import { ApiError } from '@/lib/server/util';
 
@@ -24,6 +24,23 @@ export const POST = route(async ({ user, body }) => {
   });
   if (!lead) throw new ApiError(404, 'Lead not found');
 
+  const [leadAd, topAds, rawCatalog] = await Promise.all([
+    lead.adId ? db.metaAd.findUnique({ where: { adId: lead.adId } }).catch(() => null) : null,
+    db.metaAd.findMany({ orderBy: { spend: 'desc' }, take: 6, select: { campaignName: true, adsetName: true, name: true } }).catch(() => []),
+    getSetting('businessCatalog', '').catch(() => ''),
+  ]);
+  const catalog = parseBusinessCatalog(rawCatalog);
+  const catalogSummary = [
+    catalog.work ? `What We Do: ${catalog.work}` : '',
+    catalog.pitch ? `Pitch / Rules: ${catalog.pitch}` : '',
+    catalog.items.length ? `Products & Prices: ${catalog.items.slice(0, 20).map(x => `${x.product} (${x.price || 'N/A'}${x.unit ? ' ' + x.unit : ''})`).join(', ')}` : '',
+  ].filter(Boolean).join('\n');
+  const adContext = leadAd
+    ? `Lead came from Meta Ad: ${[leadAd.campaignName, leadAd.adsetName, leadAd.name].filter(Boolean).join(' > ')}`
+    : topAds.length
+      ? `Active Marketing Campaigns: ${[...new Set(topAds.map(a => a.campaignName || a.name).filter(Boolean))].join(', ')}`
+      : '';
+
   const history = lead.activities.length
     ? lead.activities.map(a => `- [${a.type}] ${a.text}`).join('\n')
     : 'No prior call/chat notes yet.';
@@ -33,13 +50,15 @@ export const POST = route(async ({ user, body }) => {
 
   const prompt = [
     `Generate a short, natural, ready-to-speak sales calling script in ${language} for an Indian CRM sales agent.`,
-    `Agent: ${lead.owner?.name || user.name} from StarChain Labs`,
+    `Agent: ${lead.owner?.name || user.name} from ${(catalog.company || process.env.COMPANY_NAME || 'StarChain Labs').trim()}`,
     `Client: ${lead.name} | Stage: ${lead.stage} | Deal Value: ₹${lead.value || 0} | Source: ${lead.source}`,
+    adContext,
+    catalogSummary,
     `Call Goal: ${goal}`,
     `Documents: ${docs}`,
     `Recent History:\n${history}`,
     `Format cleanly with:\n1) Opening (1-2 lines)\n2) Key Talking Points (2-3 bullets)\n3) Closing / Next Step (1 line). Keep it concise and warm.`,
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 
   const { reply, model } = await sarvamChat({
     messages: [{ role: 'user', content: prompt }],

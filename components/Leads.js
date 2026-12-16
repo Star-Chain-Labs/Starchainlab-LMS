@@ -186,6 +186,16 @@ export default function Leads({ crm, openLead, filter }) {
     for (const d of crm.inv || []) if (d.type === "Estimate") s.add(d.leadId);
     return s;
   }, [crm.inv]);
+  const adById = useMemo(() => {
+    const m = new Map();
+    for (const a of crm.ads || []) if (a.adId) m.set(a.adId, a);
+    return m;
+  }, [crm.ads]);
+  const lastActByLead = useMemo(() => {
+    const m = new Map();
+    for (const a of crm.acts || []) if (a.leadId && !m.has(a.leadId)) m.set(a.leadId, a);
+    return m;
+  }, [crm.acts]);
   const rows = useMemo(() => {
     const ql = dq.trim().toLowerCase();
     return crm.leads.filter(
@@ -293,19 +303,49 @@ export default function Leads({ crm, openLead, filter }) {
               return (
               <Tr key={l.id} onClick={() => openLead(l.id)}>
                 <Td>
-                  <input
-                    type="checkbox"
-                    className="form-check-input"
-                    checked={checked}
-                    aria-label={`Select ${l.name}`}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={() => toggleSel(l.id)}
-                  />
+                  <div
+                    className="d-flex align-items-center justify-content-center"
+                    style={{ minWidth: 32, minHeight: 28, cursor: "pointer" }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSel(l.id);
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      aria-label={`Select ${l.name}`}
+                      onChange={() => {}}
+                      style={{
+                        width: 18,
+                        height: 18,
+                        cursor: "pointer",
+                        accentColor: "#e41f07",
+                        appearance: "auto",
+                        WebkitAppearance: "checkbox",
+                        opacity: 1,
+                        position: "static",
+                        margin: 0,
+                      }}
+                    />
+                  </div>
                 </Td>
                 <Td>
                   <span className="d-flex align-items-center" onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}>
                     <Avatar n={l.name} />
-                    {l.name}
+                    <div>
+                      <div className="fw-medium">{l.name}</div>
+                      {(l.adId || l.source) && (
+                        <small className="text-muted d-block">
+                          {adById.get(l.adId)?.adset || adById.get(l.adId)?.ad || l.source}
+                        </small>
+                      )}
+                      {lastActByLead.get(l.id) && (
+                        <small className="text-muted d-block text-truncate" style={{ maxWidth: 220 }}>
+                          {lastActByLead.get(l.id).by}: {lastActByLead.get(l.id).text}
+                        </small>
+                      )}
+                    </div>
                   </span>
                 </Td>
               <Td>

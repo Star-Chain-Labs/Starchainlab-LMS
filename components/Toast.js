@@ -36,6 +36,7 @@ export default function Toaster() {
           className={`crm-toast crm-toast-${t.type}${t.exit ? ' exit' : ''}`}
         >
           <span className="crm-toast-ripple" aria-hidden="true" />
+          <span className="crm-toast-ripple crm-toast-ripple2" aria-hidden="true" />
           <span className="crm-toast-ico" aria-hidden="true">
             <i className={t.type === 'error' ? 'ti ti-alert-circle' : t.type === 'success' ? 'ti ti-circle-check' : 'ti ti-info-circle'} />
           </span>
