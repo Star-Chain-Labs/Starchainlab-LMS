@@ -55,6 +55,11 @@ model Lead {
   source        String     @default("Manual")
   adId          String     @default("") @map("ad_id") // Meta Click-to-WhatsApp referral se (pehli baar wala)
   waNumberIndex Int        @default(0) @map("wa_number_index")
+  optedOut      Boolean    @default(false) @map("opted_out")
+  aiWaPaused    Boolean    @default(false) @map("ai_wa_paused")
+  aiCallStatus  String     @default("") @map("ai_call_status")
+  aiCallOutcome String     @default("") @map("ai_call_outcome")
+  transferredTo String     @default("") @map("transferred_to")
   u             BigInt
   createdAt     DateTime   @default(now()) @map("created_at")
   updatedAt     DateTime   @updatedAt @map("updated_at")
@@ -168,6 +173,10 @@ model Call {
   confirmedById String?   @map("confirmed_by_id")
   confirmedAt   DateTime? @map("confirmed_at")
   aiError       String    @default("") @map("ai_error")
+  outcome       String    @default("")
+  transferAgreed Boolean  @default(false) @map("transfer_agreed")
+  transferredTo String    @default("") @map("transferred_to")
+  retryCount    Int       @default(0) @map("retry_count")
   u             BigInt
 
   @@index([leadId, at])

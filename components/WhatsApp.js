@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LINES, last10 } from "../lib/store";
-import { PageHead, Empty, Avatar, Lnk } from "./ui";
+import { PageHead, Empty, Avatar, Lnk, Btn } from "./ui";
+import { AutoCallModal } from "./Modals";
+import { toast } from "../lib/toast";
 
 const tm = (a) =>
   new Date(a).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
@@ -31,6 +33,7 @@ export default function WhatsApp({ crm, openLead }) {
     [tab, setTab] = useState("all"),
     [chatSearch, setChatSearch] = useState(false),
     [cq, setCq] = useState(""),
+    [acOpen, setAcOpen] = useState(false),
     [er, setEr] = useState(""),
     [bz, setBz] = useState(false),
     end = useRef(null);
@@ -119,10 +122,23 @@ export default function WhatsApp({ crm, openLead }) {
   }, [msgs, cq]);
 
   const cur = chats.find((c) => c.leadId === sel);
+  const open24hLeads = useMemo(() => {
+    const ids = new Set(chats.filter((c) => c.windowOpen).map((c) => c.leadId));
+    return (crm.leads || []).filter((l) => ids.has(l.id));
+  }, [chats, crm.leads]);
 
   return (
     <>
       <PageHead title="WhatsApp Inbox" count={chats.length}>
+        <Btn
+          i="phone-call"
+          onClick={() => {
+            if (!open24hLeads.length) return toast.error("No active 24h WhatsApp leads right now");
+            setAcOpen(true);
+          }}
+        >
+          Auto Call 24h ({open24hLeads.length})
+        </Btn>
         {numOpts.length > 0 && (
           <select
             className="form-select"
@@ -387,6 +403,7 @@ export default function WhatsApp({ crm, openLead }) {
           )}
         </div>
       </div>
+      {acOpen && <AutoCallModal leads={open24hLeads} crm={crm} onClose={() => setAcOpen(false)} />}
     </>
   );
 }

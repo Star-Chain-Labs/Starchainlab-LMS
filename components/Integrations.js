@@ -1,11 +1,17 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {playSync} from '../lib/sound';
+import {toast} from '../lib/toast';
 import {PageHead,Btn} from './ui';
 import BusinessCatalogModal from './BusinessCatalogModal';
 export default function Integrations({crm}){
- const [rows,setRows]=useState(null),[res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false);
- const ld=async()=>{try{const r=await crm.api('/integrations');setRows(Array.isArray(r.integrations)?r.integrations:[]);setE('')}catch(x){setE(x.msg||'Failed to load status')}};
+ const [rows,setRows]=useState(null),[res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[autoWa,setAutoWa]=useState(false);
+ const [autoAi,setAutoAi]=useState(false),[sales,setSales]=useState({SALES_1:'',SALES_2:'',SALES_3:'',SALES_4:''}),[testNum,setTestNum]=useState(''),[testBz,setTestBz]=useState(false);
+ const [winCfg,setWinCfg]=useState({callWindowStart:'10:00',callWindowEnd:'19:00',afterHoursWaTemplate:'hello_world',afterHoursWaLang:'en',afterHoursWaEnabled:true});
+ const ld=async()=>{try{const [r,s]=await Promise.all([crm.api('/integrations'),crm.api('/settings').catch(()=>null)]);setRows(Array.isArray(r.integrations)?r.integrations:[]);if(s){if('autoWaReply'in s)setAutoWa(!!s.autoWaReply);if('autoAiCallEnabled'in s)setAutoAi(!!s.autoAiCallEnabled);setSales({SALES_1:s.SALES_1||'',SALES_2:s.SALES_2||'',SALES_3:s.SALES_3||'',SALES_4:s.SALES_4||''});setWinCfg({callWindowStart:s.callWindowStart||'10:00',callWindowEnd:s.callWindowEnd||'19:00',afterHoursWaTemplate:s.afterHoursWaTemplate||'hello_world',afterHoursWaLang:s.afterHoursWaLang||'en',afterHoursWaEnabled:s.afterHoursWaEnabled!==false})}setE('')}catch(x){setE(x.msg||'Failed to load status')}};
+ const toggleAutoWa=async v=>{setAutoWa(v);try{await crm.api('/settings',{method:'PUT',body:{autoWaReply:v}});playSync()}catch(x){setAutoWa(!v);setE(x.msg||'Failed to update setting')}};
+ const saveExotelCfg=async()=>{setBz('save_exo');try{await crm.api('/settings',{method:'PUT',body:{autoAiCallEnabled:autoAi,...sales,...winCfg}});playSync();toast.success('Sales numbers, hours & AI settings saved')}catch(x){toast.error(x.msg||'Failed to save settings')}setBz('')};
+ const runTestCall=async()=>{if(!testNum.trim())return toast.error('Enter a 10-digit number to test call');setTestBz(true);try{const r=await crm.api('/exotel/test-call',{method:'POST',body:{phone:testNum}});toast.success(`Test call initiated to +91 ${r.to}`)}catch(x){toast.error(x.msg||'Test call failed')}setTestBz(false)};
  useEffect(()=>{ld()},[]);
  const test=async k=>{setBz('t'+k);try{const r=await crm.api('/integrations/test',{method:'POST',body:{key:k}});setRes(o=>({...o,[k]:r}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Test failed'}}))}setBz('')};
  const run=async(k,t)=>{setBz('r'+k);try{const r=await crm.api('/admin/run',{method:'POST',body:{task:t}});const o=r[t];if(o?.ok!==false){playSync();crm.refresh?.()}setRes(x=>({...x,[k]:o?.ok===false?{ok:false,error:o.error}:{ok:true,detail:'Sync: '+JSON.stringify(o).slice(0,160)}}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Sync failed'}}))}setBz('')};
@@ -14,10 +20,34 @@ export default function Integrations({crm}){
   {!rows?<div className="center"><div className="spin"/></div>:<div className="row">{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
    <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">{r.name}</h5><span className={'badge badge-soft-'+(r.connected?'success':'warning')}>{r.connected?'Connected':'Not connected'}</span></div>
    {!r.connected&&<small className="text-muted d-block mb-2">Missing in .env: <code>{r.missing.join(', ')}</code></small>}
-   {r.key==='whatsapp'&&<small className="text-muted d-block mb-2">Webhook URL: <code>{origin}/api/webhooks/whatsapp</code> (fields: messages, smb_message_echoes)</small>}
+   {r.key==='whatsapp'&&<div className="mb-2">
+    <small className="text-muted d-block mb-1">Webhook URL: <code>{origin}/api/webhooks/whatsapp</code> (fields: messages, smb_message_echoes)</small>
+    <div className="form-check d-flex align-items-center gap-2 mb-1" style={{paddingLeft:0}}><input id="au-exowa" type="checkbox" checked={autoWa} disabled={!r.connected} onChange={ev=>toggleAutoWa(ev.target.checked)} style={{width:18,height:18,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:r.connected?'pointer':'not-allowed',opacity:r.connected?1:0.5}}/><label className="form-check-label mb-0" htmlFor="au-exowa" style={{cursor:r.connected?'pointer':'not-allowed'}}>Auto-reply on WhatsApp during business hours too</label></div>
+    <div className="form-check d-flex align-items-center gap-2 mb-2" style={{paddingLeft:0}}><input id="au-afterwa" type="checkbox" checked={winCfg.afterHoursWaEnabled} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaEnabled:ev.target.checked}))} style={{width:18,height:18,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:'pointer'}}/><label className="form-check-label mb-0" htmlFor="au-afterwa" style={{cursor:'pointer'}}>After-hours WhatsApp AI chat ({winCfg.callWindowEnd}–{winCfg.callWindowStart} IST)</label></div>
+    <div className="row g-2 mb-2">
+     <div className="col-6"><input className="form-control form-control-sm" placeholder="Template name (e.g. hello_world)" value={winCfg.afterHoursWaTemplate} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaTemplate:ev.target.value}))}/></div>
+     <div className="col-3"><input className="form-control form-control-sm" placeholder="Lang (en)" value={winCfg.afterHoursWaLang} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaLang:ev.target.value}))}/></div>
+     <div className="col-3"><button type="button" className="btn btn-sm btn-outline-primary w-100" disabled={!!bz} onClick={saveExotelCfg}>Save</button></div>
+    </div>
+   </div>}
    {r.key==='sheet'&&<div className="mb-2">
     <div className="form-check d-flex align-items-center gap-2 mb-1" style={{paddingLeft:0}}><input id="au-sheet" type="checkbox" checked={!!crm.auto} disabled={!r.connected} onChange={ev=>crm.setCfg({auto:ev.target.checked})} style={{width:18,height:18,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:r.connected?'pointer':'not-allowed',opacity:r.connected?1:0.5}}/><label className="form-check-label mb-0" htmlFor="au-sheet" style={{cursor:r.connected?'pointer':'not-allowed'}}>Auto-sync every 5 seconds</label></div>
     <small className="text-muted d-block">Last sync: {crm.last||'Never'}</small>
+   </div>}
+   {r.key==='exotel'&&<div className="mb-3 p-2 rounded border bg-light">
+    <div className="form-check d-flex align-items-center gap-2 mb-2" style={{paddingLeft:0}}><input id="au-aical" type="checkbox" checked={autoAi} disabled={!r.connected} onChange={ev=>setAutoAi(ev.target.checked)} style={{width:18,height:18,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:r.connected?'pointer':'not-allowed',opacity:r.connected?1:0.5}}/><label className="form-check-label mb-0 fw-medium" htmlFor="au-aical">Auto-call new leads with AI (IST window; WhatsApp after hours)</label></div>
+    <div className="row g-2 mb-2">
+     <div className="col-6"><small className="text-muted d-block">Start (IST)</small><input type="time" className="form-control form-control-sm" value={winCfg.callWindowStart} onChange={ev=>setWinCfg(w=>({...w,callWindowStart:ev.target.value}))}/></div>
+     <div className="col-6"><small className="text-muted d-block">End (IST)</small><input type="time" className="form-control form-control-sm" value={winCfg.callWindowEnd} onChange={ev=>setWinCfg(w=>({...w,callWindowEnd:ev.target.value}))}/></div>
+    </div>
+    <div className="row g-2 mb-2">
+     {['SALES_1','SALES_2','SALES_3','SALES_4'].map((k,i)=><div key={k} className="col-6"><input className="form-control form-control-sm" placeholder={`${k} (10-digit)`} value={sales[k]} onChange={ev=>setSales(s=>({...s,[k]:ev.target.value}))}/></div>)}
+    </div>
+    <div className="d-flex gap-2 flex-wrap align-items-center">
+     <button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={saveExotelCfg}>{bz==='save_exo'?'Saving…':'Save Sales Numbers'}</button>
+     <input className="form-control form-control-sm" style={{maxWidth:155}} placeholder="Test call number" value={testNum} onChange={ev=>setTestNum(ev.target.value)}/>
+     <button type="button" className="btn btn-sm btn-success" disabled={testBz||!r.connected} onClick={runTestCall}><i className="ti ti-phone-call me-1"/>{testBz?'Calling…':'Test Call'}</button>
+    </div>
    </div>}
    <div className="d-flex gap-2 flex-wrap"><Btn i="plug-connected" disabled={!!bz} onClick={()=>test(r.key)}>{bz==='t'+r.key?'Testing…':'Test'}</Btn>{r.key==='sarvam'&&<Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn>}{r.task&&r.connected&&<Btn i="refresh" disabled={!!bz} onClick={()=>run(r.key,r.task)}>{bz==='r'+r.key?'Syncing…':'Sync now'}</Btn>}{(r.key==='sheet'||r.key==='drive')&&r.url&&<a href={r.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-light shadow"><i className="ti ti-external-link me-1"/>{r.key==='drive'?'Open Drive':'Open Sheet'}</a>}</div>
    {x&&<p className={'mt-2 mb-0 fw-medium '+(x.ok?'text-success':'text-danger')}>{x.ok?'OK — '+(x.detail||''):x.error}</p>}</div></div></div>})}</div>}

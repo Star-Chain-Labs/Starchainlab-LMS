@@ -252,9 +252,19 @@ export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
  </Modal>;
 }
 export function AutoCallModal({leads,crm,onClose}){
- const [idx,setIdx]=useState(0),[running,setRunning]=useState(false),[mode,setMode]=useState('exotel'),[agentPhone,setAgentPhone]=useState(()=>{try{return localStorage.getItem('scl_agent_phone')||''}catch{return ''}}),[delay,setDelay]=useState(20),[secLeft,setSecLeft]=useState(0),[doneMap,setDoneMap]=useState({}),[note,setNote]=useState(''),[aiTurns,setAiTurns]=useState([]),[aiTopic,setAiTopic]=useState(''),[vLang,setVLang]=useState('hi-IN'),[speaker,setSpeaker]=useState('priya'),[replyMsg,setReplyMsg]=useState(''),[rec,setRec]=useState(false),[bz,setBz]=useState(false);
+ const salesList=(crm.numbers||[]).filter(n=>last10(n.display).length===10).map(n=>({id:n.id,name:n.owner||n.label||n.display,phone:last10(n.display)}));
+ const [idx,setIdx]=useState(0),[running,setRunning]=useState(false),[mode,setMode]=useState('exotel');
+ const [selNums,setSelNums]=useState(()=>salesList.map(s=>s.phone));
+ const [useOther,setUseOther]=useState(false),[otherPhone,setOtherPhone]=useState(()=>{try{return localStorage.getItem('scl_agent_phone')||''}catch{return ''}});
+ const [delay,setDelay]=useState(20),[secLeft,setSecLeft]=useState(0),[doneMap,setDoneMap]=useState({}),[note,setNote]=useState(''),[aiTurns,setAiTurns]=useState([]),[aiTopic,setAiTopic]=useState(''),[vLang,setVLang]=useState('hi-IN'),[speaker,setSpeaker]=useState('priya'),[replyMsg,setReplyMsg]=useState(''),[readyConn,setReadyConn]=useState(false),[rec,setRec]=useState(false),[bz,setBz]=useState(false);
  const audioRef=useRef(null),mrRef=useRef(null),chunksRef=useRef([]);
  const cur=leads[idx]||null,total=leads.length,finished=idx>=total;
+ const activeAgents=[
+  ...salesList.filter(s=>selNums.includes(s.phone)),
+  ...(useOther&&last10(otherPhone).length===10?[{id:'other',name:'Other',phone:last10(otherPhone)}]:[]),
+ ];
+ const assignedAgent=activeAgents.length?activeAgents[idx%activeAgents.length]:null;
+ const toggleSales=p=>setSelNums(prev=>prev.includes(p)?prev.filter(x=>x!==p):[...prev,p]);
  const playAudio=b64=>{
   if(!b64)return;
   try{
@@ -272,21 +282,21 @@ export function AutoCallModal({leads,crm,onClose}){
  };
  const runExotelForLead=async l=>{
   if(!l)return;
-  const ap=last10(agentPhone);
-  if(ap.length!==10){setRunning(false);return toast.error('Enter your 10-digit mobile number first')}
-  try{localStorage.setItem('scl_agent_phone',ap)}catch{}
+  const ap=assignedAgent?.phone||(useOther?last10(otherPhone):'');
+  if(last10(ap).length!==10){setRunning(false);return toast.error('Select at least 1 sales number or enter Other number')}
+  if(useOther&&last10(otherPhone).length===10){try{localStorage.setItem('scl_agent_phone',last10(otherPhone))}catch{}}
   setBz(true);
   try{
-   await crm.api('/exotel/call',{method:'POST',body:{leadId:l.id,agentPhone:ap}});
-   toast.success(`Ringing your phone (+91 ${ap}) -> connecting ${l.name}`);
+   await crm.api('/exotel/call',{method:'POST',body:{leadId:l.id,agentPhone:last10(ap)}});
+   toast.success(`Exotel ringing ${assignedAgent?.name||'Agent'} (+91 ${last10(ap)}) -> connecting ${l.name}`);
   }catch(e){setRunning(false);toast.error(e.msg||'Exotel call failed')}
   setBz(false);
  };
  const runAiForLead=async l=>{
   if(!l)return;
-  setBz(true);setAiTurns([]);
+  setBz(true);setAiTurns([]);setReadyConn(false);
   try{
-   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:l.id,goal:l.stage==='New'?'New Lead Requirement Discovery':'Follow-up Call',topic:aiTopic,languageCode:vLang,speaker,action:'start',history:[]}});
+   const r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:l.id,goal:l.stage==='New'?'Software Requirement Screening':'Follow-up Call',topic:aiTopic,languageCode:vLang,speaker,action:'start',history:[]}});
    setAiTurns([{role:'assistant',content:r.replyText||'',audio:r.audioBase64}]);
    playAudio(r.audioBase64);
   }catch(e){toast.error(e.msg||'AI call failed')}
@@ -312,6 +322,7 @@ export function AutoCallModal({leads,crm,onClose}){
     r=await crm.api('/ai/voice-agent',{method:'POST',body:{leadId:cur.id,goal:cur.stage==='New'?'New Lead Requirement Discovery':'Follow-up Call',topic:aiTopic,languageCode:vLang,speaker,text:clean,history:hist}});
    }
    setAiTurns(p=>[...p,{role:'user',content:r.userText||clean},{role:'assistant',content:r.replyText,audio:r.audioBase64}]);
+   if(r.readyToConnect)setReadyConn(true);
    setReplyMsg('');
    setSecLeft(delay);
    playAudio(r.audioBase64);
@@ -336,7 +347,7 @@ export function AutoCallModal({leads,crm,onClose}){
  const triggerCurrent=l=>{
   if(!l)return;
   if(mode==='exotel')runExotelForLead(l);
-  else if(mode==='ai')runAiForLead(l);
+  else if(mode==='ai'||mode==='ai_exotel')runAiForLead(l);
   else dialLead(l);
   setSecLeft(delay);
  };
@@ -349,12 +360,13 @@ export function AutoCallModal({leads,crm,onClose}){
   if(cur&&!skip){
    setDoneMap(m=>({...m,[cur.id]:outcome}));
    const conv=aiTurns.map(t=>`${t.role==='assistant'?'AI Agent':'Customer'}: ${t.content}`).join('\n');
-   const msg=`Auto Call (${outcome})${note?': '+note:''}${conv?'\n'+conv:''}`;
+   const via=assignedAgent?` [${assignedAgent.name}: ${assignedAgent.phone}]`:'';
+   const msg=`Auto Call (${outcome})${via}${note?': '+note:''}${conv?'\n'+conv:''}`;
    try{await crm.logAct?.(cur.id,'call',msg)}catch{}
   }else if(cur&&skip){
    setDoneMap(m=>({...m,[cur.id]:'Skipped'}));
   }
-  setNote('');setAiTurns([]);setReplyMsg('');
+  setNote('');setAiTurns([]);setReplyMsg('');setReadyConn(false);
   const next=idx+1;
   setIdx(next);
   if(next>=total){
@@ -365,34 +377,49 @@ export function AutoCallModal({leads,crm,onClose}){
   }
  };
  useEffect(()=>{
-  if(!running||finished||rec||bz)return;
+  if(!running||finished||rec||bz||mode==='ai_exotel')return;
   if(secLeft<=0){advance('Auto-dialed');return}
   const t=setTimeout(()=>setSecLeft(s=>s-1),1000);
   return ()=>clearTimeout(t);
- },[running,secLeft,finished,rec,bz]);
- return <Modal title={`Auto Call Queue (${Math.min(idx+1,total)}/${total})`} onClose={()=>{if(rec)mrRef.current?.stop();setRunning(false);audioRef.current?.pause();onClose()}}>
+ },[running,secLeft,finished,rec,bz,mode]);
+ const isAiMode=mode==='ai'||mode==='ai_exotel';
+ return <Modal title={`Auto Call Queue (${Math.min(idx+1,total)}/${total})`} wide onClose={()=>{if(rec)mrRef.current?.stop();setRunning(false);audioRef.current?.pause();onClose()}}>
   <div className="row g-2 mb-3">
-   <div className="col-sm-6"><Field l="Auto Call Mode"><select className="form-select" disabled={running} value={mode} onChange={e=>setMode(e.target.value)}><option value="exotel">Exotel Cloud Call (Android + iPhone + Recording)</option><option value="dialer">Phone Auto Dialer (tel: + Callyzer)</option><option value="ai">Sarvam AI Voice Agent (Browser)</option></select></Field></div>
-   <div className="col-sm-6"><Field l="Auto-Next Delay"><select className="form-select" value={delay} onChange={e=>{const v=+e.target.value;setDelay(v);if(running)setSecLeft(v)}}><option value={10}>10 sec</option><option value={20}>20 sec</option><option value={30}>30 sec</option><option value={45}>45 sec</option><option value={60}>60 sec</option></select></Field></div>
-   {mode==='exotel'&&<div className="col-12"><Field l="Your Mobile Number (Exotel rings you first, then connects customer)"><input className="form-control" placeholder="10-digit mobile number" value={agentPhone} onChange={e=>setAgentPhone(e.target.value)}/></Field></div>}
-   {mode==='ai'&&<>
-    <div className="col-sm-4"><Field l="Language"><select className="form-select" value={vLang} onChange={e=>setVLang(e.target.value)}><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">Indian English</option></select></Field></div>
+   <div className="col-sm-7"><Field l="Auto Call Mode"><select className="form-select" disabled={running} value={mode} onChange={e=>setMode(e.target.value)}><option value="ai_exotel">AI Screening First → Connect Sales (Exotel)</option><option value="exotel">Direct Exotel Cloud Call (Android + iPhone)</option><option value="dialer">Phone Auto Dialer (tel: + Callyzer)</option><option value="ai">Sarvam AI Voice Agent Only</option></select></Field></div>
+   <div className="col-sm-5"><Field l="Auto-Next Delay"><select className="form-select" value={delay} onChange={e=>{const v=+e.target.value;setDelay(v);if(running)setSecLeft(v)}}><option value={10}>10 sec</option><option value={20}>20 sec</option><option value={30}>30 sec</option><option value={45}>45 sec</option><option value={60}>60 sec</option></select></Field></div>
+   {(mode==='exotel'||mode==='ai_exotel')&&<div className="col-12">
+    <Field l="Sales Team Numbers to Connect (multi-select — rotates across selected)">
+     <div className="d-flex flex-wrap gap-2 align-items-center p-2 rounded border bg-light">
+      {salesList.map(s=><label key={s.phone} className="d-inline-flex align-items-center gap-1 px-2 py-1 rounded bg-white border mb-0" style={{cursor:'pointer',fontSize:13}}>
+       <input type="checkbox" checked={selNums.includes(s.phone)} onChange={()=>toggleSales(s.phone)} style={{width:16,height:16,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox'}}/>
+       <span><b>{s.name}</b> <small className="text-muted">({s.phone})</small></span>
+      </label>)}
+      <label className="d-inline-flex align-items-center gap-1 px-2 py-1 rounded bg-white border mb-0" style={{cursor:'pointer',fontSize:13}}>
+       <input type="checkbox" checked={useOther} onChange={e=>setUseOther(e.target.checked)} style={{width:16,height:16,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox'}}/>
+       <span><b>Other Number</b></span>
+      </label>
+      {useOther&&<input className="form-control form-control-sm" style={{maxWidth:170}} placeholder="10-digit number" value={otherPhone} onChange={e=>setOtherPhone(e.target.value)}/>}
+     </div>
+    </Field>
+   </div>}
+   {isAiMode&&<>
+    <div className="col-sm-3"><Field l="Language"><select className="form-select" value={vLang} onChange={e=>setVLang(e.target.value)}><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">Indian English</option></select></Field></div>
     <div className="col-sm-3"><Field l="Voice"><select className="form-select" value={speaker} onChange={e=>setSpeaker(e.target.value)}>{['priya','shubh','ritu','aditya','kavya','rahul'].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select></Field></div>
-    <div className="col-sm-5"><Field l="Call Topic (optional)"><input className="form-control" placeholder="Auto asks New leads for requirement…" value={aiTopic} onChange={e=>setAiTopic(e.target.value)}/></Field></div>
+    <div className="col-sm-6"><Field l="Call Topic (optional)"><input className="form-control" placeholder="Auto asks software requirement & ad/reference…" value={aiTopic} onChange={e=>setAiTopic(e.target.value)}/></Field></div>
    </>}
   </div>
   {cur&&!finished?<div className="p-3 rounded border bg-light mb-3">
    <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
-    <div><h5 className="mb-0">{cur.name}</h5><small className="text-muted">+91 {last10(cur.phone)} · {cur.stage} · {cur.owner}</small></div>
-    <span className={`badge ${running?'badge-soft-success':'badge-soft-warning'}`}>{rec?'Listening…':bz?'AI Speaking…':running?`Next in ${secLeft}s`:'Paused'}</span>
+    <div><h5 className="mb-0">{cur.name}</h5><small className="text-muted">+91 {last10(cur.phone)} · {cur.stage} · {cur.owner}{assignedAgent?` → Connect: ${assignedAgent.name} (${assignedAgent.phone})`:''}</small></div>
+    <span className={`badge ${running?'badge-soft-success':'badge-soft-warning'}`}>{rec?'Listening…':bz?'Working…':mode==='ai_exotel'&&running?'AI Screening':running?`Next in ${secLeft}s`:'Paused'}</span>
    </div>
-   {mode==='ai'&&aiTurns.length>0&&<div className="p-2 rounded bg-white border mb-2" style={{maxHeight:150,overflowY:'auto',fontSize:13}}>
+   {isAiMode&&aiTurns.length>0&&<div className="p-2 rounded bg-white border mb-2" style={{maxHeight:150,overflowY:'auto',fontSize:13}}>
     {aiTurns.map((t,i)=><div key={i} className="mb-1 d-flex justify-content-between align-items-start gap-2">
      <div><b>{t.role==='assistant'?'AI':'Customer'}:</b> <span>{t.content}</span></div>
      {t.audio&&<button type="button" className="btn btn-sm py-0 px-1 btn-outline-light" onClick={()=>playAudio(t.audio)} title="Replay voice"><i className="ti ti-volume"/></button>}
     </div>)}
    </div>}
-   {mode==='ai'&&<div className="d-flex gap-2 mb-2">
+   {isAiMode&&<div className="d-flex gap-2 mb-2">
     <button type="button" data-sound="none" className={`btn btn-sm ${rec?'btn-danger':'btn-outline-success'}`} disabled={bz} onClick={toggleMic}><i className={`ti ${rec?'ti-player-stop':'ti-microphone'} me-1`}/>{rec?'Stop & Send':'Record Reply'}</button>
     <input className="form-control form-control-sm" placeholder="Or type customer reply / requirement…" value={replyMsg} onChange={e=>setReplyMsg(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!bz&&!rec)sendCustomerTurn({text:replyMsg})}}/>
     <button type="button" data-sound="none" className="btn btn-sm btn-primary" disabled={bz||rec||!replyMsg.trim()} onClick={()=>sendCustomerTurn({text:replyMsg})}>Send</button>
@@ -401,7 +428,8 @@ export function AutoCallModal({leads,crm,onClose}){
    <div className="d-flex flex-wrap gap-2">
     {!running?<button type="button" data-sound="none" className="btn btn-success btn-sm" onClick={startQueue}><i className="ti ti-player-play me-1"/>{idx===0&&!Object.keys(doneMap).length?'Start Auto Call':'Resume Auto Call'}</button>
      :<button type="button" data-sound="none" className="btn btn-warning btn-sm" onClick={()=>setRunning(false)}><i className="ti ti-player-pause me-1"/>Pause</button>}
-    <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>triggerCurrent(cur)}><i className="ti ti-phone-call me-1"/>Redial Now</button>
+    {mode==='ai_exotel'&&<button type="button" data-sound="none" className={`btn btn-sm ${readyConn?'btn-success':'btn-outline-primary'}`} disabled={bz||!assignedAgent} onClick={()=>runExotelForLead(cur)}><i className="ti ti-phone-call me-1"/>Connect to {assignedAgent?.name||'Sales'} (Exotel)</button>}
+    <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>triggerCurrent(cur)}><i className="ti ti-refresh me-1"/>{mode==='ai_exotel'?'Re-run AI':'Redial Now'}</button>
     <button type="button" data-sound="none" className="btn btn-primary btn-sm" onClick={()=>advance('Connected')}>Save & Next</button>
     <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>advance('No Answer')}>No Answer & Next</button>
     <button type="button" data-sound="none" className="btn btn-outline-light btn-sm" onClick={()=>advance('',true)}>Skip</button>

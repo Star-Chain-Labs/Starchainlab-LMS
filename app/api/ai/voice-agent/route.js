@@ -126,7 +126,7 @@ export const POST = route(async ({ req, user, body }) => {
     .map(m => ({ role: m.role, content: String(m.content).slice(0, 600) }));
 
   const startPrompt = isNewCustomer
-    ? `Start the phone call now with ${lead?.name || 'the customer'}. Introduce yourself from ${company} and directly ask about their requirement — what they are looking for and how you can help.${topic ? ` Also cover: ${topic}` : ''}`
+    ? `Start the phone call now with ${lead?.name || 'the customer'}. Introduce yourself from ${company}, mention that we received their number via our ad or reference regarding software development, and politely ask what their exact requirement is and if they would like to connect with our specialist.${topic ? ` Also cover: ${topic}` : ''}`
     : `Start the phone call now with a polite, natural greeting to ${lead?.name || 'the customer'} about ${goal}.${topic ? ` Cover: ${topic}` : ''}`;
 
   const messages = [
@@ -140,6 +140,7 @@ export const POST = route(async ({ req, user, body }) => {
 
   const { reply } = await sarvamChat({ messages, temperature: 0.65, maxTokens: 160 });
   const { audioBase64, mime } = await sarvamTTS(reply, { targetLanguageCode: languageCode, speaker });
+  const readyToConnect = action !== 'start' && !!userText && !/not interested|no thanks|wrong number|don't call|mat karo|nahi chahiye/i.test(userText);
 
-  return { ok: true, userText, replyText: reply, audioBase64, mime };
+  return { ok: true, userText, replyText: reply, audioBase64, mime, readyToConnect };
 });

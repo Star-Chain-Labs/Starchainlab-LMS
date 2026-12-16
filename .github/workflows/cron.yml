@@ -1,0 +1,14 @@
+name: CRM Scheduled Jobs
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  run-cron:
+    if: ${{ secrets.CRON_SECRET != '' && secrets.APP_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger CRM /api/cron
+        run: |
+          curl -fsS -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/cron"

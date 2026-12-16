@@ -6,6 +6,7 @@
     "dev": "next dev -H 0.0.0.0",
     "build": "prisma generate && next build",
     "start": "next start -H 0.0.0.0",
+    "ws": "node server/voicebot-ws.mjs",
     "test": "node --test tests/whatsapp.test.mjs tests/calls.test.mjs tests/meta-sheet.test.mjs",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
@@ -22,7 +23,8 @@
     "nodemailer": "^10.6.6",
     "qrcode": "^1.5.4",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "ws": "^8.23.3"
   },
   "devDependencies": {
     "prisma": "^6.19.0"
