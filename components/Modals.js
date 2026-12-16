@@ -252,7 +252,7 @@ export function SarvamCallModal({leads,crm,onClose,initialTab='script'}){
  </Modal>;
 }
 export function AutoCallModal({leads,crm,onClose}){
- const [idx,setIdx]=useState(0),[running,setRunning]=useState(false),[mode,setMode]=useState('dialer'),[delay,setDelay]=useState(20),[secLeft,setSecLeft]=useState(0),[doneMap,setDoneMap]=useState({}),[note,setNote]=useState(''),[aiTurns,setAiTurns]=useState([]),[aiTopic,setAiTopic]=useState(''),[vLang,setVLang]=useState('hi-IN'),[speaker,setSpeaker]=useState('priya'),[replyMsg,setReplyMsg]=useState(''),[rec,setRec]=useState(false),[bz,setBz]=useState(false);
+ const [idx,setIdx]=useState(0),[running,setRunning]=useState(false),[mode,setMode]=useState('exotel'),[agentPhone,setAgentPhone]=useState(()=>{try{return localStorage.getItem('scl_agent_phone')||''}catch{return ''}}),[delay,setDelay]=useState(20),[secLeft,setSecLeft]=useState(0),[doneMap,setDoneMap]=useState({}),[note,setNote]=useState(''),[aiTurns,setAiTurns]=useState([]),[aiTopic,setAiTopic]=useState(''),[vLang,setVLang]=useState('hi-IN'),[speaker,setSpeaker]=useState('priya'),[replyMsg,setReplyMsg]=useState(''),[rec,setRec]=useState(false),[bz,setBz]=useState(false);
  const audioRef=useRef(null),mrRef=useRef(null),chunksRef=useRef([]);
  const cur=leads[idx]||null,total=leads.length,finished=idx>=total;
  const playAudio=b64=>{
@@ -269,6 +269,18 @@ export function AutoCallModal({leads,crm,onClose}){
   if(p.length!==10)return toast.error(`Invalid number for ${l.name}`);
   crm.startCall?.(l);
   const a=document.createElement('a');a.href=`tel:+91${p}`;a.click();
+ };
+ const runExotelForLead=async l=>{
+  if(!l)return;
+  const ap=last10(agentPhone);
+  if(ap.length!==10){setRunning(false);return toast.error('Enter your 10-digit mobile number first')}
+  try{localStorage.setItem('scl_agent_phone',ap)}catch{}
+  setBz(true);
+  try{
+   await crm.api('/exotel/call',{method:'POST',body:{leadId:l.id,agentPhone:ap}});
+   toast.success(`Ringing your phone (+91 ${ap}) -> connecting ${l.name}`);
+  }catch(e){setRunning(false);toast.error(e.msg||'Exotel call failed')}
+  setBz(false);
  };
  const runAiForLead=async l=>{
   if(!l)return;
@@ -323,7 +335,8 @@ export function AutoCallModal({leads,crm,onClose}){
  };
  const triggerCurrent=l=>{
   if(!l)return;
-  if(mode==='ai')runAiForLead(l);
+  if(mode==='exotel')runExotelForLead(l);
+  else if(mode==='ai')runAiForLead(l);
   else dialLead(l);
   setSecLeft(delay);
  };
@@ -359,8 +372,9 @@ export function AutoCallModal({leads,crm,onClose}){
  },[running,secLeft,finished,rec,bz]);
  return <Modal title={`Auto Call Queue (${Math.min(idx+1,total)}/${total})`} onClose={()=>{if(rec)mrRef.current?.stop();setRunning(false);audioRef.current?.pause();onClose()}}>
   <div className="row g-2 mb-3">
-   <div className="col-sm-6"><Field l="Auto Call Mode"><select className="form-select" disabled={running} value={mode} onChange={e=>setMode(e.target.value)}><option value="dialer">Phone Auto Dialer (tel: + Callyzer)</option><option value="ai">Sarvam AI Voice Agent</option></select></Field></div>
+   <div className="col-sm-6"><Field l="Auto Call Mode"><select className="form-select" disabled={running} value={mode} onChange={e=>setMode(e.target.value)}><option value="exotel">Exotel Cloud Call (Android + iPhone + Recording)</option><option value="dialer">Phone Auto Dialer (tel: + Callyzer)</option><option value="ai">Sarvam AI Voice Agent (Browser)</option></select></Field></div>
    <div className="col-sm-6"><Field l="Auto-Next Delay"><select className="form-select" value={delay} onChange={e=>{const v=+e.target.value;setDelay(v);if(running)setSecLeft(v)}}><option value={10}>10 sec</option><option value={20}>20 sec</option><option value={30}>30 sec</option><option value={45}>45 sec</option><option value={60}>60 sec</option></select></Field></div>
+   {mode==='exotel'&&<div className="col-12"><Field l="Your Mobile Number (Exotel rings you first, then connects customer)"><input className="form-control" placeholder="10-digit mobile number" value={agentPhone} onChange={e=>setAgentPhone(e.target.value)}/></Field></div>}
    {mode==='ai'&&<>
     <div className="col-sm-4"><Field l="Language"><select className="form-select" value={vLang} onChange={e=>setVLang(e.target.value)}><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">Indian English</option></select></Field></div>
     <div className="col-sm-3"><Field l="Voice"><select className="form-select" value={speaker} onChange={e=>setSpeaker(e.target.value)}>{['priya','shubh','ritu','aditya','kavya','rahul'].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select></Field></div>

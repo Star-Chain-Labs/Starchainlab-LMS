@@ -285,19 +285,17 @@ export default function Leads({ crm, openLead, filter }) {
             <option key={x}>{x}</option>
           ))}
         </select>
-        {adSets.length > 0 && (
-          <select
-            className="form-select w-auto"
-            aria-label="Ad Set"
-            value={adF}
-            onChange={(e) => setAdF(e.target.value)}
-          >
-            <option value="">All Ad Sets</option>
-            {adSets.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        )}
+        <select
+          className="form-select w-auto"
+          aria-label="Ad Set"
+          value={adF}
+          onChange={(e) => setAdF(e.target.value)}
+        >
+          <option value="">All Ad Sets</option>
+          {adSets.map((x) => (
+            <option key={x} value={x}>{x}</option>
+          ))}
+        </select>
         {pg.pagedItems.length > 0 && (
           <button type="button" className="btn btn-sm btn-outline-light" onClick={toggleAllPaged}>
             {allPagedSelected ? "Unselect Page" : "Select Page"}
