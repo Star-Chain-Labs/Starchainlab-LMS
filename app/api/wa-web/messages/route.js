@@ -32,7 +32,7 @@ export const POST=route(async({user,body})=>{
   if(!String(body.text||'').trim())throw bad('Message is required');
   out=await sendText(S,body.chatId,text(body.text,'Message',{max:4000}),replyTo);
  }
- await phoneOf(S,String(body.chatId)).then(p=>p&&pauseLead(user.id,p)).catch(()=>{});
+ phoneOf(S,String(body.chatId)).then(p=>p&&pauseLead(user.id,p)).catch(()=>{});
  return out});
 export const DELETE=route(async({user,url})=>{
  const S=sessionOf(user.id),chatId=url.searchParams.get('chatId'),everyone=url.searchParams.get('everyone')==='true';

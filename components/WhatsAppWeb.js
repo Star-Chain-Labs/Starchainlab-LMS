@@ -21,6 +21,9 @@ const dayLabel=a=>{
 const chatWhen=a=>{if(!a)return '';const l=dayLabel(a);return l==='Today'?timeStr(a):l};
 const mediaUrl=p=>p?'/api/wa-web/media?path='+encodeURIComponent(p):'';
 const phoneOf=id=>id?String(id).split('@')[0]:'';
+const Tick=({ack=1})=>ack>=2
+ ?<svg width="16" height="11" viewBox="0 0 18 11" fill="none" style={{color:ack>=3?'#53bdeb':'#8696a0',flexShrink:0}}><path d="M11.76.76L5.5 7.02 2.74 4.26a.75.75 0 1 0-1.06 1.06l3.29 3.29a.75.75 0 0 0 1.06 0l6.79-6.79A.75.75 0 1 0 11.76.76zm4.5 0L10 7.02l-.72-.72-1.06 1.06 1.25 1.25a.75.75 0 0 0 1.06 0l6.79-6.79a.75.75 0 1 0-1.06-1.06z" fill="currentColor"/></svg>
+ :<svg width="12" height="11" viewBox="0 0 14 11" fill="none" style={{color:'#8696a0',flexShrink:0}}><path d="M11.76.76L5.5 7.02 2.74 4.26a.75.75 0 1 0-1.06 1.06l3.29 3.29a.75.75 0 0 0 1.06 0l6.79-6.79A.75.75 0 1 0 11.76.76z" fill="currentColor"/></svg>;
 const isHotMsg=t=>/price|cost|quote|demo|interested|chahiye|details|plan|buy/i.test(t||'');
 const isUnnamed=(name,id)=>!name||/^\+?\d[\d\s-]{6,}$/.test(String(name).trim())||String(name).trim()===phoneOf(id);
 
@@ -122,11 +125,21 @@ export default function WhatsAppWeb({crm,filter}){
   rd.readAsDataURL(f);
  };
  const send=async()=>{
-  if((!txt.trim()&&!file)||bz)return;
-  setEr('');setBz(true);
-  const body={chatId:sel.id,text:txt.trim(),...(replyTo?{replyTo:replyTo.id}:{}),...(file?{media:{data:file.data,mime:file.mime,name:file.name}}:{})};
-  if(await run(()=>crm.api('/wa-web/messages',{method:'POST',body}))){setTxt('');setFile(null);setReplyTo(null);await loadMsgs()}
-  setBz(false);
+  if((!txt.trim()&&!file)||!sel)return;
+  const msgTxt=txt.trim(),curFile=file,curReply=replyTo,cid=sel.id,tmpId='tmp_'+Date.now();
+  setEr('');setTxt('');setFile(null);setReplyTo(null);
+  const opt={id:tmpId,body:msgTxt,out:true,ack:0,at:Date.now(),media:curFile?{path:'',mime:curFile.mime,name:curFile.name}:null};
+  setMsgs(prev=>[...prev,opt]);
+  if(curFile)setBz(true);
+  const body={chatId:cid,text:msgTxt,...(curReply?{replyTo:curReply.id}:{}),...(curFile?{media:{data:curFile.data,mime:curFile.mime,name:curFile.name}}:{})};
+  const ok=await run(()=>crm.api('/wa-web/messages',{method:'POST',body}));
+  if(curFile)setBz(false);
+  if(ok){
+   setMsgs(prev=>prev.map(m=>m.id===tmpId?{...m,ack:1}:m));
+   loadMsgs();
+  }else{
+   setMsgs(prev=>prev.filter(m=>m.id!==tmpId));
+  }
  };
  const reactMsg=async(m,emoji)=>{
   await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{action:'react',messageId:m.id,reaction:emoji}}));
@@ -281,7 +294,7 @@ export default function WhatsAppWeb({crm,filter}){
             :<a href={src} target="_blank" rel="noopener noreferrer" className="wa-media-doc"><i className="ti ti-file-text"/><span>{m.media?.name||'Download file'}</span><i className="ti ti-download"/></a>)}
            {!src&&m.media&&!m.body&&<span className="wa-web-sub">📎 Media</span>}
            {m.body&&<span>{m.body}</span>}
-           <div className="wa-msg-meta"><span>{timeStr(m.at)}</span>{m.out&&<i className={'ti '+(m.ack>=2?'ti-checks':'ti-check')+(m.ack>=3?' wa-tick':'')}/>}</div>
+           <div className="wa-msg-meta"><span>{timeStr(m.at)}</span>{m.out&&<Tick ack={m.ack}/>}</div>
           </div>
          </div>
         </div>;
