@@ -188,12 +188,14 @@ export default function WhatsAppWeb({crm,filter}){
  const unreadChats=chats.filter(c=>c.unread>0).length;
  const hotChats=chats.filter(c=>isHotMsg(c.last)).length;
  const inLeadsChats=chats.filter(c=>!!findLead(c)).length;
- const newNumChats=chats.filter(c=>!findLead(c)).length;
+ const newMsgChats=chats.filter(c=>c.at&&Date.now()-c.at<864e5).length;
+ const nonLeadChats=chats.filter(c=>!findLead(c)).length;
  const base=tab==='contacts'?contacts
   :tab==='unread'?chats.filter(c=>c.unread>0)
   :tab==='hot'?chats.filter(c=>isHotMsg(c.last))
   :tab==='leads'?chats.filter(c=>!!findLead(c))
-  :tab==='new'?chats.filter(c=>!findLead(c))
+  :tab==='new'?chats.filter(c=>c.at&&Date.now()-c.at<864e5)
+  :tab==='other'?chats.filter(c=>!findLead(c))
   :chats;
  const list=base.filter(c=>!ql||(c.name+' '+c.id).toLowerCase().includes(ql));
  const selLead=sel?findLead(sel):null;
@@ -223,7 +225,7 @@ export default function WhatsAppWeb({crm,filter}){
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <div className="wa-pills">
-       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],['new',`New (${newNumChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
+       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
       </div>
      </div>
      <div className="wa-scroll">
