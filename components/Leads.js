@@ -505,10 +505,10 @@ export default function Leads({ crm, openLead, filter }) {
               type="button"
               className="btn btn-danger"
               disabled={delInp !== delCode}
-              onClick={() => {
-                if (crm.deleteLead?.(delL.id)) {
+              onClick={async () => {
+                if (await crm.deleteLead?.(delL.id)) {
                   playSync();
-                  toast.success(`Lead "${delL.name}" deleted`);
+                  toast.success(`Lead "${delL.name}" moved to Trash`);
                   setDelL(null);
                 }
               }}

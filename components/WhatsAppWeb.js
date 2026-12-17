@@ -94,11 +94,11 @@ export default function WhatsAppWeb({crm,filter}){
   const a=document.createElement('a');a.href=`tel:+91${p}`;a.click();
  };
  const removeChat=async c=>{
-  if(!window.confirm(`Delete chat with ${c.name}?`))return;
-  if(await run(()=>crm.api('/wa-web/chats?chatId='+encodeURIComponent(c.id),{method:'DELETE'}))){
+  if(!window.confirm(`Move chat with ${c.name} to Trash?`))return;
+  if(await run(()=>crm.api(`/wa-web/chats?chatId=${encodeURIComponent(c.id)}&name=${encodeURIComponent(c.name||'')}&last=${encodeURIComponent((c.last||'').slice(0,120))}&at=${c.at||0}`,{method:'DELETE'}))){
    setChats(prev=>prev.filter(x=>x.id!==c.id));
    if(sel?.id===c.id)setSel(null);
-   toast.success('Chat deleted');
+   toast.success('Chat moved to Trash');
   }
  };
 

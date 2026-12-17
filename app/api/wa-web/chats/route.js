@@ -1,12 +1,19 @@
 import {route} from '@/lib/server/auth';
-import {sessionOf,listChats,listContacts,deleteChat,createGroup} from '@/lib/server/waha';
+import {sessionOf,listChats,listContacts,createGroup} from '@/lib/server/waha';
 import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
 export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id);
- if(url.searchParams.get('type')!=='contacts')return listChats(S);
+ if(url.searchParams.get('type')!=='contacts'){
+  const [res,trashed]=await Promise.all([
+   listChats(S),
+   db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
+  ]);
+  const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
+  return{chats:(res.chats||[]).filter(c=>!hidden.has(c.id))};
+ }
  const [wRes,users,leads]=await Promise.all([
   listContacts(S).catch(()=>({contacts:[]})),
   db.user.findMany({where:{active:true},select:{name:true,phone:true}}),
@@ -19,4 +26,9 @@ export const GET=route(async({user,url})=>{
  return{contacts:[...byPhone.values()].sort((a,b)=>a.name.localeCompare(b.name))};
 });
 export const POST=route(({user,body})=>createGroup(sessionOf(user.id),body.name,body.participants));
-export const DELETE=route(({user,url})=>deleteChat(sessionOf(user.id),url.searchParams.get('chatId')));
+export const DELETE=route(async({user,url})=>{
+ const cid=String(url.searchParams.get('chatId')||'');
+ const item={id:cid,name:url.searchParams.get('name')||cid.split('@')[0],last:url.searchParams.get('last')||'',at:Number(url.searchParams.get('at')||0),uid:user.id,deletedAt:Date.now()};
+ await db.setting.upsert({where:{key:`trash:wa:${user.id}:${cid}`},update:{value:JSON.stringify(item)},create:{key:`trash:wa:${user.id}:${cid}`,value:JSON.stringify(item)}});
+ return{ok:true};
+});
