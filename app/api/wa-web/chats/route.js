@@ -1,12 +1,13 @@
 import {route} from '@/lib/server/auth';
-import {sessionOf,listChats,listContacts,createGroup} from '@/lib/server/waha';
+import {sessionOf,listChats,listContacts,createGroup,contactProfile} from '@/lib/server/waha';
 import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
 export const GET=route(async({user,url})=>{
- const S=sessionOf(user.id);
- if(url.searchParams.get('type')!=='contacts'){
+ const S=sessionOf(user.id),type=url.searchParams.get('type');
+ if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
+ if(type!=='contacts'){
   const [res,trashed]=await Promise.all([
    listChats(S),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),

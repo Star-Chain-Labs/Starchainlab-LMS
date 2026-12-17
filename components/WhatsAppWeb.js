@@ -24,6 +24,73 @@ const phoneOf=id=>id?String(id).split('@')[0]:'';
 const Tick=({ack=1})=>ack>=2
  ?<svg width="16" height="11" viewBox="0 0 18 11" fill="none" style={{color:ack>=3?'#53bdeb':'#8696a0',flexShrink:0}}><path d="M11.76.76L5.5 7.02 2.74 4.26a.75.75 0 1 0-1.06 1.06l3.29 3.29a.75.75 0 0 0 1.06 0l6.79-6.79A.75.75 0 1 0 11.76.76zm4.5 0L10 7.02l-.72-.72-1.06 1.06 1.25 1.25a.75.75 0 0 0 1.06 0l6.79-6.79a.75.75 0 1 0-1.06-1.06z" fill="currentColor"/></svg>
  :<svg width="12" height="11" viewBox="0 0 14 11" fill="none" style={{color:'#8696a0',flexShrink:0}}><path d="M11.76.76L5.5 7.02 2.74 4.26a.75.75 0 1 0-1.06 1.06l3.29 3.29a.75.75 0 0 0 1.06 0l6.79-6.79A.75.75 0 1 0 11.76.76z" fill="currentColor"/></svg>;
+
+const fmtBytes=b=>!b?'':b<1024?b+' B':b<1048576?Math.round(b/1024)+' kB':(b/1048576).toFixed(1)+' MB';
+const fileExt=name=>{const m=String(name||'').match(/\.([a-z0-9]{1,5})$/i);return m?m[1].toUpperCase():'FILE'};
+const OG_MEM=new Map();
+
+function WaLinkPreview({url,crm}){
+ const [og,setOg]=useState(()=>OG_MEM.get(url)||null);
+ useEffect(()=>{
+  if(!url||OG_MEM.has(url))return;
+  let ok=true;
+  crm.api('/wa-web/preview?url='+encodeURIComponent(url)).then(r=>{if(ok&&r?.ok){OG_MEM.set(url,r);setOg(r)}}).catch(()=>{});
+  return()=>{ok=false};
+ },[url,crm]);
+ if(!og)return null;
+ return <a href={og.url} target="_blank" rel="noopener noreferrer" className="wa-link-card">
+  {og.img&&<img src={og.img} alt="" className="wa-link-img" onError={e=>{e.currentTarget.style.display='none'}}/>}
+  <div className="wa-link-body">
+   <div className="wa-link-title text-truncate">{og.title}</div>
+   {og.desc&&<div className="wa-link-desc">{og.desc}</div>}
+   <div className="wa-link-host">{og.host}</div>
+  </div>
+ </a>;
+}
+
+function WaAudioBubble({src}){
+ const [pct,setPct]=useState(null),[blobUrl,setBlobUrl]=useState(''),[playing,setPlaying]=useState(false),audRef=useRef(null);
+ const startDl=async e=>{
+  e.stopPropagation();
+  if(pct!==null||blobUrl)return;
+  setPct(0);
+  try{
+   const r=await fetch(src,{credentials:'include'});
+   const total=Number(r.headers.get('content-length')||0);
+   if(!r.body){const b=await r.blob();setBlobUrl(URL.createObjectURL(b));setPct(null);return}
+   const reader=r.body.getReader(),chunks=[];let got=0;
+   while(true){const{done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;if(total)setPct(Math.min(99,Math.round(got/total*100)))}
+   const b=new Blob(chunks,{type:r.headers.get('content-type')||'audio/ogg'});
+   setBlobUrl(URL.createObjectURL(b));setPct(null);
+  }catch{setPct(null);toast.error('Audio download failed')}
+ };
+ const togglePlay=e=>{
+  e.stopPropagation();
+  const a=audRef.current;if(!a)return;
+  if(a.paused){a.play();setPlaying(true)}else{a.pause();setPlaying(false)}
+ };
+ if(!blobUrl)return <div className="wa-audio-dl" onClick={startDl}>
+  <button type="button" className="wa-audio-btn" aria-label="Download audio">
+   {pct!==null?<span style={{fontSize:11,fontWeight:700}}>{pct}%</span>
+   :<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>}
+  </button>
+  <div className="wa-audio-track"><div className="wa-audio-bar" style={{width:(pct||0)+'%'}}/></div>
+  <small className="wa-web-sub">{pct!==null?'Downloading…':'Voice note'}</small>
+ </div>;
+ return <div className="wa-audio-dl">
+  <audio ref={audRef} src={blobUrl} onEnded={()=>setPlaying(false)}/>
+  <button type="button" className="wa-audio-btn" onClick={togglePlay} aria-label={playing?'Pause':'Play'}>
+   {playing?<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+   :<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>}
+  </button>
+  <audio src={blobUrl} controls className="wa-media-audio flex-1"/>
+ </div>;
+}
+
+const renderBody=(text)=>{
+ const parts=String(text||'').split(/(https?:\/\/[^\s]+)/g);
+ return parts.map((p,i)=>/^https?:\/\//.test(p)?<a key={i} href={p} target="_blank" rel="noopener noreferrer" className="text-decoration-underline" style={{color:'#027eb5',wordBreak:'break-all'}} onClick={e=>e.stopPropagation()}>{p}</a>:p);
+};
 const isHotMsg=t=>/price|cost|quote|demo|interested|chahiye|details|plan|buy/i.test(t||'');
 const isUnnamed=(name,id)=>!name||/^\+?\d[\d\s-]{6,}$/.test(String(name).trim())||String(name).trim()===phoneOf(id);
 
@@ -36,9 +103,10 @@ function WaAvatar({name,pic}){
 export default function WhatsAppWeb({crm,filter,openNav}){
  const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
-  [file,setFile]=useState(null),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
+  [files,setFiles]=useState([]),[fIdx,setFIdx]=useState(0),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
   [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
+  [zoomImg,setZoomImg]=useState(null),[picModal,setPicModal]=useState(null),[profModal,setProfModal]=useState(null),[draftOg,setDraftOg]=useState(null),[skipUrl,setSkipUrl]=useState(''),
   [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
   [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null);
@@ -63,8 +131,15 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:4000);return()=>clearInterval(t)},[loadSes,on]);
  useEffect(()=>{if(!on)return;loadChats();const t=setInterval(loadChats,10000);return()=>clearInterval(t)},[loadChats,on]);
  useEffect(()=>{if(on&&tab==='contacts')run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[]))},[on,tab,run]);
- useEffect(()=>{setMsgs([]);setFile(null);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
+ useEffect(()=>{setMsgs([]);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
  useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
+ useEffect(()=>{
+  const u=txt.match(/https?:\/\/[^\s]+/)?.[0]||'';
+  if(!u||u===skipUrl){setDraftOg(null);return}
+  if(OG_MEM.has(u)){setDraftOg(OG_MEM.get(u));return}
+  const t=setTimeout(()=>{crm.api('/wa-web/preview?url='+encodeURIComponent(u)).then(r=>{if(r?.ok){OG_MEM.set(u,r);setDraftOg(r)}else setDraftOg(null)}).catch(()=>setDraftOg(null))},350);
+  return()=>clearTimeout(t);
+ },[txt,skipUrl,crm]);
  useEffect(()=>{if(!ctx&&!msgCtx)return;const close=()=>{setCtx(null);setMsgCtx(null)};const k=e=>{if(e.key==='Escape')close()};window.addEventListener('click',close);window.addEventListener('keydown',k);return()=>{window.removeEventListener('click',close);window.removeEventListener('keydown',k)}},[ctx,msgCtx]);
  useEffect(()=>{
   const onEsc=e=>{
@@ -72,15 +147,16 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    if(ctx||msgCtx){setCtx(null);setMsgCtx(null);return}
    if(emojiOpen){setEmojiOpen(false);return}
    if(schedOpen){setSchedOpen(false);return}
-   if(chatDel||delModal||nameModal||newChat||grpModal)return;
+   if(zoomImg){setZoomImg(null);return}
+   if(picModal||profModal||chatDel||delModal||nameModal||newChat||grpModal)return;
    if(selMode){setSelMode(false);setPicked([]);return}
    if(replyTo){setReplyTo(null);return}
-   if(file){setFile(null);return}
+   if(files.length){setFiles([]);return}
    if(sel)setSel(null);
   };
   document.addEventListener('keydown',onEsc);
   return()=>document.removeEventListener('keydown',onEsc);
- },[ctx,msgCtx,emojiOpen,schedOpen,chatDel,delModal,nameModal,newChat,grpModal,selMode,replyTo,file,sel]);
+ },[ctx,msgCtx,emojiOpen,schedOpen,zoomImg,picModal,profModal,chatDel,delModal,nameModal,newChat,grpModal,selMode,replyTo,files,sel]);
 
  const act=async(action,extra)=>{setEr('');setBz(true);if(await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}))){await loadSes()}setBz(false)};
  const openChat=c=>{setSel(c);if(c?.unread)setChats(prev=>prev.map(x=>x.id===c.id?{...x,unread:0}:x))};
@@ -134,30 +210,48 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const startHold=(e,fn)=>{clearTimeout(holdT.current);const t=e.touches?.[0];if(!t)return;const x=t.clientX,y=t.clientY;holdT.current=setTimeout(()=>fn(x,y),500)};
  const endHold=()=>clearTimeout(holdT.current);
 
- const pickFile=e=>{
-  const f=e.target.files?.[0];e.target.value='';
-  if(!f)return;
-  if(f.size>8*1024*1024){setEr('File must be under 8 MB');return}
-  const rd=new FileReader();
-  rd.onload=()=>{const res=String(rd.result||''),i=res.indexOf(',');setFile({name:f.name,mime:f.type||'application/octet-stream',data:i>=0?res.slice(i+1):res,preview:f.type?.startsWith('image/')?res:''})};
-  rd.readAsDataURL(f);
+ const loadFiles=list=>{
+  const arr=[...(list||[])].filter(Boolean);
+  if(!arr.length)return;
+  for(const f of arr){
+   if(f.size>8*1024*1024){setEr(`${f.name} must be under 8 MB`);continue}
+   const rd=new FileReader();
+   rd.onload=()=>{
+    const res=String(rd.result||''),i=res.indexOf(',');
+    setFiles(prev=>{const next=[...prev,{name:f.name||'pasted-file',mime:f.type||'application/octet-stream',size:f.size||0,data:i>=0?res.slice(i+1):res,preview:f.type?.startsWith('image/')?res:'',caption:''}];setFIdx(next.length-1);return next});
+   };
+   rd.readAsDataURL(f);
+  }
+ };
+ const pickFile=e=>{loadFiles(e.target.files);e.target.value=''};
+ const onPaste=e=>{
+  const fl=e.clipboardData?.files;
+  if(fl&&fl.length){e.preventDefault();loadFiles(fl)}
+ };
+ const openProfile=async c=>{
+  setProfModal({chat:c,loading:true,name:c.name,about:'',pic:c.pic||''});
+  try{
+   const r=await crm.api(`/wa-web/chats?type=profile&chatId=${encodeURIComponent(c.id)}`);
+   setProfModal(p=>p?{...p,loading:false,name:r.name||p.name,about:r.about||'',pic:r.pic||p.pic}:null);
+  }catch{setProfModal(p=>p?{...p,loading:false}:null)}
  };
  const send=async()=>{
-  if((!txt.trim()&&!file)||!sel)return;
-  const msgTxt=txt.trim(),curFile=file,curReply=replyTo,cid=sel.id,tmpId='tmp_'+Date.now();
-  setEr('');setTxt('');setFile(null);setReplyTo(null);
-  const opt={id:tmpId,body:msgTxt,out:true,ack:0,at:Date.now(),media:curFile?{path:'',mime:curFile.mime,name:curFile.name}:null};
-  setMsgs(prev=>[...prev,opt]);
-  if(curFile)setBz(true);
-  const body={chatId:cid,text:msgTxt,...(curReply?{replyTo:curReply.id}:{}),...(curFile?{media:{data:curFile.data,mime:curFile.mime,name:curFile.name}}:{})};
-  const ok=await run(()=>crm.api('/wa-web/messages',{method:'POST',body}));
-  if(curFile)setBz(false);
-  if(ok){
-   setMsgs(prev=>prev.map(m=>m.id===tmpId?{...m,ack:1}:m));
-   loadMsgs();
-  }else{
-   setMsgs(prev=>prev.filter(m=>m.id!==tmpId));
+  if(!txt.trim()||!sel)return;
+  const msgTxt=txt.trim(),curReply=replyTo,cid=sel.id,tmpId='tmp_'+Date.now();
+  setEr('');setTxt('');setReplyTo(null);
+  setMsgs(prev=>[...prev,{id:tmpId,body:msgTxt,out:true,ack:0,at:Date.now(),media:null}]);
+  const ok=await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:cid,text:msgTxt,...(curReply?{replyTo:curReply.id}:{})}}));
+  if(ok){setMsgs(prev=>prev.map(m=>m.id===tmpId?{...m,ack:1}:m));loadMsgs()}
+  else setMsgs(prev=>prev.filter(m=>m.id!==tmpId));
+ };
+ const sendFiles=async()=>{
+  if(!files.length||!sel||bz)return;
+  const batch=[...files],cid=sel.id;
+  setFiles([]);setBz(true);
+  for(const f of batch){
+   await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:cid,text:(f.caption||'').trim(),media:{data:f.data,mime:f.mime,name:f.name}}}));
   }
+  setBz(false);loadMsgs();
  };
  const reactMsg=async(m,emoji)=>{
   await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{action:'react',messageId:m.id,reaction:emoji}}));
@@ -272,7 +366,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
      </div>
      <div className="wa-scroll">
       {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
-        <WaAvatar name={c.name} pic={c.pic}/><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.name}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?phoneOf(c.id):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
+        <span onClick={e=>{e.stopPropagation();setPicModal(c)}} style={{cursor:'zoom-in'}}><WaAvatar name={c.name} pic={c.pic}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.name}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?phoneOf(c.id):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
        </div>})}
       {!list.length&&<div className="p-4 wa-web-sub text-center">No chats yet.</div>}
      </div>
@@ -286,10 +380,12 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       <div className="wa-head d-flex align-items-center justify-content-between gap-2">
        <div className="d-flex align-items-center gap-2 min-width-0">
         <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
-        <WaAvatar name={sel.name} pic={sel.pic}/>
-        <div className="min-width-0">
-         <div className="wa-head-name text-truncate">{sel.name}</div>
-         <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
+        <div className="d-flex align-items-center gap-2 min-width-0" style={{cursor:'pointer'}} onClick={()=>openProfile(sel)}>
+         <WaAvatar name={sel.name} pic={sel.pic}/>
+         <div className="min-width-0">
+          <div className="wa-head-name text-truncate">{sel.name}</div>
+          <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
+         </div>
         </div>
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
@@ -308,12 +404,25 @@ export default function WhatsAppWeb({crm,filter,openNav}){
          <div key={m.id} className={'wa-msg-row d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')+(selMode?' selectable':'')+(isChk?' picked':'')} onClick={()=>{if(selMode)setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}}>
           {selMode&&<input type="checkbox" className="form-check-input d-none d-lg-inline-flex flex-shrink-0 me-auto" checked={isChk} onChange={()=>{}} aria-label="Select message"/>}
           <div className={'wa-msg'+(m.out?' out':'')} onContextMenu={e=>{e.preventDefault();if(selMode)return;setMsgCtx({x:Math.min(e.clientX,window.innerWidth-210),y:Math.min(e.clientY,window.innerHeight-210),msg:m})}} onTouchStart={e=>{if(selMode)return;startHold(e,(x,y)=>setMsgCtx({x:Math.min(x,window.innerWidth-210),y:Math.min(y,window.innerHeight-210),msg:m}))}} onTouchEnd={endHold} onTouchMove={endHold}>
-           {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={()=>window.open(src,'_blank')}/>
+           {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={e=>{e.stopPropagation();setZoomImg({src,name:m.media?.name||'Image',zoom:1})}}/>
             :mime.startsWith('video/')?<video src={src} controls className="wa-media-video"/>
-            :mime.startsWith('audio/')?<audio src={src} controls className="wa-media-audio"/>
-            :<a href={src} target="_blank" rel="noopener noreferrer" className="wa-media-doc"><i className="ti ti-file-text"/><span>{m.media?.name||'Download file'}</span><i className="ti ti-download"/></a>)}
+            :mime.startsWith('audio/')?<WaAudioBubble src={src}/>
+            :<div className="wa-doc-card" onClick={e=>e.stopPropagation()}>
+             <div className="wa-doc-top">
+              <div className="wa-doc-badge">{fileExt(m.media?.name)}</div>
+              <div className="min-width-0 flex-1">
+               <div className="wa-doc-name">{m.media?.name||'Document'}</div>
+               <small className="wa-web-sub">{fileExt(m.media?.name)}{m.media?.size?` · ${fmtBytes(m.media.size)}`:''}</small>
+              </div>
+             </div>
+             <div className="wa-doc-actions">
+              <a href={src} target="_blank" rel="noopener noreferrer">Open</a>
+              <a href={src} download={m.media?.name||'file'}>Save as...</a>
+             </div>
+            </div>)}
            {!src&&m.media&&!m.body&&<span className="wa-web-sub">📎 Media</span>}
-           {m.body&&<span>{m.body}</span>}
+           {(()=>{const u=m.body?.match(/https?:\/\/[^\s]+/)?.[0];return u?<WaLinkPreview url={u} crm={crm}/>:null})()}
+           {m.body&&<span>{renderBody(m.body)}</span>}
            <div className="wa-msg-meta"><span>{timeStr(m.at)}</span>{m.out&&<Tick ack={m.ack}/>}</div>
           </div>
          </div>
@@ -322,11 +431,34 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        <div ref={end}/>
       </div>
       {replyTo&&<div className="wa-attach-bar justify-content-between"><div className="min-width-0"><small className="text-success fw-semibold d-block">Replying to</small><small className="text-muted text-truncate d-block">{replyTo.body||'Media'}</small></div><button type="button" className="btn btn-sm border-0 p-1" onClick={()=>setReplyTo(null)} aria-label="Cancel reply"><i className="ti ti-x"/></button></div>}
-      {file&&<div className="wa-attach-bar">
-       {file.preview?<img src={file.preview} alt={file.name} className="wa-attach-thumb"/>:<i className="ti ti-file fs-18"/>}
-       <span className="text-truncate flex-1">{file.name}</span>
-       <button type="button" className="btn btn-sm border-0 p-1" onClick={()=>setFile(null)} aria-label="Remove attachment"><i className="ti ti-x"/></button>
-      </div>}
+      {files.length>0&&(()=>{const curF=files[fIdx]||files[0];return <div className="wa-file-overlay">
+       <div className="wa-file-top">
+        <button type="button" className="wa-pill-icon" onClick={()=>setFiles([])} aria-label="Close preview"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <span className="fw-semibold text-truncate">{curF.name}</span>
+        <span style={{width:34}}/>
+       </div>
+       <div className="wa-file-stage">
+        {curF.preview?<img src={curF.preview} alt={curF.name} className="wa-file-img"/>
+        :<div className="wa-file-noprev">
+          <div className="wa-doc-badge mb-2" style={{width:56,height:66,fontSize:14}}>{fileExt(curF.name)}</div>
+          <div className="fw-semibold fs-16">No preview available</div>
+          <small className="text-muted">{fmtBytes(curF.size)} · {fileExt(curF.name)}</small>
+         </div>}
+       </div>
+       <div className="wa-file-foot">
+        <input className="form-control mb-2" placeholder="Add a caption" value={curF.caption||''} onChange={e=>setFiles(prev=>prev.map((x,i)=>i===fIdx?{...x,caption:e.target.value}:x))} onKeyDown={e=>e.key==='Enter'&&sendFiles()}/>
+        <div className="d-flex align-items-center justify-content-between gap-2">
+         <div className="d-flex align-items-center gap-2 overflow-x-auto">
+          {files.map((f,i)=><button key={i} type="button" className={'wa-file-thumb'+(i===fIdx?' active':'')} onClick={()=>setFIdx(i)}>{f.preview?<img src={f.preview} alt=""/>:<span>{fileExt(f.name)}</span>}</button>)}
+          <button type="button" className="wa-file-thumb" onClick={()=>fileRef.current?.click()} title="Add more files">+</button>
+         </div>
+         <button type="button" className="wa-send-btn position-relative" disabled={bz} onClick={sendFiles} aria-label="Send files">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+          {files.length>1&&<span className="wa-file-cnt">{files.length}</span>}
+         </button>
+        </div>
+       </div>
+      </div>})()}
       {selMode?<div className="wa-send" style={{background:'#f0f2f5',borderTop:'1px solid #d1d7db',padding:'10px 18px calc(10px + env(safe-area-inset-bottom,0px))'}}>
        <div className="d-flex align-items-center justify-content-between">
         <div className="d-flex align-items-center gap-3">
@@ -341,7 +473,16 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        </div>
       </div>
       :<div className="wa-send position-relative">
-       <input ref={fileRef} type="file" className="d-none" onChange={pickFile}/>
+       {draftOg&&<div className="wa-draft-og">
+        {draftOg.img&&<img src={draftOg.img} alt="" className="wa-draft-og-img" onError={e=>{e.currentTarget.style.display='none'}}/>}
+        <div className="min-width-0 flex-1">
+         <div className="wa-link-title text-truncate">{draftOg.title}</div>
+         {draftOg.desc&&<div className="wa-link-desc">{draftOg.desc}</div>}
+         <div className="wa-link-host">{draftOg.host}</div>
+        </div>
+        <button type="button" className="btn btn-sm border-0 p-1" onClick={()=>{setSkipUrl(draftOg.url);setDraftOg(null)}} aria-label="Dismiss preview"><i className="ti ti-x"/></button>
+       </div>}
+       <input ref={fileRef} type="file" multiple className="d-none" onChange={pickFile}/>
        {emojiOpen&&<div className="wa-picker-pop" onClick={e=>e.stopPropagation()}>
         <div className="p-2 border-bottom">
          <input className="form-control form-control-sm" placeholder="Search emoji..." value={epQ} onChange={e=>setEpQ(e.target.value)}/>
@@ -373,11 +514,11 @@ export default function WhatsAppWeb({crm,filter,openNav}){
         <button type="button" className="wa-pill-icon" onClick={()=>{setEmojiOpen(o=>!o);setSchedOpen(false)}} title="Emoji & GIF" aria-label="Emoji">
          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
         </button>
-        <input className="wa-pill-input" placeholder={file?'Add a caption…':'Type a message'} value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()}/>
-        {txt.trim()&&!file&&<button type="button" className="wa-pill-icon" onClick={()=>{setSchedOpen(o=>!o);setEmojiOpen(false)}} title="Schedule message" aria-label="Schedule">
+        <input className="wa-pill-input" placeholder="Type a message (or paste file/image)" value={txt} onChange={e=>setTxt(e.target.value)} onPaste={onPaste} onKeyDown={e=>e.key==='Enter'&&send()}/>
+        {txt.trim()&&<button type="button" className="wa-pill-icon" onClick={()=>{setSchedOpen(o=>!o);setEmojiOpen(false)}} title="Schedule message" aria-label="Schedule">
          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </button>}
-        {!txt.trim()&&!file?<button type="button" className="wa-send-btn" disabled={bz} onClick={startRec} title="Record voice note" aria-label="Record audio">
+        {!txt.trim()?<button type="button" className="wa-send-btn" disabled={bz} onClick={startRec} title="Record voice note" aria-label="Record audio">
          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
         </button>
         :<button type="button" className="wa-send-btn" disabled={bz} onClick={send} aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>}
@@ -397,6 +538,40 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    <button type="button" className="wa-ctx-item" onClick={()=>{setReplyTo(msgCtx.msg);setMsgCtx(null)}}><i className="ti ti-corner-up-left"/>Reply</button>
    <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setSelMode(true);setPicked([msgCtx.msg.id]);setMsgCtx(null)}}><i className="ti ti-trash"/>Delete</button>
   </div>}
+  {zoomImg&&<div className="wa-zoom-ov" onClick={()=>setZoomImg(null)}>
+   <div className="wa-zoom-bar" onClick={e=>e.stopPropagation()}>
+    <button type="button" className="btn btn-sm btn-light" onClick={()=>setZoomImg(z=>({...z,zoom:Math.max(0.5,+(z.zoom-0.25).toFixed(2))}))}>−</button>
+    <span className="text-white fw-semibold">{Math.round(zoomImg.zoom*100)}%</span>
+    <button type="button" className="btn btn-sm btn-light" onClick={()=>setZoomImg(z=>({...z,zoom:Math.min(3,+(z.zoom+0.25).toFixed(2))}))}>+</button>
+    <button type="button" className="btn btn-sm btn-light" onClick={()=>setZoomImg(z=>({...z,zoom:1}))}>Reset</button>
+    <a href={zoomImg.src} download={zoomImg.name} className="btn btn-sm btn-success">Download</a>
+    <button type="button" className="btn btn-sm btn-outline-light" onClick={()=>setZoomImg(null)}>✕</button>
+   </div>
+   <div className="wa-zoom-stage" onClick={e=>e.stopPropagation()}>
+    <img src={zoomImg.src} alt={zoomImg.name} style={{transform:`scale(${zoomImg.zoom})`,transition:'transform .15s ease',maxWidth:'90vw',maxHeight:'80vh',objectFit:'contain'}}/>
+   </div>
+  </div>}
+  {picModal&&<Modal title={picModal.name} onClose={()=>setPicModal(null)}>
+   <div className="text-center p-2">
+    {picModal.pic?<img src={picModal.pic} alt={picModal.name} style={{maxWidth:'100%',maxHeight:340,borderRadius:12,objectFit:'cover'}}/>:<div className="p-5 bg-light rounded fw-bold fs-1">{(picModal.name||'?').slice(0,2).toUpperCase()}</div>}
+    <div className="mt-2 text-muted">+{phoneOf(picModal.id)}</div>
+   </div>
+  </Modal>}
+  {profModal&&<Modal title="Contact Info" onClose={()=>setProfModal(null)}>
+   <div className="text-center mb-3">
+    {profModal.pic?<img src={profModal.pic} alt={profModal.name} style={{width:110,height:110,borderRadius:'50%',objectFit:'cover'}}/>:<div className="d-inline-flex align-items-center justify-content-center rounded-circle bg-soft-success fw-bold fs-2" style={{width:96,height:96}}>{(profModal.name||'?').slice(0,2).toUpperCase()}</div>}
+    <h5 className="mt-2 mb-0">{profModal.name}</h5>
+    <div className="text-muted">+{phoneOf(profModal.chat.id)}</div>
+   </div>
+   <div className="p-3 rounded bg-light mb-3">
+    <small className="text-muted d-block">About / Tagline</small>
+    <div className="fw-medium">{profModal.loading?'Loading…':(profModal.about||'Hey there! I am using WhatsApp.')}</div>
+   </div>
+   <div className="d-flex justify-content-end gap-2">
+    {!findLead(profModal.chat)&&<button type="button" className="btn btn-outline-success" onClick={()=>{addToLeads(profModal.chat);setProfModal(null)}}>Add to Leads</button>}
+    <button type="button" className="btn btn-primary" onClick={()=>{callChat(profModal.chat);setProfModal(null)}}>Call & Record</button>
+   </div>
+  </Modal>}
   {chatDel&&<Modal title="Delete Chat?" onClose={()=>setChatDel(null)}>
    <p className="text-muted mb-3">Move chat with <b>{chatDel.name}</b> to Trash? You can restore or permanently delete it from Trash later.</p>
    <div className="d-flex justify-content-end gap-2">
