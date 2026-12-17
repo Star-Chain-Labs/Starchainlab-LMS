@@ -24,9 +24,11 @@ export default function WhatsAppWeb({crm}){
  useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
 
  const act=async(action,extra)=>{setEr('');setBz(true);if(await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}))){await loadSes()}setBz(false)};
+ const openChat=c=>{setSel(c);if(c?.unread)setChats(prev=>prev.map(x=>x.id===c.id?{...x,unread:0}:x))};
  const send=async()=>{if(!txt.trim()||bz)return;setEr('');setBz(true);if(await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,text:txt}}))){setTxt('');await loadMsgs()}setBz(false)};
 
- const ql=q.trim().toLowerCase(),list=(tab==='chats'?chats:contacts).filter(c=>!ql||(c.name+' '+c.id).toLowerCase().includes(ql));
+ const ql=q.trim().toLowerCase(),base=tab==='contacts'?contacts:tab==='unread'?chats.filter(c=>c.unread>0):chats,list=base.filter(c=>!ql||(c.name+' '+c.id).toLowerCase().includes(ql));
+ const unreadChats=chats.filter(c=>c.unread>0).length;
  const phoneOf=id=>id?String(id).split('@')[0]:'';
 
  return <>
@@ -50,11 +52,11 @@ export default function WhatsAppWeb({crm}){
        <small className="wa-web-sub text-truncate">{ses.me?.phone?'+'+ses.me.phone:ses.me?.name||'Connected'}</small>
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
-      <div className="wa-pills">{[['chats','All'],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}</div>
+      <div className="wa-pills">{[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}</div>
      </div>
      <div className="wa-scroll">
-      {list.map(c=><div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>setSel(c)} onKeyDown={e=>e.key==='Enter'&&setSel(c)}>
-        <Avatar n={c.name}/><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.name}</span>{c.at?<span className="wa-time">{when(c.at)}</span>:null}</div><div className="wa-item-sub text-truncate">{tab==='chats'?c.last:phoneOf(c.id)}</div></div>
+      {list.map(c=><div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
+        <Avatar n={c.name}/><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.name}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{when(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?phoneOf(c.id):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
        </div>)}
       {!list.length&&<div className="p-4 wa-web-sub text-center">No chats yet.</div>}
      </div>
