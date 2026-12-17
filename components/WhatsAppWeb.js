@@ -630,14 +630,14 @@ export default function WhatsAppWeb({crm,filter,openNav}){
      </div>
     </div>
     <div className="col-md-6">
-     <div className="p-3 border rounded h-100 d-flex flex-column justify-content-between">
+     <div className="p-3 border rounded h-100" style={{display:'flex',flexDirection:'column',justifyContent:'space-between',gap:14}}>
       <div>
        <div className="d-flex justify-content-between align-items-center mb-2">
         <h6 className="mb-0 fw-semibold">WhatsApp Web (WAHA)</h6>
         <span className={'badge badge-soft-'+(on?'success':'warning')}>{on?'Connected':'Not linked'}</span>
        </div>
        {ses.me?.phone&&<small className="text-muted d-block mb-3">Connected: {ses.me?.name||'WhatsApp'} ({fmtPhone(ses.me.phone)})</small>}
-       <div className="p-3 rounded bg-light mb-3">
+       <div className="p-3 rounded bg-light">
         <div className="form-check form-switch mb-1">
          <input className="form-check-input" type="checkbox" role="switch" id="waweb-modal-ai" checked={!!ses.ai} disabled={!ses.configured||!!bz} onChange={async ev=>{const v=ev.target.checked;await act('ai',{on:v});toast.success(v?'AI auto-reply enabled':'AI auto-reply disabled')}}/>
          <label className="form-check-label fw-medium" htmlFor="waweb-modal-ai">AI auto-reply for my leads</label>
@@ -647,9 +647,9 @@ export default function WhatsAppWeb({crm,filter,openNav}){
         {ses.ai&&ses.metaError&&<small className="text-danger d-block mt-2">Meta lead fetch failed: {ses.metaError}</small>}
        </div>
       </div>
-      <div className="d-flex gap-2 flex-wrap pt-2 border-top">
-       {on&&<button type="button" className="btn btn-outline-danger" disabled={bz} onClick={async()=>{if(window.confirm('Disconnect this WhatsApp account?')){await act('logout');setSetModal(null)}}}>Disconnect</button>}
-       <a className="btn btn-outline-primary" href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
+      <div className="d-flex align-items-center gap-2 flex-wrap pt-3 border-top">
+       {on&&<button type="button" className="btn btn-sm btn-outline-danger" style={{whiteSpace:'nowrap',border:'1px solid #dc2626',color:'#dc2626'}} disabled={bz} onClick={async()=>{if(window.confirm('Disconnect this WhatsApp account?')){await act('logout');setSetModal(null)}}}><i className="ti ti-logout me-1"/>Disconnect</button>}
+       <a className="btn btn-sm btn-outline-primary" style={{whiteSpace:'nowrap',border:'1px solid #2563eb',color:'#2563eb'}} href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
       </div>
      </div>
     </div>
