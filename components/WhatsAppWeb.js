@@ -36,6 +36,8 @@ export default function WhatsAppWeb({crm,filter}){
   [file,setFile]=useState(null),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),
   [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
+  [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
+  [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null);
  const on=ses?.status==='WORKING';
  selId.current=sel?.id;
@@ -162,11 +164,24 @@ export default function WhatsAppWeb({crm,filter}){
  };
  const stopRec=cancel=>{if(!recRef.current)return;recRef.current.cancel=cancel;recRef.current.mr.stop()};
 
- const suggestAi=()=>{
-  const lastIn=[...msgs].reverse().find(m=>!m.out&&m.body)?.body||'';
-  if(/price|cost|rate|budget/i.test(lastIn))setTxt(`Hello ${sel?.name||'sir'}! Humari pricing requirement ke hisaab se hoti hai — kya aap apni exact requirement share kar sakte hain taaki main best quote bhej sakun?`);
-  else if(/demo|call|talk/i.test(lastIn))setTxt(`Bilkul sir! Aap kis time par free hain? Main aapka demo / call schedule kar deta hoon.`);
-  else setTxt(`Hello ${sel?.name||'sir'}! StarChain Labs me aapka swagat hai. Batayein hum aapki kis software ya service me madad kar sakte hain?`);
+ const EMOJIS=[
+  ['😀','smile happy'],['😃','smile'],['😄','laugh'],['😁','grin'],['😆','haha'],['😅','sweat'],['😂','lol'],['🤣','rofl'],
+  ['😊','blush'],['😇','angel'],['🙂','slight smile'],['😉','wink'],['😍','love heart'],['🥰','hearts'],['😘','kiss'],['😋','yum'],
+  ['😎','cool'],['🤩','star'],['🥳','party'],['🤔','think'],['😮','wow'],['😢','sad'],['😭','cry'],['😡','angry'],
+  ['👍','thumbs up ok'],['👎','thumbs down'],['🙏','namaste please thanks'],['👏','clap'],['🤝','handshake deal'],['🔥','fire hot'],['💯','100'],['❤️','heart love'],
+  ['✅','check done'],['🎉','celebrate'],['📞','call phone'],['💼','work business'],['💰','money price'],['📄','document quote'],['⏰','time clock'],['🚀','rocket launch'],
+ ];
+ const STICKERS=['Hello Sir! 👋','Thank you 🙏','Price & Details 💰','Demo Scheduled 📅','Call me 📞','Deal Done! 🤝','Sending Quote 📄','Welcome to StarChain Labs 🚀'];
+
+ const scheduleSend=async()=>{
+  if(!txt.trim()||!schedDate||!schedTime)return;
+  setBz(true);
+  try{
+   await crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,text:txt.trim(),replyTo:replyTo?.id||'',scheduleAt:`${schedDate}T${schedTime}:00+05:30`}});
+   toast.success(`Scheduled for ${schedDate} ${schedTime}`);
+   setTxt('');setReplyTo(null);setSchedOpen(false);
+  }catch(e){toast.error(e.msg||'Failed to schedule')}
+  setBz(false);
  };
 
  const ql=q.trim().toLowerCase();
@@ -268,16 +283,46 @@ export default function WhatsAppWeb({crm,filter}){
        <span className="text-truncate flex-1">{file.name}</span>
        <button type="button" className="btn btn-sm border-0 p-1" onClick={()=>setFile(null)} aria-label="Remove attachment"><i className="ti ti-x"/></button>
       </div>}
-      <div className="wa-send">
+      <div className="wa-send position-relative">
        <input ref={fileRef} type="file" className="d-none" onChange={pickFile}/>
-       {rec?<div className="wa-composer-pill justify-content-between"><span className="text-danger fw-medium px-2">● Recording {Math.floor(rec.sec/60)}:{String(rec.sec%60).padStart(2,'0')}</span><div className="d-flex gap-2"><button type="button" className="btn btn-sm btn-outline-light" onClick={()=>stopRec(true)}>Cancel</button><button type="button" className="btn btn-sm btn-success" onClick={()=>stopRec(false)}>Send Voice</button></div></div>
+       {emojiOpen&&<div className="wa-picker-pop" onClick={e=>e.stopPropagation()}>
+        <div className="p-2 border-bottom">
+         <input className="form-control form-control-sm" placeholder="Search emoji..." value={epQ} onChange={e=>setEpQ(e.target.value)}/>
+        </div>
+        {epTab==='emoji'?<div className="wa-emoji-grid">
+         {EMOJIS.filter(([,k])=>!epQ.trim()||k.includes(epQ.trim().toLowerCase())).map(([em])=><button key={em} type="button" className="wa-emoji-btn" onClick={()=>setTxt(t=>t+em)}>{em}</button>)}
+        </div>
+        :<div className="p-2 d-flex flex-column gap-1" style={{maxHeight:210,overflowY:'auto'}}>
+         {STICKERS.map(st=><button key={st} type="button" className="btn btn-sm btn-outline-light text-dark text-start" onClick={async()=>{setEmojiOpen(false);await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,text:st}}));await loadMsgs()}}>{st}</button>)}
+        </div>}
+        <div className="d-flex justify-content-around border-top p-1 bg-light">
+         <button type="button" className={'btn btn-sm border-0 '+(epTab==='emoji'?'text-success fw-bold':'text-muted')} onClick={()=>setEpTab('emoji')}>😀 Emoji</button>
+         <button type="button" className={'btn btn-sm border-0 '+(epTab==='gif'?'text-success fw-bold':'text-muted')} onClick={()=>setEpTab('gif')}>GIF / Quick</button>
+        </div>
+       </div>}
+       {schedOpen&&<div className="wa-sched-pop" onClick={e=>e.stopPropagation()}>
+        <div className="d-flex justify-content-between align-items-center mb-2"><span className="fw-semibold">Schedule message</span><button type="button" className="btn btn-sm border-0 p-0" onClick={()=>setSchedOpen(false)}><i className="ti ti-x"/></button></div>
+        <div className="d-flex gap-2 mb-3">
+         <input type="date" className="form-control form-control-sm" value={schedDate} onChange={e=>setSchedDate(e.target.value)}/>
+         <input type="time" className="form-control form-control-sm" value={schedTime} onChange={e=>setSchedTime(e.target.value)}/>
+        </div>
+        <div className="d-flex justify-content-end"><button type="button" className="wa-send-btn" disabled={bz} onClick={scheduleSend} title="Schedule send" aria-label="Schedule send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button></div>
+       </div>}
+       {rec?<div className="wa-composer-pill justify-content-between"><span className="text-danger fw-medium px-2">● Recording {Math.floor(rec.sec/60)}:{String(rec.sec%60).padStart(2,'0')}</span><div className="d-flex gap-2"><button type="button" className="btn btn-sm btn-outline-light text-dark" onClick={()=>stopRec(true)}>Cancel</button><button type="button" className="btn btn-sm btn-success" onClick={()=>stopRec(false)}>Send Voice</button></div></div>
        :<div className="wa-composer-pill">
         <button type="button" className="wa-pill-icon" disabled={bz} onClick={()=>fileRef.current?.click()} title="Attach media or file" aria-label="Attach">
          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
         </button>
-        <button type="button" className="wa-pill-icon" onClick={suggestAi} title="AI Reply Suggestion" aria-label="AI Suggest"><i className="ti ti-sparkles text-primary"/></button>
+        <button type="button" className="wa-pill-icon" onClick={()=>{setEmojiOpen(o=>!o);setSchedOpen(false)}} title="Emoji & GIF" aria-label="Emoji">
+         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+        </button>
         <input className="wa-pill-input" placeholder={file?'Add a caption…':'Type a message'} value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()}/>
-        {!txt.trim()&&!file?<button type="button" className="wa-send-btn" disabled={bz} onClick={startRec} title="Record voice note" aria-label="Record audio"><i className="ti ti-microphone fs-18"/></button>
+        {txt.trim()&&!file&&<button type="button" className="wa-pill-icon" onClick={()=>{setSchedOpen(o=>!o);setEmojiOpen(false)}} title="Schedule message" aria-label="Schedule">
+         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </button>}
+        {!txt.trim()&&!file?<button type="button" className="wa-send-btn" disabled={bz} onClick={startRec} title="Record voice note" aria-label="Record audio">
+         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        </button>
         :<button type="button" className="wa-send-btn" disabled={bz} onClick={send} aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>}
        </div>}
       </div>
