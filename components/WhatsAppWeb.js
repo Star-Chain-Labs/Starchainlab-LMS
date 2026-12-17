@@ -263,30 +263,19 @@ export default function WhatsAppWeb({crm,filter}){
        <p className="wa-web-sub mb-0">Select a chat, or right-click / long-press any number to Add to Leads or Call.</p>
       </div>:<>
       <div className="wa-head d-flex align-items-center justify-content-between gap-2">
-       {selMode?<>
-        <div className="d-flex align-items-center gap-2 min-width-0">
-         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>{setSelMode(false);setPicked([])}} aria-label="Cancel selection"><i className="ti ti-x fs-18"/></button>
-         <span className="fw-semibold text-truncate">{picked.length} selected</span>
+       <div className="d-flex align-items-center gap-2 min-width-0">
+        <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><i className="ti ti-arrow-left fs-18"/></button>
+        <WaAvatar name={sel.name} pic={sel.pic}/>
+        <div className="min-width-0">
+         <div className="wa-head-name text-truncate">{sel.name}</div>
+         <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
         </div>
-        <div className="d-flex align-items-center gap-2 flex-shrink-0">
-         <button type="button" className="btn btn-sm btn-danger py-1 px-2" disabled={!picked.length} onClick={()=>setDelModal({ids:picked,canEveryone:picked.every(id=>msgs.find(m=>m.id===id)?.out)})}>Delete</button>
-         <button type="button" className="btn btn-sm btn-outline-light text-dark py-1 px-2" onClick={()=>{setSelMode(false);setPicked([])}}>Cancel</button>
-        </div>
-       </>:<>
-        <div className="d-flex align-items-center gap-2 min-width-0">
-         <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><i className="ti ti-arrow-left fs-18"/></button>
-         <WaAvatar name={sel.name} pic={sel.pic}/>
-         <div className="min-width-0">
-          <div className="wa-head-name text-truncate">{sel.name}</div>
-          <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
-         </div>
-        </div>
-        <div className="d-flex align-items-center gap-1 flex-shrink-0">
-         {selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
-         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
-         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button>
-        </div>
-       </>}
+       </div>
+       <div className="d-flex align-items-center gap-1 flex-shrink-0">
+        {selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
+        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
+        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button>
+       </div>
       </div>
       <div className="wa-msgs">
        {msgs.map((m,idx)=>{
@@ -296,6 +285,7 @@ export default function WhatsAppWeb({crm,filter}){
         return <div key={m.id} className="wa-msg-group">
          {dk&&dk!==prev&&<div className="wa-day-pill">{dayLabel(m.at)}</div>}
          <div className={'wa-msg-row d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')+(selMode?' selectable':'')+(isChk?' picked':'')} onClick={()=>{if(selMode)setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}}>
+          {selMode&&<input type="checkbox" className="form-check-input d-none d-lg-inline-flex flex-shrink-0 me-auto" checked={isChk} onChange={()=>{}} aria-label="Select message"/>}
           <div className={'wa-msg'+(m.out?' out':'')} onContextMenu={e=>{e.preventDefault();if(selMode)return;setMsgCtx({x:Math.min(e.clientX,window.innerWidth-210),y:Math.min(e.clientY,window.innerHeight-210),msg:m})}} onTouchStart={e=>{if(selMode)return;startHold(e,(x,y)=>setMsgCtx({x:Math.min(x,window.innerWidth-210),y:Math.min(y,window.innerHeight-210),msg:m}))}} onTouchEnd={endHold} onTouchMove={endHold}>
            {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={()=>window.open(src,'_blank')}/>
             :mime.startsWith('video/')?<video src={src} controls className="wa-media-video"/>
@@ -316,7 +306,20 @@ export default function WhatsAppWeb({crm,filter}){
        <span className="text-truncate flex-1">{file.name}</span>
        <button type="button" className="btn btn-sm border-0 p-1" onClick={()=>setFile(null)} aria-label="Remove attachment"><i className="ti ti-x"/></button>
       </div>}
-      <div className="wa-send position-relative">
+      {selMode?<div className="wa-send" style={{background:'#f0f2f5',borderTop:'1px solid #d1d7db',padding:'10px 18px calc(10px + env(safe-area-inset-bottom,0px))'}}>
+       <div className="d-flex align-items-center justify-content-between">
+        <div className="d-flex align-items-center gap-3">
+         <button type="button" className="wa-pill-icon" onClick={()=>{setSelMode(false);setPicked([])}} aria-label="Cancel selection">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+         </button>
+         <span className="fw-medium" style={{color:'#111b21',fontSize:15}}>{picked.length} selected</span>
+        </div>
+        <button type="button" className="wa-pill-icon text-danger" disabled={!picked.length} onClick={()=>setDelModal({ids:picked,canEveryone:picked.every(id=>msgs.find(m=>m.id===id)?.out)})} title="Delete selected" aria-label="Delete selected">
+         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+        </button>
+       </div>
+      </div>
+      :<div className="wa-send position-relative">
        <input ref={fileRef} type="file" className="d-none" onChange={pickFile}/>
        {emojiOpen&&<div className="wa-picker-pop" onClick={e=>e.stopPropagation()}>
         <div className="p-2 border-bottom">
@@ -358,7 +361,7 @@ export default function WhatsAppWeb({crm,filter}){
         </button>
         :<button type="button" className="wa-send-btn" disabled={bz} onClick={send} aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>}
        </div>}
-      </div>
+      </div>}
      </>}
     </div>
    </div>}
