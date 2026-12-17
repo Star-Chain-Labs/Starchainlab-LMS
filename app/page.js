@@ -47,7 +47,18 @@ export default function Page(){
  useEffect(()=>{if(!crm.loading&&!crm.needLogin)return preloadCorePages()},[crm.loading,crm.needLogin]);
  useEffect(()=>{if(!nav)return;const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27)setNav(false)};document.addEventListener('keydown',k,true);return()=>document.removeEventListener('keydown',k,true)},[nav]);
  const pushUrl=u=>{if(typeof window!=='undefined'&&window.location.pathname!==u)window.history.pushState(null,'',u)};
- if(crm.loading)return <><Toaster/><div className="p-4"><PageSkeleton/></div></>;
+ useEffect(()=>{
+  if(crm.loading||crm.needLogin)return;
+  try{
+   const saved=localStorage.getItem('crm_last_path');
+   if(saved&&saved!=='/'&&window.location.pathname==='/'){
+    localStorage.removeItem('crm_last_path');
+    const x=parsePath(saved);setPg(x.pg);setLid(x.lid);
+    window.history.replaceState(null,'',saved);
+   }
+  }catch{}
+ },[crm.loading,crm.needLogin]);
+ if(crm.loading)return <><Toaster/><div className="crm-login"><div className="d-flex flex-column align-items-center gap-3 p-4"><img src="/logo.png" alt="StarChain Labs" className="crm-login-logo"/><div className="spin"/><small className="text-muted fw-medium">Loading…</small></div></div></>;
  if(crm.needLogin)return <><Toaster/><Login crm={crm}/></>;
  const adm=crm.isAdmin,menu=NAV.filter(n=>adm||!['users','adreport','integrations'].includes(n[0])).filter(n=>USE_API||!['users','inbox','adreport','integrations','waweb'].includes(n[0]));
  const curPg=menu.some(m=>m[0]===pg)?pg:'dashboard';
@@ -71,7 +82,7 @@ export default function Page(){
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
  };
  const showTip=(e,text)=>{if(!collapsed||window.innerWidth<992)return;const r=e.currentTarget.getBoundingClientRect();setTip({text,top:r.top+r.height/2})};
- const doLogout=()=>{if(!crm.pending||window.confirm(crm.pending+' change(s) have not been saved to the server yet. Logging out will discard them. Are you sure you want to log out?'))crm.logout()};
+ const doLogout=()=>{if(!crm.pending||window.confirm(crm.pending+' change(s) have not been saved to the server yet. Logging out will discard them. Are you sure you want to log out?')){try{localStorage.setItem('crm_last_path',window.location.pathname)}catch{}crm.logout()}};
  return <div className={'main-wrapper'+(resizing?' resizing':'')+(curPg==='waweb'&&!lid?' waweb-page':'')} style={{'--sidenav-width':sideW+'px'}}>
   <Toaster/>
   <header className="navbar-header"><div className="page-container topbar-menu"><div className="d-flex align-items-center gap-2 flex-shrink-0"><button className="btn topbar-link d-lg-none" onClick={()=>setNav(true)} aria-label="Menu"><i className="ti ti-menu-deep fs-20"/></button><img src="/logo.png" alt="StarChain Labs" className="crm-header-logo d-lg-none"/></div>
