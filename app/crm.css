@@ -104,15 +104,17 @@
 .wa-web-full .wa-search-box{background:#f0f2f5;color:#54656f;border-radius:8px;padding:7px 12px}
 .wa-web-full .wa-search-box input{color:#111b21}
 .wa-web-full .wa-search-box input::placeholder{color:#667781}
-.wa-web-full .wa-pill{background:#f0f2f5;border-color:transparent;color:#54656f;padding:4px 12px}
+.wa-web-full .wa-pills{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;-ms-overflow-style:none}
+.wa-web-full .wa-pills::-webkit-scrollbar{display:none}
+.wa-web-full .wa-pill{background:#f0f2f5;border-color:transparent;color:#54656f;padding:4px 12px;flex-shrink:0;white-space:nowrap}
 .wa-web-full .wa-pill.active{background:#e7fce3;border-color:transparent;color:#008069;font-weight:600}
 .wa-web-full .wa-item{border-bottom:1px solid #f0f2f5;padding:11px 14px}
 .wa-web-full .wa-item:hover{background:#f5f6f6}
 .wa-web-full .wa-item.active{background:#f0f2f5}
-.wa-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.wa-item-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.wa-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.wa-item-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;min-width:0;overflow:hidden}
 .wa-item-name{font-size:14.5px;font-weight:600;color:#111b21}
-.wa-item-sub{font-size:12.5px;color:#667781;min-width:0;flex:1}
+.wa-item-sub{font-size:12.5px;color:#667781;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wa-item-sub.unread{color:#111b21;font-weight:600}
 .wa-web-full .wa-time{color:#667781}
 .wa-web-full .wa-time.unread{color:#00a884;font-weight:600}
