@@ -37,7 +37,7 @@ export default function WhatsAppWeb({crm,filter}){
  const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [file,setFile]=useState(null),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
-  [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),
+  [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
   [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
   [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
   [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
@@ -105,12 +105,15 @@ export default function WhatsAppWeb({crm,filter}){
   const a=document.createElement('a');a.href=`tel:+91${p}`;a.click();
  };
  const removeChat=async c=>{
-  if(!window.confirm(`Move chat with ${c.name} to Trash?`))return;
+  if(!c)return;
+  setBz(true);
   if(await run(()=>crm.api(`/wa-web/chats?chatId=${encodeURIComponent(c.id)}&name=${encodeURIComponent(c.name||'')}&last=${encodeURIComponent((c.last||'').slice(0,120))}&at=${c.at||0}`,{method:'DELETE'}))){
    setChats(prev=>prev.filter(x=>x.id!==c.id));
    if(sel?.id===c.id)setSel(null);
+   setChatDel(null);
    toast.success('Chat moved to Trash');
   }
+  setBz(false);
  };
 
  const startHold=(e,fn)=>{clearTimeout(holdT.current);const t=e.touches?.[0];if(!t)return;const x=t.clientX,y=t.clientY;holdT.current=setTimeout(()=>fn(x,y),500)};
@@ -369,14 +372,20 @@ export default function WhatsAppWeb({crm,filter}){
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({name:'',members:p.length===10?[p]:[],extra:'',q:''});setCtx(null)}}><i className="ti ti-users-plus"/>New Group</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{callChat(ctx.chat);setCtx(null)}}><i className="ti ti-phone"/>Call & Record</button>
-   <button type="button" className="wa-ctx-item text-danger" onClick={()=>{removeChat(ctx.chat);setCtx(null)}}><i className="ti ti-trash"/>Delete Chat</button>
+   <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setChatDel(ctx.chat);setCtx(null)}}><i className="ti ti-trash"/>Delete Chat</button>
   </div>}
   {msgCtx&&<div className="wa-ctx-menu" style={{left:msgCtx.x,top:msgCtx.y}} onClick={e=>e.stopPropagation()}>
    <div className="d-flex justify-content-around px-2 py-1 border-bottom">{['👍','❤️','😂','😮','😢','🙏'].map(em=><button key={em} type="button" className="btn btn-sm border-0 p-1 fs-16" onClick={()=>{reactMsg(msgCtx.msg,em);setMsgCtx(null)}}>{em}</button>)}</div>
    <button type="button" className="wa-ctx-item" onClick={()=>{setReplyTo(msgCtx.msg);setMsgCtx(null)}}><i className="ti ti-corner-up-left"/>Reply</button>
-   <button type="button" className="wa-ctx-item" onClick={()=>{setSelMode(true);setPicked([msgCtx.msg.id]);setMsgCtx(null)}}><i className="ti ti-checkbox"/>Select messages</button>
-   <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setDelModal({ids:[msgCtx.msg.id],canEveryone:msgCtx.msg.out});setMsgCtx(null)}}><i className="ti ti-trash"/>Delete</button>
+   <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setSelMode(true);setPicked([msgCtx.msg.id]);setMsgCtx(null)}}><i className="ti ti-trash"/>Delete</button>
   </div>}
+  {chatDel&&<Modal title="Delete Chat?" onClose={()=>setChatDel(null)}>
+   <p className="text-muted mb-3">Move chat with <b>{chatDel.name}</b> to Trash? You can restore or permanently delete it from Trash later.</p>
+   <div className="d-flex justify-content-end gap-2">
+    <Btn onClick={()=>setChatDel(null)}>Cancel</Btn>
+    <button type="button" className="btn btn-danger" disabled={bz} onClick={()=>removeChat(chatDel)}>Move to Trash</button>
+   </div>
+  </Modal>}
   {delModal&&<Modal title="Delete message?" onClose={()=>setDelModal(null)}>
    <p className="text-muted mb-3">Choose how you want to delete {delModal.ids.length} message(s):</p>
    <div className="d-flex justify-content-end gap-2 flex-wrap">
