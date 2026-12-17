@@ -127,6 +127,9 @@
 .wa-web-iconbtn:hover{color:#111b21;background:#e9edef}
 .wa-web-full .wa-msgs{background-color:#efeae2;background-image:radial-gradient(rgba(17,27,33,.06) 1px,transparent 1px);background-size:20px 20px;padding:16px 24px}
 .wa-msg-group{display:flex;flex-direction:column;width:100%}
+.wa-msg-row{padding:2px 6px;border-radius:8px;transition:background .12s ease}
+.wa-msg-row.selectable{cursor:pointer}
+.wa-msg-row.picked{background:rgba(0,168,132,.18)}
 .wa-web-full .wa-day-pill{align-self:center;background:#ffffff;border-color:transparent;color:#54656f;box-shadow:0 1px 1px rgba(11,20,26,.1)}
 .wa-media-img{display:block;max-width:280px;max-height:280px;width:100%;border-radius:6px;margin-bottom:4px;cursor:pointer;object-fit:cover}
 .wa-media-video{display:block;max-width:300px;max-height:260px;width:100%;border-radius:6px;margin-bottom:4px}

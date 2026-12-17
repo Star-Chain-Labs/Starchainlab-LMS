@@ -263,20 +263,30 @@ export default function WhatsAppWeb({crm,filter}){
        <p className="wa-web-sub mb-0">Select a chat, or right-click / long-press any number to Add to Leads or Call.</p>
       </div>:<>
       <div className="wa-head d-flex align-items-center justify-content-between gap-2">
-       <div className="d-flex align-items-center gap-2 min-width-0">
-        <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><i className="ti ti-arrow-left fs-18"/></button>
-        <WaAvatar name={sel.name} pic={sel.pic}/>
-        <div className="min-width-0">
-         <div className="wa-head-name text-truncate">{sel.name}</div>
-         <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
+       {selMode?<>
+        <div className="d-flex align-items-center gap-2 min-width-0">
+         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>{setSelMode(false);setPicked([])}} aria-label="Cancel selection"><i className="ti ti-x fs-18"/></button>
+         <span className="fw-semibold text-truncate">{picked.length} selected</span>
         </div>
-       </div>
-       <div className="d-flex align-items-center gap-1 flex-shrink-0">
-        {selMode?<><span className="badge badge-soft-primary">{picked.length} selected</span><button type="button" className="btn btn-sm btn-danger py-1 px-2" disabled={!picked.length} onClick={()=>setDelModal({ids:picked,canEveryone:picked.every(id=>msgs.find(m=>m.id===id)?.out)})}>Delete</button><button type="button" className="btn btn-sm btn-outline-light py-1 px-2" onClick={()=>{setSelMode(false);setPicked([])}}>Cancel</button></>
-        :<>{selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
-        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
-        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button></>}
-       </div>
+        <div className="d-flex align-items-center gap-2 flex-shrink-0">
+         <button type="button" className="btn btn-sm btn-danger py-1 px-2" disabled={!picked.length} onClick={()=>setDelModal({ids:picked,canEveryone:picked.every(id=>msgs.find(m=>m.id===id)?.out)})}>Delete</button>
+         <button type="button" className="btn btn-sm btn-outline-light text-dark py-1 px-2" onClick={()=>{setSelMode(false);setPicked([])}}>Cancel</button>
+        </div>
+       </>:<>
+        <div className="d-flex align-items-center gap-2 min-width-0">
+         <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><i className="ti ti-arrow-left fs-18"/></button>
+         <WaAvatar name={sel.name} pic={sel.pic}/>
+         <div className="min-width-0">
+          <div className="wa-head-name text-truncate">{sel.name}</div>
+          <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
+         </div>
+        </div>
+        <div className="d-flex align-items-center gap-1 flex-shrink-0">
+         {selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
+         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
+         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button>
+        </div>
+       </>}
       </div>
       <div className="wa-msgs">
        {msgs.map((m,idx)=>{
@@ -285,9 +295,8 @@ export default function WhatsAppWeb({crm,filter}){
         const isChk=picked.includes(m.id);
         return <div key={m.id} className="wa-msg-group">
          {dk&&dk!==prev&&<div className="wa-day-pill">{dayLabel(m.at)}</div>}
-         <div className={'d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')}>
-          {selMode&&<input type="checkbox" className="form-check-input flex-shrink-0" checked={isChk} onChange={()=>setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}/>}
-          <div className={'wa-msg'+(m.out?' out':'')} onContextMenu={e=>{e.preventDefault();setMsgCtx({x:Math.min(e.clientX,window.innerWidth-210),y:Math.min(e.clientY,window.innerHeight-210),msg:m})}} onTouchStart={e=>startHold(e,(x,y)=>setMsgCtx({x:Math.min(x,window.innerWidth-210),y:Math.min(y,window.innerHeight-210),msg:m}))} onTouchEnd={endHold} onTouchMove={endHold}>
+         <div className={'wa-msg-row d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')+(selMode?' selectable':'')+(isChk?' picked':'')} onClick={()=>{if(selMode)setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}}>
+          <div className={'wa-msg'+(m.out?' out':'')} onContextMenu={e=>{e.preventDefault();if(selMode)return;setMsgCtx({x:Math.min(e.clientX,window.innerWidth-210),y:Math.min(e.clientY,window.innerHeight-210),msg:m})}} onTouchStart={e=>{if(selMode)return;startHold(e,(x,y)=>setMsgCtx({x:Math.min(x,window.innerWidth-210),y:Math.min(y,window.innerHeight-210),msg:m}))}} onTouchEnd={endHold} onTouchMove={endHold}>
            {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={()=>window.open(src,'_blank')}/>
             :mime.startsWith('video/')?<video src={src} controls className="wa-media-video"/>
             :mime.startsWith('audio/')?<audio src={src} controls className="wa-media-audio"/>
