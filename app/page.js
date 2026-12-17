@@ -43,6 +43,7 @@ export default function Page(){
  useEffect(()=>{const sync=()=>{const x=parsePath(window.location.pathname);setPg(x.pg);setLid(x.lid)};window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[]);
  useEffect(()=>installUiSounds(),[]);
  useEffect(()=>{if(!crm.loading&&!crm.needLogin)playReveal()},[pg,lid,crm.loading,crm.needLogin]);
+ useEffect(()=>{preloadPage(init.pg)},[]);
  useEffect(()=>{if(!crm.loading&&!crm.needLogin)return preloadCorePages()},[crm.loading,crm.needLogin]);
  useEffect(()=>{if(!nav)return;const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27)setNav(false)};document.addEventListener('keydown',k,true);return()=>document.removeEventListener('keydown',k,true)},[nav]);
  const pushUrl=u=>{if(typeof window!=='undefined'&&window.location.pathname!==u)window.history.pushState(null,'',u)};

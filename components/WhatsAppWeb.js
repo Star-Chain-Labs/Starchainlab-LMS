@@ -31,7 +31,7 @@ function WaAvatar({name,pic}){
 }
 
 export default function WhatsAppWeb({crm,filter}){
- const [ses,setSes]=useState(null),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState([]),[contacts,setContacts]=useState([]),
+ const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [file,setFile]=useState(null),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),
@@ -45,8 +45,8 @@ export default function WhatsAppWeb({crm,filter}){
  useEffect(()=>{if(filter?.waTab)setTab(filter.waTab)},[filter?.waTab]);
 
  const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
- const loadSes=useCallback(()=>run(async()=>setSes(await crm.api('/wa-web/session'))),[run]);
- const loadChats=useCallback(()=>run(async()=>setChats((await crm.api('/wa-web/chats')).chats||[])),[run]);
+ const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}}),[run]);
+ const loadChats=useCallback(()=>run(async()=>{const cs=(await crm.api('/wa-web/chats')).chats||[];setChats(cs);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs))}catch{}}),[run]);
  const loadMsgs=useCallback(()=>run(async()=>{const id=selId.current;if(!id)return;const r=await crm.api('/wa-web/messages?chatId='+encodeURIComponent(id));if(selId.current===id)setMsgs(r.messages||[])}),[run]);
 
  useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:4000);return()=>clearInterval(t)},[loadSes,on]);
