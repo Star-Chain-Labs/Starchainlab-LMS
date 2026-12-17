@@ -147,6 +147,25 @@
 .wa-ctx-menu{position:fixed;z-index:1200;min-width:180px;background:#ffffff;border:1px solid #e9edef;border-radius:8px;box-shadow:0 6px 20px rgba(11,20,26,.18);padding:6px 0}
 .wa-ctx-item{width:100%;display:flex;align-items:center;gap:10px;padding:9px 14px;border:0;background:transparent;color:#111b21;font-size:13.5px;text-align:left;cursor:pointer}
 .wa-ctx-item:hover{background:#f0f2f5}
+.gmail-wrap{display:grid;grid-template-columns:210px 1fr;height:calc(100vh - 70px);background:#fff;overflow:hidden}
+.gmail-side{display:flex;flex-direction:column;padding:14px;background:#f6f8fc;border-right:1px solid #e2e8f0;overflow-y:auto}
+.gmail-folders{display:flex;flex-direction:column;gap:3px}
+.gmail-folder{display:flex;align-items:center;gap:10px;padding:8px 12px;border:0;border-radius:999px;background:transparent;color:#334155;font-size:13.5px;font-weight:500;text-align:left;cursor:pointer}
+.gmail-folder:hover{background:#eaeef5}
+.gmail-folder.active{background:#d3e3fd;color:#041e49;font-weight:600}
+.gmail-main{display:flex;flex-direction:column;min-width:0;height:100%;overflow:hidden}
+.gmail-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid #e2e8f0;flex-wrap:wrap}
+.gmail-search{display:flex;align-items:center;gap:8px;flex:1;min-width:180px;max-width:480px;background:#eaf1fb;border-radius:999px;padding:6px 14px}
+.gmail-search input{border:0;background:transparent;outline:none;width:100%;font-size:13.5px}
+.gmail-body{display:grid;grid-template-columns:360px 1fr;flex:1;min-height:0;overflow:hidden}
+.gmail-list{border-right:1px solid #e2e8f0;overflow-y:auto;overflow-x:hidden}
+.gmail-row{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border-bottom:1px solid #f1f5f9;cursor:pointer}
+.gmail-row:hover{background:#f8fafc}
+.gmail-row.active{background:#eef4ff}
+.gmail-row.unread{background:#f8fafd;font-weight:600}
+.gmail-read{overflow:hidden;min-width:0;background:#fff}
+.gmail-iframe{width:100%;flex:1;border:0;min-height:360px;background:#fff}
+@media(max-width:991.98px){.gmail-wrap{grid-template-columns:1fr;height:auto;min-height:calc(100dvh - 70px)}.gmail-side{flex-direction:row;align-items:center;gap:8px;overflow-x:auto;border-right:0;border-bottom:1px solid #e2e8f0}.gmail-folders{flex-direction:row}.gmail-body{grid-template-columns:1fr}.gmail-list.has-sel{display:none}.gmail-read{display:none}.gmail-read.open{display:block;min-height:60vh}}
 @media(max-width:991.98px){.wa-web-full{grid-template-columns:1fr;grid-template-rows:220px 1fr;height:calc(100dvh - 70px);min-height:480px}.wa-web-full .wa-list{max-height:none;border-right:0;border-bottom:1px solid #e9edef}.wa-web-full .wa-chat{min-height:0}}
 @media(max-width:575.98px){.wa-web-full{height:calc(100dvh - 58px)}}
 .crm-bell-wrap{position:relative;flex-shrink:0}

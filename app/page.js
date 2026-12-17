@@ -25,13 +25,14 @@ const Billing=dynamic(()=>retry(()=>import('../components/Billing')),{loading:Sk
 const TeamNumbers=dynamic(()=>retry(()=>import('../components/TeamNumbers')),{loading:Skel});
 const WhatsApp=dynamic(()=>retry(()=>import('../components/WhatsApp')),{loading:Skel});
 const WhatsAppWeb=dynamic(()=>retry(()=>import('../components/WhatsAppWeb')),{loading:Skel});
+const Gmail=dynamic(()=>retry(()=>import('../components/Gmail')),{loading:Skel});
 const AdReport=dynamic(()=>retry(()=>import('../components/AdReport')),{loading:Skel});
 const Integrations=dynamic(()=>retry(()=>import('../components/Integrations')),{loading:Skel});
 const Login=dynamic(()=>retry(()=>import('../components/Login')),{loading:Skel});
 const CallBar=dynamic(()=>retry(()=>import('../components/CallBar')),{ssr:false});
-const NAV=[['dashboard','Dashboard','dashboard'],['leads','Leads','chart-arcs'],['inbox','WhatsApp Inbox','brand-whatsapp'],['waweb','WhatsApp Web','brand-whatsapp'],['pipeline','Pipeline','timeline-event-exclamation'],['follow','Follow-ups','calendar-time'],['calls','Calls','phone-call'],['tree','Number Tree','hierarchy'],['billing','Billing','file-invoice'],['adreport','Ad Report','chart-bar'],['users','Team & Numbers','user-shield'],['integrations','Integrations','settings']];
-const V={dashboard:Dashboard,leads:Leads,pipeline:Pipeline,follow:FollowUps,calls:Calls,tree:NumberTree,billing:Billing,users:TeamNumbers,inbox:WhatsApp,waweb:WhatsAppWeb,adreport:AdReport,integrations:Integrations};
-const SLUG={dashboard:'dashboard',leads:'leads',inbox:'whatsapp-inbox',waweb:'whatsapp-web',pipeline:'pipeline',follow:'follow-ups',calls:'calls',tree:'number-tree',billing:'billing',adreport:'ad-report',users:'team-numbers',integrations:'integrations'};
+const NAV=[['dashboard','Dashboard','dashboard'],['leads','Leads','chart-arcs'],['inbox','WhatsApp Inbox','brand-whatsapp'],['waweb','WhatsApp Web','brand-whatsapp'],['gmail','Gmail','mail'],['pipeline','Pipeline','timeline-event-exclamation'],['follow','Follow-ups','calendar-time'],['calls','Calls','phone-call'],['tree','Number Tree','hierarchy'],['billing','Billing','file-invoice'],['adreport','Ad Report','chart-bar'],['users','Team & Numbers','user-shield'],['integrations','Integrations','settings']];
+const V={dashboard:Dashboard,leads:Leads,pipeline:Pipeline,follow:FollowUps,calls:Calls,tree:NumberTree,billing:Billing,users:TeamNumbers,inbox:WhatsApp,waweb:WhatsAppWeb,gmail:Gmail,adreport:AdReport,integrations:Integrations};
+const SLUG={dashboard:'dashboard',leads:'leads',inbox:'whatsapp-inbox',waweb:'whatsapp-web',gmail:'gmail',pipeline:'pipeline',follow:'follow-ups',calls:'calls',tree:'number-tree',billing:'billing',adreport:'ad-report',users:'team-numbers',integrations:'integrations'};
 const BY_SLUG=Object.fromEntries(Object.entries(SLUG).map(([k,v])=>[v,k]));
 const parsePath=p=>{const s=String(p||'/').replace(/^\/+|\/+$/g,'').split('/').filter(Boolean);if(!s.length)return{pg:'dashboard',lid:null};if(s[0]==='leads'&&s[1])return{pg:'leads',lid:s[1]};return{pg:BY_SLUG[s[0]]||'dashboard',lid:null}};
 export default function Page(){
@@ -81,7 +82,7 @@ export default function Page(){
    <button type="button" data-sound="none" className="crm-side-toggle" onClick={()=>setWidth(collapsed?252:72)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'}><i className={'ti ti-chevron-'+(collapsed?'right':'left')}/></button></div>
   {collapsed&&tip&&<div className="crm-side-tip" style={{top:tip.top,left:sideW+10}}>{tip.text}</div>}
   {nav&&<div className="sidebar-overlay" onClick={()=>setNav(false)}/>}
-  <div className="page-wrapper"><div className={'content'+(curPg==='waweb'&&!lid?' p-0':'')}>
+  <div className="page-wrapper"><div className={'content'+((curPg==='waweb'||curPg==='gmail')&&!lid?' p-0':'')}>
    {crm.offline&&<div className="alert alert-warning d-flex justify-content-between align-items-center gap-2 flex-wrap"><span><i className="ti ti-alert-triangle me-1"/>Unable to connect to the server. Working with local data{crm.pending?` (${crm.pending} change(s) pending sync)`:''}. Will retry automatically.</span><button className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={crm.retry}><i className="ti ti-refresh me-1"/>Retry</button></div>}
    {crm.err&&<div className="alert alert-warning d-flex justify-content-between align-items-center">{crm.err}<button className="btn btn-sm border-0" onClick={()=>crm.setErr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
    <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt}/>}</div></div></div><CallBar crm={crm} openLead={openLead}/></div>}
