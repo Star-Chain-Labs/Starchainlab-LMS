@@ -81,7 +81,7 @@ export default function Page(){
    <button type="button" data-sound="none" className="crm-side-toggle" onClick={()=>setWidth(collapsed?252:72)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'}><i className={'ti ti-chevron-'+(collapsed?'right':'left')}/></button></div>
   {collapsed&&tip&&<div className="crm-side-tip" style={{top:tip.top,left:sideW+10}}>{tip.text}</div>}
   {nav&&<div className="sidebar-overlay" onClick={()=>setNav(false)}/>}
-  <div className="page-wrapper"><div className="content">
+  <div className="page-wrapper"><div className={'content'+(curPg==='waweb'&&!lid?' p-0':'')}>
    {crm.offline&&<div className="alert alert-warning d-flex justify-content-between align-items-center gap-2 flex-wrap"><span><i className="ti ti-alert-triangle me-1"/>Unable to connect to the server. Working with local data{crm.pending?` (${crm.pending} change(s) pending sync)`:''}. Will retry automatically.</span><button className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={crm.retry}><i className="ti ti-refresh me-1"/>Retry</button></div>}
    {crm.err&&<div className="alert alert-warning d-flex justify-content-between align-items-center">{crm.err}<button className="btn btn-sm border-0" onClick={()=>crm.setErr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
    <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt}/>}</div></div></div><CallBar crm={crm} openLead={openLead}/></div>}

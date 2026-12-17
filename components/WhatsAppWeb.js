@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {PageHead,Avatar} from './ui';
+import {Avatar} from './ui';
 import WhatsAppIcon from './WhatsAppIcon';
 
 const when=a=>a?new Date(a).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true}):'';
@@ -32,15 +32,14 @@ export default function WhatsAppWeb({crm}){
  const phoneOf=id=>id?String(id).split('@')[0]:'';
 
  return <>
-  <PageHead title="WhatsApp Web" count={on?chats.length:undefined}/>
-  {er&&<div className="alert alert-warning d-flex justify-content-between mb-2">{er}<button className="btn btn-sm border-0" onClick={()=>setEr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-  {!ses?<div className="card card-body text-muted">Checking connection…</div>
-  :!ses.configured?<div className="card card-body">WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
-  :!on?<div className="card card-body text-center align-items-center py-5">
-    <WhatsAppIcon style={{width:48,height:48,marginBottom:12}}/>
+  {er&&<div className="alert alert-warning d-flex justify-content-between m-2">{er}<button className="btn btn-sm border-0" onClick={()=>setEr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
+  {!ses?<div className="p-4 text-muted">Checking connection…</div>
+  :!ses.configured?<div className="p-4">WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
+  :!on?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}>
+    <WhatsAppIcon style={{width:52,height:52,marginBottom:12}}/>
     <h5>Link your WhatsApp</h5>
     <p className="text-muted">On your phone, open WhatsApp → Linked devices → Link a device, then scan the QR code.</p>
-    {ses.status==='SCAN_QR_CODE'&&ses.qr?<img src={ses.qr} alt="WhatsApp login QR code" width={264} height={264} style={{background:'#fff',padding:8,borderRadius:8}}/>
+    {ses.status==='SCAN_QR_CODE'&&ses.qr?<img src={ses.qr} alt="WhatsApp login QR code" width={264} height={264} style={{background:'#fff',padding:8,borderRadius:8,border:'1px solid #e9edef'}}/>
     :ses.status==='STARTING'||ses.status==='SCAN_QR_CODE'?<p className="mb-0">Preparing QR code…</p>
     :<button className="btn btn-primary" disabled={bz} onClick={()=>act('start')}>Show QR code</button>}
    </div>
