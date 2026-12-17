@@ -94,6 +94,45 @@ const renderBody=(text)=>{
 const isHotMsg=t=>/price|cost|quote|demo|interested|chahiye|details|plan|buy/i.test(t||'');
 const isUnnamed=(name,id)=>!name||/^\+?\d[\d\s-]{6,}$/.test(String(name).trim())||String(name).trim()===phoneOf(id);
 
+function WaZoomModal({img,onClose}){
+ const [z,setZ]=useState(img.zoom||1),[pos,setPos]=useState({x:0,y:0}),drag=useRef(null),pinch=useRef(null),lastTap=useRef(0);
+ const clampZ=v=>Math.min(5,Math.max(0.5,+v.toFixed(2)));
+ const reset=()=>{setZ(1);setPos({x:0,y:0})};
+ const zoomBy=d=>setZ(prev=>{const nx=clampZ(prev+d);if(nx<=1)setPos({x:0,y:0});return nx});
+ const onWheel=e=>{e.preventDefault();zoomBy(e.deltaY<0?0.25:-0.25)};
+ const onDown=e=>{if(z<=1)return;e.preventDefault();drag.current={sx:e.clientX,sy:e.clientY,ox:pos.x,oy:pos.y}};
+ const onMove=e=>{if(!drag.current)return;setPos({x:drag.current.ox+(e.clientX-drag.current.sx),y:drag.current.oy+(e.clientY-drag.current.sy)})};
+ const onUp=()=>{drag.current=null};
+ const dist=ts=>Math.hypot(ts[0].clientX-ts[1].clientX,ts[0].clientY-ts[1].clientY);
+ const onTStart=e=>{
+  if(e.touches.length===2){drag.current=null;pinch.current={d:dist(e.touches),z};return}
+  if(e.touches.length===1){
+   const now=Date.now();
+   if(now-lastTap.current<280){lastTap.current=0;if(z>1)reset();else setZ(2.5);return}
+   lastTap.current=now;
+   if(z>1)drag.current={sx:e.touches[0].clientX,sy:e.touches[0].clientY,ox:pos.x,oy:pos.y};
+  }
+ };
+ const onTMove=e=>{
+  if(e.touches.length===2&&pinch.current){e.preventDefault();const nx=clampZ(pinch.current.z*(dist(e.touches)/pinch.current.d));setZ(nx);if(nx<=1)setPos({x:0,y:0});return}
+  if(e.touches.length===1&&drag.current){e.preventDefault();setPos({x:drag.current.ox+(e.touches[0].clientX-drag.current.sx),y:drag.current.oy+(e.touches[0].clientY-drag.current.sy)})}
+ };
+ const onTEnd=e=>{if(e.touches.length<2)pinch.current=null;if(e.touches.length===0)drag.current=null};
+ return <div className="wa-zoom-ov" onClick={onClose}>
+  <div className="wa-zoom-bar" onClick={e=>e.stopPropagation()}>
+   <button type="button" className="wa-zoom-btn" onClick={()=>zoomBy(-0.25)} aria-label="Zoom out">−</button>
+   <span className="wa-zoom-pct">{Math.round(z*100)}%</span>
+   <button type="button" className="wa-zoom-btn" onClick={()=>zoomBy(0.25)} aria-label="Zoom in">+</button>
+   <button type="button" className="wa-zoom-btn" onClick={reset}>Reset</button>
+   <a href={img.src} download={img.name} className="wa-zoom-btn wa-zoom-dl">Download</a>
+   <button type="button" className="wa-zoom-btn wa-zoom-close" onClick={onClose} aria-label="Close">✕</button>
+  </div>
+  <div className="wa-zoom-stage" style={{cursor:z>1?'grab':'zoom-in'}} onClick={e=>e.stopPropagation()} onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={onUp} onDoubleClick={()=>z>1?reset():setZ(2.5)} onTouchStart={onTStart} onTouchMove={onTMove} onTouchEnd={onTEnd}>
+   <img src={img.src} alt={img.name} draggable={false} style={{transform:`translate3d(${pos.x}px,${pos.y}px,0) scale(${z})`,transition:drag.current||pinch.current?'none':'transform .12s ease',maxWidth:'92vw',maxHeight:'82vh',objectFit:'contain',userSelect:'none',pointerEvents:'none'}}/>
+  </div>
+ </div>;
+}
+
 const GROUP_COLORS=[{id:'#dc2626',label:'Most Important'},{id:'#f59e0b',label:'Important'},{id:'#2563eb',label:'Follow-up'},{id:'#16a34a',label:'Good / VIP'},{id:'#64748b',label:'Waste'}];
 function WaAvatar({name,pic,ring}){
  const [bad,setBad]=useState(false);
@@ -540,19 +579,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    <button type="button" className="wa-ctx-item" onClick={()=>{setReplyTo(msgCtx.msg);setMsgCtx(null)}}><i className="ti ti-corner-up-left"/>Reply</button>
    <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setSelMode(true);setPicked([msgCtx.msg.id]);setMsgCtx(null)}}><i className="ti ti-trash"/>Delete</button>
   </div>}
-  {zoomImg&&<div className="wa-zoom-ov" onClick={()=>setZoomImg(null)}>
-   <div className="wa-zoom-bar" onClick={e=>e.stopPropagation()}>
-    <button type="button" className="btn btn-sm btn-light" onClick={()=>setZoomImg(z=>({...z,zoom:Math.max(0.5,+(z.zoom-0.25).toFixed(2))}))}>−</button>
-    <span className="text-white fw-semibold">{Math.round(zoomImg.zoom*100)}%</span>
-    <button type="button" className="btn btn-sm btn-light" onClick={()=>setZoomImg(z=>({...z,zoom:Math.min(3,+(z.zoom+0.25).toFixed(2))}))}>+</button>
-    <button type="button" className="btn btn-sm btn-light" onClick={()=>setZoomImg(z=>({...z,zoom:1}))}>Reset</button>
-    <a href={zoomImg.src} download={zoomImg.name} className="btn btn-sm btn-success">Download</a>
-    <button type="button" className="btn btn-sm btn-outline-light" onClick={()=>setZoomImg(null)}>✕</button>
-   </div>
-   <div className="wa-zoom-stage" onClick={e=>e.stopPropagation()}>
-    <img src={zoomImg.src} alt={zoomImg.name} style={{transform:`scale(${zoomImg.zoom})`,transition:'transform .15s ease',maxWidth:'90vw',maxHeight:'80vh',objectFit:'contain'}}/>
-   </div>
-  </div>}
+  {zoomImg&&<WaZoomModal img={zoomImg} onClose={()=>setZoomImg(null)}/>}
   {picModal&&<Modal title={picModal.name} onClose={()=>setPicModal(null)}>
    <div className="text-center p-2">
     {picModal.pic?<img src={picModal.pic} alt={picModal.name} style={{maxWidth:'100%',maxHeight:340,borderRadius:12,objectFit:'cover'}}/>:<div className="p-5 bg-light rounded fw-bold fs-1">{(picModal.name||'?').slice(0,2).toUpperCase()}</div>}
