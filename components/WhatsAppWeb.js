@@ -210,7 +210,7 @@ export default function WhatsAppWeb({crm,filter}){
     :ses.status==='STARTING'||ses.status==='SCAN_QR_CODE'?<p className="mb-0">Preparing QR code…</p>
     :<button className="btn btn-primary" disabled={bz} onClick={()=>act('start')}>Show QR code</button>}
    </div>
-  :<div className="wa-wrap wa-web-full mb-0">
+  :<div className={'wa-wrap wa-web-full mb-0'+(sel?' has-sel':'')}>
     <div className="wa-list">
      <div className="wa-side-top">
       <div className="wa-web-brand">
@@ -241,6 +241,7 @@ export default function WhatsAppWeb({crm,filter}){
       </div>:<>
       <div className="wa-head d-flex align-items-center justify-content-between gap-2">
        <div className="d-flex align-items-center gap-2 min-width-0">
+        <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><i className="ti ti-arrow-left fs-18"/></button>
         <WaAvatar name={sel.name} pic={sel.pic}/>
         <div className="min-width-0">
          <div className="wa-head-name text-truncate">{sel.name}</div>
