@@ -144,7 +144,7 @@ function WaAvatar({name,pic,ring}){
 }
 
 export default function WhatsAppWeb({crm,filter,openNav}){
- const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[chatColors,setChatColors]=useState(()=>{try{const r=sessionStorage.getItem('waweb_colors');return r?JSON.parse(r):{}}catch{return {}}}),[contacts,setContacts]=useState([]),
+ const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[chatColors,setChatColors]=useState(()=>{try{const r=sessionStorage.getItem('waweb_colors');return r?JSON.parse(r):{}}catch{return {}}}),[chatGroups,setChatGroups]=useState(()=>{try{const r=sessionStorage.getItem('waweb_groups');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [files,setFiles]=useState([]),[fIdx,setFIdx]=useState(0),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
@@ -179,7 +179,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  };
  const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
  const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}}),[run]);
- const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=r.chats||[],cols=r.colors||{};setChats(cs);setChatColors(cols);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols))}catch{}}),[run]);
+ const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=r.chats||[],cols=r.colors||{},grps=r.groups||[];setChats(cs);setChatColors(cols);setChatGroups(grps);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols));sessionStorage.setItem('waweb_groups',JSON.stringify(grps))}catch{}}),[run]);
  const ringOf=c=>c?(chatColors[c.id]||chatColors[last10(phoneOf(c.id))]||''):'';
  const loadMsgs=useCallback(()=>run(async()=>{const id=selId.current;if(!id)return;const r=await crm.api('/wa-web/messages?chatId='+encodeURIComponent(id));if(selId.current===id)setMsgs(r.messages||[])}),[run]);
 
@@ -384,7 +384,9 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const inLeadsChats=chats.filter(c=>!!findLead(c)).length;
  const newMsgChats=chats.filter(c=>c.at&&Date.now()-c.at<864e5).length;
  const nonLeadChats=chats.filter(c=>!findLead(c)).length;
- const base=tab==='contacts'?contacts
+ const activeGrp=chatGroups.find(g=>g.id===tab);
+ const base=activeGrp?chats.filter(c=>activeGrp.members?.includes(last10(phoneOf(c.id))))
+  :tab==='contacts'?contacts
   :tab==='unread'?chats.filter(c=>c.unread>0)
   :tab==='hot'?chats.filter(c=>isHotMsg(c.last))
   :tab==='leads'?chats.filter(c=>!!findLead(c))
@@ -423,7 +425,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <div className="wa-pills">
-       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
+       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts'],...chatGroups.map(g=>{const n=chats.filter(c=>g.members?.includes(last10(phoneOf(c.id)))).length;return [g.id,n?`${g.name} (${n})`:g.name]})].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
       </div>
      </div>
      <div className="wa-scroll">
@@ -654,7 +656,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    </div>
   </Modal>}
   {grpModal&&<Modal title="New Group" onClose={()=>setGrpModal(null)}>
-   <Field l="Group Name"><input className="form-control" placeholder="Enter group name" value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
+   <Field l="Group Name (optional — auto from color if blank)"><input className="form-control" placeholder={`Auto: ${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal'}`} value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
    <Field l={`Group Color (${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal — No border'})`}>
     <div className="d-flex align-items-center gap-2 flex-wrap">
      <button type="button" className={`wa-color-dot wa-color-none${!grpModal.color?' active':''}`} title="Normal (No border)" aria-label="Normal" onClick={()=>setGrpModal(g=>({...g,color:''}))}>✕</button>
@@ -675,20 +677,19 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    <div className="d-flex justify-content-end gap-2">
     <Btn onClick={()=>setGrpModal(null)}>Cancel</Btn>
     <button type="button" className="btn btn-primary" disabled={bz} onClick={async()=>{
-     if(!grpModal.name.trim())return toast.error('Enter group name');
      if(!grpModal.members.length)return toast.error('Select at least 1 member');
      setBz(true);
      try{
-      const r=await crm.api('/wa-web/chats',{method:'POST',body:{name:grpModal.name.trim(),participants:grpModal.members,color:grpModal.color||''}});
-      if(grpModal.color){
-       setChatColors(prev=>{const nx={...prev};if(r.id)nx[r.id]=grpModal.color;grpModal.members.forEach(m=>{nx[m]=grpModal.color});return nx});
-      }
-      toast.success(`Group "${r.name}" created!`);
-      setGrpModal(null);await loadChats();
-      if(r.id)openChat({id:r.id,name:r.name,last:'',at:Date.now(),unread:0});
-     }catch(e){toast.error(e.msg||'Failed to create group')}
+      const colLabel=GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal';
+      const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'filter_group',name:grpModal.name.trim(),color:grpModal.color||'',colorLabel:colLabel,participants:grpModal.members}});
+      if(r.groups)setChatGroups(r.groups);
+      if(r.colors)setChatColors(r.colors);
+      try{sessionStorage.setItem('waweb_groups',JSON.stringify(r.groups||[]));sessionStorage.setItem('waweb_colors',JSON.stringify(r.colors||{}))}catch{}
+      toast.success(r.merged?`Added to "${r.group?.name}"`:`Group "${r.group?.name}" created!`);
+      setGrpModal(null);
+     }catch(e){toast.error(e.msg||'Failed to save group')}
      setBz(false);
-    }}>Create Group</button>
+    }}>Save Group</button>
    </div>
   </Modal>}
  </>}

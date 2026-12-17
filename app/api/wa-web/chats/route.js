@@ -17,15 +17,18 @@ export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id),type=url.searchParams.get('type');
  if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
  if(type!=='contacts'){
-  const [res,trashed,colorRow,cRes,leads]=await Promise.all([
+  const [res,trashed,colorRow,groupRow,cRes,leads]=await Promise.all([
    listChats(S),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
    db.setting.findUnique({where:{key:`wa:colors:${user.id}`},select:{value:true}}),
+   db.setting.findUnique({where:{key:`wa:groups:${user.id}`},select:{value:true}}),
    getContactsCached(S),
    db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
-  let colors={};try{colors=JSON.parse(colorRow?.value||'{}')||{}}catch{}
+  let colors={},groups=[];
+  try{colors=JSON.parse(colorRow?.value||'{}')||{}}catch{}
+  try{groups=JSON.parse(groupRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
   const nameByPhone=new Map();
   for(const l of leads){const p=last10(l.phone);if(p.length===10&&!isNumOnly(l.name))nameByPhone.set(p,l.name)}
   for(const c of cRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10&&!isNumOnly(c.name))nameByPhone.set(p,c.name)}
@@ -35,7 +38,7 @@ export const GET=route(async({user,url})=>{
    const found=p.length===10?nameByPhone.get(p):'';
    return found?{...c,name:found}:c;
   });
-  return{chats,colors};
+  return{chats,colors,groups};
  }
  const [wRes,users,leads]=await Promise.all([
   listContacts(S).catch(()=>({contacts:[]})),
@@ -49,8 +52,38 @@ export const GET=route(async({user,url})=>{
  return{contacts:[...byPhone.values()].sort((a,b)=>a.name.localeCompare(b.name))};
 });
 export const POST=route(async({user,body})=>{
- const res=await createGroup(sessionOf(user.id),body.name,body.participants);
  const col=typeof body.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(body.color)?body.color:'';
+ if(body.action==='filter_group'){
+  const members=[...new Set((Array.isArray(body.participants)?body.participants:[]).map(p=>last10(p)).filter(p=>p.length===10))];
+  const finalName=String(body.name||'').trim()||String(body.colorLabel||'').trim()||'Normal';
+  const gk=`wa:groups:${user.id}`,ck=`wa:colors:${user.id}`;
+  const [gRow,cRow]=await Promise.all([
+   db.setting.findUnique({where:{key:gk},select:{value:true}}),
+   db.setting.findUnique({where:{key:ck},select:{value:true}}),
+  ]);
+  let groups=[],map={};
+  try{groups=JSON.parse(gRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
+  try{map=JSON.parse(cRow?.value||'{}')||{}}catch{}
+  const idx=groups.findIndex(g=>String(g.name||'').trim().toLowerCase()===finalName.toLowerCase());
+  const merged=idx>=0;
+  let group;
+  if(merged){
+   const ex=groups[idx];
+   group={...ex,color:col||ex.color||'',members:[...new Set([...(ex.members||[]),...members])]};
+   groups[idx]=group;
+  }else{
+   group={id:'grp_'+Date.now(),name:finalName,color:col,members};
+   groups.push(group);
+  }
+  const useCol=group.color||'';
+  for(const d of members){if(useCol)map[d]=useCol;else delete map[d]}
+  await Promise.all([
+   db.setting.upsert({where:{key:gk},update:{value:JSON.stringify(groups)},create:{key:gk,value:JSON.stringify(groups)}}),
+   db.setting.upsert({where:{key:ck},update:{value:JSON.stringify(map)},create:{key:ck,value:JSON.stringify(map)}}),
+  ]);
+  return{ok:true,group,groups,colors:map,merged};
+ }
+ const res=await createGroup(sessionOf(user.id),body.name,body.participants);
  if(col){
   const k=`wa:colors:${user.id}`;
   const row=await db.setting.findUnique({where:{key:k},select:{value:true}});
