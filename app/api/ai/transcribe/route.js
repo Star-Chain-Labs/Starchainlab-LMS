@@ -19,12 +19,17 @@ export const POST = route(async ({ req, user }) => {
   const leadId = String(fd.get('leadId') || '').trim();
   const mode = String(fd.get('mode') || 'transcribe').trim();
   const languageCode = String(fd.get('languageCode') || 'unknown').trim();
+  const saveCall = fd.get('saveCall') === '1';
+  const duration = Number(fd.get('duration') || 0) || 0;
 
   return transcribeUpload(user, {
     buf,
-    name: file.name || 'call.mp3',
+    name: file.name || 'call.webm',
     leadId,
     mode,
     languageCode,
+    saveCall,
+    duration,
+    mime: file.type || 'audio/webm',
   });
 });

@@ -259,7 +259,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
     return;
    }catch{}
   }
-  const a=document.createElement('a');a.href=`tel:+91${p}`;a.click();
+  const a=document.createElement('a');a.href=`whatsapp://call?phone=91${p}`;a.click();
  };
  const removeChat=async c=>{
   if(!c)return;
