@@ -149,7 +149,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   [files,setFiles]=useState([]),[fIdx,setFIdx]=useState(0),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
   [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
-  [zoomImg,setZoomImg]=useState(null),[picModal,setPicModal]=useState(null),[profModal,setProfModal]=useState(null),[draftOg,setDraftOg]=useState(null),[skipUrl,setSkipUrl]=useState(''),
+  [zoomImg,setZoomImg]=useState(null),[picModal,setPicModal]=useState(null),[profModal,setProfModal]=useState(null),[setModal,setSetModal]=useState(null),[draftOg,setDraftOg]=useState(null),[skipUrl,setSkipUrl]=useState(''),
   [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
   [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null);
@@ -170,12 +170,23 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const startResize=e=>{
   if(window.innerWidth<992)return;
   e.preventDefault();
-  const box=e.currentTarget.parentElement?.getBoundingClientRect();
+  const box=e.currentTarget.previousElementSibling?.getBoundingClientRect();
   const sx=e.clientX,sw=box?box.width:listW;
   let cur=sw;
+  try{e.currentTarget.setPointerCapture?.(e.pointerId)}catch{}
   const move=ev=>{cur=Math.round(Math.min(Math.max(220,sw+(ev.clientX-sx)),Math.min(640,window.innerWidth*0.56)));setListW(cur)};
   const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);try{localStorage.setItem('waweb_list_w',String(cur))}catch{}};
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
+ };
+ const openSettings=()=>{setSetModal({name:ses?.me?.name||'',about:ses?.me?.about||'',pic:ses?.me?.pic||'',fileData:'',fileMime:'',saving:false})};
+ const saveMyProfile=async()=>{
+  if(!setModal)return;
+  setSetModal(s=>({...s,saving:true}));
+  try{
+   await crm.api('/wa-web/session',{method:'POST',body:{action:'profile',name:setModal.name,status:setModal.about,...(setModal.fileData?{picture:{data:setModal.fileData,mime:setModal.fileMime}}:{} )}});
+   toast.success('WhatsApp profile updated!');
+   setSetModal(null);loadSes();
+  }catch(e){toast.error(e.msg||'Failed to update profile');setSetModal(s=>s?{...s,saving:false}:null)}
  };
  const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
  const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}}),[run]);
@@ -203,7 +214,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    if(emojiOpen){setEmojiOpen(false);return}
    if(schedOpen){setSchedOpen(false);return}
    if(zoomImg){setZoomImg(null);return}
-   if(picModal||profModal||chatDel||delModal||nameModal||newChat||grpModal)return;
+   if(picModal||profModal||setModal||chatDel||delModal||nameModal||newChat||grpModal)return;
    if(selMode){setSelMode(false);setPicked([]);return}
    if(replyTo){setReplyTo(null);return}
    if(files.length){setFiles([]);return}
@@ -410,17 +421,22 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    </div>
   :<div className={'wa-wrap wa-web-full mb-0'+(sel?' has-sel':'')} style={{'--wa-list-w':`${listW}px`}}>
     <div className="wa-list">
-     <div className="wa-resizer d-none d-lg-block" role="separator" aria-orientation="vertical" title="Drag to resize • Double-click to reset" onPointerDown={startResize} onDoubleClick={()=>{setListW(340);try{localStorage.setItem('waweb_list_w','340')}catch{}}}/>
      <div className="wa-side-top">
       <div className="wa-web-brand">
-       <div className="d-flex align-items-center gap-2">
+       <div className="d-flex align-items-center gap-2 min-width-0">
         {openNav&&<button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={openNav} aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>}
-        <WhatsAppIcon style={{width:22,height:22}}/><span className="wa-web-title">Chats</span>
+        <div className="d-flex align-items-center gap-2 min-width-0" style={{cursor:'pointer'}} onClick={openSettings} title="My WhatsApp Profile & Settings">
+         <WaAvatar name={ses.me?.name||ses.me?.phone||'WhatsApp'} pic={ses.me?.pic}/>
+         <div className="min-width-0">
+          <div className="wa-web-title text-truncate" style={{fontSize:14,lineHeight:1.2}}>{ses.me?.name||'WhatsApp'}</div>
+          <small className="wa-web-sub d-block text-truncate">{ses.me?.phone?fmtPhone(ses.me.phone):'Connected'}</small>
+         </div>
+        </div>
        </div>
-       <div className="d-flex align-items-center gap-1">
-        <small className="wa-web-sub text-truncate">{ses.me?.phone?'+'+ses.me.phone:ses.me?.name||'Connected'}</small>
-        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({name:'',members:[],extra:'',q:'',color:''})} title="New WhatsApp Group" aria-label="New group"><i className="ti ti-users-plus fs-18"/></button>
+       <div className="d-flex align-items-center gap-1 flex-shrink-0">
+        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({name:'',members:[],extra:'',q:'',color:''})} title="New Group" aria-label="New group"><i className="ti ti-users-plus fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setNewChat({phone:'',name:''})} title="New contact / chat" aria-label="New chat"><i className="ti ti-message-plus fs-18"/></button>
+        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={openSettings} title="WhatsApp Profile & Settings" aria-label="Settings"><i className="ti ti-settings fs-18"/></button>
        </div>
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
@@ -435,6 +451,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       {!list.length&&<div className="p-4 wa-web-sub text-center">No chats yet.</div>}
      </div>
     </div>
+    <div className="wa-resizer d-none d-lg-flex" role="separator" aria-orientation="vertical" title="Drag to resize • Double-click to reset" onPointerDown={startResize} onDoubleClick={()=>{setListW(340);try{localStorage.setItem('waweb_list_w','340')}catch{}}}><span className="wa-resizer-grip"/></div>
     <div className="wa-chat">
      {!sel?<div className="wa-empty">
        <WhatsAppIcon style={{width:56,height:56,marginBottom:14,opacity:0.85}}/>
@@ -591,6 +608,53 @@ export default function WhatsAppWeb({crm,filter,openNav}){
      </>}
     </div>
    </div>}
+  {setModal&&<Modal wide title="WhatsApp Profile & Settings" onClose={()=>setSetModal(null)}>
+   <div className="row g-4">
+    <div className="col-md-6">
+     <div className="p-3 border rounded h-100">
+      <h6 className="mb-3 fw-semibold">My WhatsApp Profile</h6>
+      <div className="d-flex align-items-center gap-3 mb-3">
+       {setModal.pic?<img src={setModal.pic} alt="Profile" style={{width:72,height:72,borderRadius:'50%',objectFit:'cover',border:'2px solid #e2e8f0'}}/>:<div className="d-inline-flex align-items-center justify-content-center rounded-circle bg-soft-success fw-bold fs-4" style={{width:72,height:72}}>{(setModal.name||ses.me?.phone||'WA').slice(0,2).toUpperCase()}</div>}
+       <div>
+        <div className="fw-semibold">{setModal.name||'WhatsApp'}</div>
+        <div className="text-muted small mb-2">{ses.me?.phone?fmtPhone(ses.me.phone):''}</div>
+        <label className="btn btn-sm btn-outline-primary mb-0" style={{cursor:'pointer'}}>
+         Change Photo
+         <input type="file" accept="image/*" hidden onChange={e=>{const f=e.target.files?.[0];if(!f)return;const r=new FileReader();r.onload=()=>{const res=String(r.result||'');const [,b64='']=res.split(',');setSetModal(s=>s?{...s,pic:res,fileData:b64,fileMime:f.type||'image/jpeg'}:null)};r.readAsDataURL(f)}}/>
+        </label>
+       </div>
+      </div>
+      <Field l="Display Name"><input className="form-control" placeholder="Your WhatsApp name" value={setModal.name} onChange={e=>setSetModal(s=>({...s,name:e.target.value}))}/></Field>
+      <Field l="About / Tagline"><input className="form-control" placeholder="Your WhatsApp about / tagline" value={setModal.about} onChange={e=>setSetModal(s=>({...s,about:e.target.value}))}/></Field>
+      <button type="button" className="btn btn-primary w-100" disabled={setModal.saving} onClick={saveMyProfile}>{setModal.saving?'Saving…':'Save Profile'}</button>
+     </div>
+    </div>
+    <div className="col-md-6">
+     <div className="p-3 border rounded h-100 d-flex flex-column justify-content-between">
+      <div>
+       <div className="d-flex justify-content-between align-items-center mb-2">
+        <h6 className="mb-0 fw-semibold">WhatsApp Web (WAHA)</h6>
+        <span className={'badge badge-soft-'+(on?'success':'warning')}>{on?'Connected':'Not linked'}</span>
+       </div>
+       {ses.me?.phone&&<small className="text-muted d-block mb-3">Connected: {ses.me?.name||'WhatsApp'} ({fmtPhone(ses.me.phone)})</small>}
+       <div className="p-3 rounded bg-light mb-3">
+        <div className="form-check form-switch mb-1">
+         <input className="form-check-input" type="checkbox" role="switch" id="waweb-modal-ai" checked={!!ses.ai} disabled={!ses.configured||!!bz} onChange={async ev=>{const v=ev.target.checked;await act('ai',{on:v});toast.success(v?'AI auto-reply enabled':'AI auto-reply disabled')}}/>
+         <label className="form-check-label fw-medium" htmlFor="waweb-modal-ai">AI auto-reply for my leads</label>
+         {ses.aiNight&&!ses.ai&&<span className="badge badge-soft-success ms-2">Auto ON (7 PM – 10 AM IST)</span>}
+        </div>
+        <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Between <b>7:00 PM – 10:00 AM IST</b>, Admin AI auto-reply runs automatically even when this switch is OFF. If you reply yourself, AI stops for that lead.</small>
+        {ses.ai&&ses.metaError&&<small className="text-danger d-block mt-2">Meta lead fetch failed: {ses.metaError}</small>}
+       </div>
+      </div>
+      <div className="d-flex gap-2 flex-wrap pt-2 border-top">
+       {on&&<button type="button" className="btn btn-outline-danger" disabled={bz} onClick={async()=>{if(window.confirm('Disconnect this WhatsApp account?')){await act('logout');setSetModal(null)}}}>Disconnect</button>}
+       <a className="btn btn-outline-primary" href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
+      </div>
+     </div>
+    </div>
+   </div>
+  </Modal>}
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({name:'',members:p.length===10?[p]:[],extra:'',q:'',color:''});setCtx(null)}}><i className="ti ti-users-plus"/>New Group</button>

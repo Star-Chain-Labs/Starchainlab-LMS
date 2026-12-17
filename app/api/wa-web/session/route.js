@@ -1,5 +1,5 @@
 import {route} from '@/lib/server/auth';
-import {sessionOf,sessionState,startSession,logoutSession} from '@/lib/server/waha';
+import {sessionOf,sessionState,startSession,logoutSession,updateMyProfile} from '@/lib/server/waha';
 import {aiSince,setAi,isAdminRole,isAdminNightIst} from '@/lib/server/wa-ai';
 import {getSetting} from '@/lib/server/services';
 import {bad} from '@/lib/server/util';
@@ -11,4 +11,5 @@ export const POST=route(async({user,body,url})=>{
  if(body.action==='start')return startSession(S,base(url));
  if(body.action==='logout'){await setAi(user.id,false);return logoutSession(S)}
  if(body.action==='ai'){if(body.on)await startSession(S,base(url));await setAi(user.id,!!body.on);return{ok:true}}
+ if(body.action==='profile')return updateMyProfile(S,body);
  throw bad('Unknown action')});
