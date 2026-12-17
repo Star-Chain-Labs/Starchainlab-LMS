@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {day,last10} from '../lib/store';
 import {toast} from '../lib/toast';
-import {Avatar} from './ui';
+import {Avatar,Modal,Field,Btn} from './ui';
 import WhatsAppIcon from './WhatsAppIcon';
 
 const timeStr=a=>a?new Date(a).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}).toLowerCase():'';
@@ -21,13 +21,27 @@ const dayLabel=a=>{
 const chatWhen=a=>{if(!a)return '';const l=dayLabel(a);return l==='Today'?timeStr(a):l};
 const mediaUrl=p=>p?'/api/wa-web/media?path='+encodeURIComponent(p):'';
 const phoneOf=id=>id?String(id).split('@')[0]:'';
+const isHotMsg=t=>/price|cost|quote|demo|interested|chahiye|details|plan|buy/i.test(t||'');
+const isUnnamed=(name,id)=>!name||/^\+?\d[\d\s-]{6,}$/.test(String(name).trim())||String(name).trim()===phoneOf(id);
 
-export default function WhatsAppWeb({crm}){
- const [ses,setSes]=useState(null),[tab,setTab]=useState('chats'),[chats,setChats]=useState([]),[contacts,setContacts]=useState([]),
+function WaAvatar({name,pic}){
+ const [bad,setBad]=useState(false);
+ if(pic&&!bad)return <img src={pic} alt={name||''} className="wa-pic-avatar" onError={()=>setBad(true)}/>;
+ return <Avatar n={name}/>;
+}
+
+export default function WhatsAppWeb({crm,filter}){
+ const [ses,setSes]=useState(null),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState([]),[contacts,setContacts]=useState([]),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
-  [file,setFile]=useState(null),[ctx,setCtx]=useState(null),end=useRef(null),selId=useRef(null),fileRef=useRef(null);
+  [file,setFile]=useState(null),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
+  [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),
+  [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[rec,setRec]=useState(null),
+  end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null);
  const on=ses?.status==='WORKING';
  selId.current=sel?.id;
+
+ useEffect(()=>{if(filter?.waTab)setTab(filter.waTab)},[filter?.waTab]);
+
  const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
  const loadSes=useCallback(()=>run(async()=>setSes(await crm.api('/wa-web/session'))),[run]);
  const loadChats=useCallback(()=>run(async()=>setChats((await crm.api('/wa-web/chats')).chats||[])),[run]);
@@ -36,33 +50,34 @@ export default function WhatsAppWeb({crm}){
  useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:4000);return()=>clearInterval(t)},[loadSes,on]);
  useEffect(()=>{if(!on)return;loadChats();const t=setInterval(loadChats,10000);return()=>clearInterval(t)},[loadChats,on]);
  useEffect(()=>{if(on&&tab==='contacts')run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[]))},[on,tab,run]);
- useEffect(()=>{setMsgs([]);setFile(null);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
+ useEffect(()=>{setMsgs([]);setFile(null);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
  useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
- useEffect(()=>{if(!ctx)return;const close=()=>setCtx(null);const k=e=>{if(e.key==='Escape')close()};window.addEventListener('click',close);window.addEventListener('keydown',k);return()=>{window.removeEventListener('click',close);window.removeEventListener('keydown',k)}},[ctx]);
+ useEffect(()=>{if(!ctx&&!msgCtx)return;const close=()=>{setCtx(null);setMsgCtx(null)};const k=e=>{if(e.key==='Escape')close()};window.addEventListener('click',close);window.addEventListener('keydown',k);return()=>{window.removeEventListener('click',close);window.removeEventListener('keydown',k)}},[ctx,msgCtx]);
 
  const act=async(action,extra)=>{setEr('');setBz(true);if(await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}))){await loadSes()}setBz(false)};
  const openChat=c=>{setSel(c);if(c?.unread)setChats(prev=>prev.map(x=>x.id===c.id?{...x,unread:0}:x))};
 
- const findLead=c=>{const p=last10(phoneOf(c?.id));return p.length===10?(crm.leads||[]).find(l=>last10(l.phone)===p):null};
- const ensureLead=c=>{
+ const leadByPhone=new Map((crm.leads||[]).map(l=>[last10(l.phone),l]));
+ const findLead=c=>{const p=last10(phoneOf(c?.id));return p.length===10?leadByPhone.get(p):null};
+
+ const saveLead=(c,customName)=>{
   const p=last10(phoneOf(c?.id));
   if(p.length!==10){toast.error('Valid 10-digit phone number not found');return null}
-  const ex=(crm.leads||[]).find(l=>last10(l.phone)===p);
+  const ex=leadByPhone.get(p);
   if(ex)return{lead:ex,existed:true};
-  const owner=crm.me?.name||'';
-  const ok=crm.addLead?.({name:c?.name||p,phone:p,owner,follow:day(1),source:'WhatsApp'});
-  if(!ok)return null;
-  const created=(crm.leads||[]).find(l=>last10(l.phone)===p)||{id:'l_'+p,name:c?.name||p,phone:p,owner};
-  return{lead:created,existed:false};
+  const owner=crm.me?.name||'',nm=String(customName||'').trim()||(!isUnnamed(c?.name,c?.id)?c.name:p);
+  if(!crm.addLead?.({name:nm,phone:p,owner,follow:day(1),source:'WhatsApp'}))return null;
+  return{lead:{id:'l_'+p,name:nm,phone:p,owner},existed:false};
  };
  const addToLeads=c=>{
-  const r=ensureLead(c);
-  if(!r)return;
-  if(r.existed)toast.info(`${r.lead.name} is already in Leads (${r.lead.owner})`);
-  else toast.success(`Lead created & assigned to ${crm.me?.name||'you'}`);
+  const p=last10(phoneOf(c?.id)),ex=p.length===10?leadByPhone.get(p):null;
+  if(ex){toast.info(`${ex.name} is already in Leads (${ex.owner})`);return}
+  if(isUnnamed(c?.name,c?.id)){setNameModal({chat:c,name:''});return}
+  const r=saveLead(c);
+  if(r&&!r.existed)toast.success(`Lead created & assigned to ${crm.me?.name||'you'}`);
  };
  const callChat=async c=>{
-  const r=ensureLead(c);
+  const r=saveLead(c);
   if(!r)return;
   const l=r.lead,p=last10(l.phone);
   crm.startCall?.(l);
@@ -76,6 +91,17 @@ export default function WhatsAppWeb({crm}){
   }
   const a=document.createElement('a');a.href=`tel:+91${p}`;a.click();
  };
+ const removeChat=async c=>{
+  if(!window.confirm(`Delete chat with ${c.name}?`))return;
+  if(await run(()=>crm.api('/wa-web/chats?chatId='+encodeURIComponent(c.id),{method:'DELETE'}))){
+   setChats(prev=>prev.filter(x=>x.id!==c.id));
+   if(sel?.id===c.id)setSel(null);
+   toast.success('Chat deleted');
+  }
+ };
+
+ const startHold=(e,fn)=>{clearTimeout(holdT.current);const t=e.touches?.[0];if(!t)return;const x=t.clientX,y=t.clientY;holdT.current=setTimeout(()=>fn(x,y),500)};
+ const endHold=()=>clearTimeout(holdT.current);
 
  const pickFile=e=>{
   const f=e.target.files?.[0];e.target.value='';
@@ -88,19 +114,79 @@ export default function WhatsAppWeb({crm}){
  const send=async()=>{
   if((!txt.trim()&&!file)||bz)return;
   setEr('');setBz(true);
-  const body=file?{chatId:sel.id,text:txt.trim(),media:{data:file.data,mime:file.mime,name:file.name}}:{chatId:sel.id,text:txt};
-  if(await run(()=>crm.api('/wa-web/messages',{method:'POST',body}))){setTxt('');setFile(null);await loadMsgs()}
+  const body={chatId:sel.id,text:txt.trim(),...(replyTo?{replyTo:replyTo.id}:{}),...(file?{media:{data:file.data,mime:file.mime,name:file.name}}:{})};
+  if(await run(()=>crm.api('/wa-web/messages',{method:'POST',body}))){setTxt('');setFile(null);setReplyTo(null);await loadMsgs()}
+  setBz(false);
+ };
+ const reactMsg=async(m,emoji)=>{
+  await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{action:'react',messageId:m.id,reaction:emoji}}));
+  toast.success(`Reacted ${emoji}`);
+ };
+ const doDeleteMsgs=async(ids,everyone)=>{
+  if(!ids.length||!sel)return;
+  setBz(true);
+  if(await run(()=>crm.api(`/wa-web/messages?chatId=${encodeURIComponent(sel.id)}&messageIds=${encodeURIComponent(ids.join(','))}&everyone=${everyone?'true':'false'}`,{method:'DELETE'}))){
+   setMsgs(prev=>prev.filter(x=>!ids.includes(x.id)));
+   setSelMode(false);setPicked([]);setDelModal(null);
+   toast.success(everyone?'Deleted for everyone':'Deleted for me');
+  }
   setBz(false);
  };
 
- const ql=q.trim().toLowerCase(),base=tab==='contacts'?contacts:tab==='unread'?chats.filter(c=>c.unread>0):chats,list=base.filter(c=>!ql||(c.name+' '+c.id).toLowerCase().includes(ql));
+ const startRec=async()=>{
+  if(!navigator.mediaDevices?.getUserMedia){setEr('Microphone not supported in this browser');return}
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   const mr=new MediaRecorder(stream);
+   const chunks=[];
+   mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   mr.onstop=()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    clearInterval(recInt.current);
+    if(recRef.current?.cancel){setRec(null);return}
+    const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});
+    const rd=new FileReader();
+    rd.onload=async()=>{
+     const res=String(rd.result||''),i=res.indexOf(',');
+     setRec(null);setBz(true);
+     await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,media:{data:i>=0?res.slice(i+1):res,mime:blob.type||'audio/webm',name:'voice-note.webm'}}}));
+     await loadMsgs();setBz(false);
+    };
+    rd.readAsDataURL(blob);
+   };
+   recRef.current={mr,cancel:false};
+   mr.start();
+   setRec({sec:0});
+   recInt.current=setInterval(()=>setRec(r=>r?{sec:r.sec+1}:null),1000);
+  }catch{setEr('Microphone permission denied')}
+ };
+ const stopRec=cancel=>{if(!recRef.current)return;recRef.current.cancel=cancel;recRef.current.mr.stop()};
+
+ const suggestAi=()=>{
+  const lastIn=[...msgs].reverse().find(m=>!m.out&&m.body)?.body||'';
+  if(/price|cost|rate|budget/i.test(lastIn))setTxt(`Hello ${sel?.name||'sir'}! Humari pricing requirement ke hisaab se hoti hai — kya aap apni exact requirement share kar sakte hain taaki main best quote bhej sakun?`);
+  else if(/demo|call|talk/i.test(lastIn))setTxt(`Bilkul sir! Aap kis time par free hain? Main aapka demo / call schedule kar deta hoon.`);
+  else setTxt(`Hello ${sel?.name||'sir'}! StarChain Labs me aapka swagat hai. Batayein hum aapki kis software ya service me madad kar sakte hain?`);
+ };
+
+ const ql=q.trim().toLowerCase();
  const unreadChats=chats.filter(c=>c.unread>0).length;
+ const hotChats=chats.filter(c=>isHotMsg(c.last)).length;
+ const inLeadsChats=chats.filter(c=>!!findLead(c)).length;
+ const newNumChats=chats.filter(c=>!findLead(c)).length;
+ const base=tab==='contacts'?contacts
+  :tab==='unread'?chats.filter(c=>c.unread>0)
+  :tab==='hot'?chats.filter(c=>isHotMsg(c.last))
+  :tab==='leads'?chats.filter(c=>!!findLead(c))
+  :tab==='new'?chats.filter(c=>!findLead(c))
+  :chats;
+ const list=base.filter(c=>!ql||(c.name+' '+c.id).toLowerCase().includes(ql));
  const selLead=sel?findLead(sel):null;
 
  return <>
   {er&&<div className="alert alert-warning d-flex justify-content-between m-2">{er}<button className="btn btn-sm border-0" onClick={()=>setEr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-  {!ses?<div className="p-4 text-muted">Checking connection…</div>
-  :!ses.configured?<div className="p-4">WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
+  {!ses?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4 text-muted" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}><div className="spin mb-2"/><span>Checking connection…</span></div>
+  :!ses.configured?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}>WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
   :!on?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}>
     <WhatsAppIcon style={{width:52,height:52,marginBottom:12}}/>
     <h5>Link your WhatsApp</h5>
@@ -114,15 +200,20 @@ export default function WhatsAppWeb({crm}){
      <div className="wa-side-top">
       <div className="wa-web-brand">
        <div className="d-flex align-items-center gap-2"><WhatsAppIcon style={{width:22,height:22}}/><span className="wa-web-title">Chats</span></div>
-       <small className="wa-web-sub text-truncate">{ses.me?.phone?'+'+ses.me.phone:ses.me?.name||'Connected'}</small>
+       <div className="d-flex align-items-center gap-2">
+        <small className="wa-web-sub text-truncate">{ses.me?.phone?'+'+ses.me.phone:ses.me?.name||'Connected'}</small>
+        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setNewChat({phone:'',name:''})} title="New contact / chat" aria-label="New chat"><i className="ti ti-message-plus fs-18"/></button>
+       </div>
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
-      <div className="wa-pills">{[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}</div>
+      <div className="wa-pills">
+       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],['new',`New (${newNumChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
+      </div>
      </div>
      <div className="wa-scroll">
-      {list.map(c=><div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-110),chat:c})}} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
-        <Avatar n={c.name}/><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.name}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?phoneOf(c.id):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
-       </div>)}
+      {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
+        <WaAvatar name={c.name} pic={c.pic}/><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.name}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?phoneOf(c.id):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
+       </div>})}
       {!list.length&&<div className="p-4 wa-web-sub text-center">No chats yet.</div>}
      </div>
     </div>
@@ -130,41 +221,47 @@ export default function WhatsAppWeb({crm}){
      {!sel?<div className="wa-empty">
        <WhatsAppIcon style={{width:56,height:56,marginBottom:14,opacity:0.85}}/>
        <h5 className="wa-web-title mb-1">WhatsApp Web</h5>
-       <p className="wa-web-sub mb-0">Select a chat from the left, or right-click any number to add to Leads.</p>
+       <p className="wa-web-sub mb-0">Select a chat, or right-click / long-press any number to Add to Leads or Call.</p>
       </div>:<>
       <div className="wa-head d-flex align-items-center justify-content-between gap-2">
        <div className="d-flex align-items-center gap-2 min-width-0">
-        <Avatar n={sel.name}/>
+        <WaAvatar name={sel.name} pic={sel.pic}/>
         <div className="min-width-0">
          <div className="wa-head-name text-truncate">{sel.name}</div>
          <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
         </div>
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
-        {selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
+        {selMode?<><span className="badge badge-soft-primary">{picked.length} selected</span><button type="button" className="btn btn-sm btn-danger py-1 px-2" disabled={!picked.length} onClick={()=>setDelModal({ids:picked,canEveryone:picked.every(id=>msgs.find(m=>m.id===id)?.out)})}>Delete</button><button type="button" className="btn btn-sm btn-outline-light py-1 px-2" onClick={()=>{setSelMode(false);setPicked([])}}>Cancel</button></>
+        :<>{selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
-        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button>
+        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button></>}
        </div>
       </div>
       <div className="wa-msgs">
        {msgs.map((m,idx)=>{
         const dk=m.at?dayKey(m.at):'',prev=idx>0&&msgs[idx-1].at?dayKey(msgs[idx-1].at):'';
         const src=mediaUrl(m.media?.path),mime=m.media?.mime||'';
+        const isChk=picked.includes(m.id);
         return <div key={m.id} className="wa-msg-group">
          {dk&&dk!==prev&&<div className="wa-day-pill">{dayLabel(m.at)}</div>}
-         <div className={'wa-msg'+(m.out?' out':'')}>
-          {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={()=>window.open(src,'_blank')}/>
-           :mime.startsWith('video/')?<video src={src} controls className="wa-media-video"/>
-           :mime.startsWith('audio/')?<audio src={src} controls className="wa-media-audio"/>
-           :<a href={src} target="_blank" rel="noopener noreferrer" className="wa-media-doc"><i className="ti ti-file-text"/><span>{m.media?.name||'Download file'}</span><i className="ti ti-download"/></a>)}
-          {!src&&m.media&&!m.body&&<span className="wa-web-sub">📎 Media</span>}
-          {m.body&&<span>{m.body}</span>}
-          <div className="wa-msg-meta"><span>{timeStr(m.at)}</span>{m.out&&<i className="ti ti-checks wa-tick"/>}</div>
+         <div className={'d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')}>
+          {selMode&&<input type="checkbox" className="form-check-input flex-shrink-0" checked={isChk} onChange={()=>setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}/>}
+          <div className={'wa-msg'+(m.out?' out':'')} onContextMenu={e=>{e.preventDefault();setMsgCtx({x:Math.min(e.clientX,window.innerWidth-210),y:Math.min(e.clientY,window.innerHeight-210),msg:m})}} onTouchStart={e=>startHold(e,(x,y)=>setMsgCtx({x:Math.min(x,window.innerWidth-210),y:Math.min(y,window.innerHeight-210),msg:m}))} onTouchEnd={endHold} onTouchMove={endHold}>
+           {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={()=>window.open(src,'_blank')}/>
+            :mime.startsWith('video/')?<video src={src} controls className="wa-media-video"/>
+            :mime.startsWith('audio/')?<audio src={src} controls className="wa-media-audio"/>
+            :<a href={src} target="_blank" rel="noopener noreferrer" className="wa-media-doc"><i className="ti ti-file-text"/><span>{m.media?.name||'Download file'}</span><i className="ti ti-download"/></a>)}
+           {!src&&m.media&&!m.body&&<span className="wa-web-sub">📎 Media</span>}
+           {m.body&&<span>{m.body}</span>}
+           <div className="wa-msg-meta"><span>{timeStr(m.at)}</span>{m.out&&<i className={'ti '+(m.ack>=2?'ti-checks':'ti-check')+(m.ack>=3?' wa-tick':'')}/>}</div>
+          </div>
          </div>
         </div>;
        })}
        <div ref={end}/>
       </div>
+      {replyTo&&<div className="wa-attach-bar justify-content-between"><div className="min-width-0"><small className="text-success fw-semibold d-block">Replying to</small><small className="text-muted text-truncate d-block">{replyTo.body||'Media'}</small></div><button type="button" className="btn btn-sm border-0 p-1" onClick={()=>setReplyTo(null)} aria-label="Cancel reply"><i className="ti ti-x"/></button></div>}
       {file&&<div className="wa-attach-bar">
        {file.preview?<img src={file.preview} alt={file.name} className="wa-attach-thumb"/>:<i className="ti ti-file fs-18"/>}
        <span className="text-truncate flex-1">{file.name}</span>
@@ -172,15 +269,16 @@ export default function WhatsAppWeb({crm}){
       </div>}
       <div className="wa-send">
        <input ref={fileRef} type="file" className="d-none" onChange={pickFile}/>
-       <div className="wa-composer-pill">
+       {rec?<div className="wa-composer-pill justify-content-between"><span className="text-danger fw-medium px-2">● Recording {Math.floor(rec.sec/60)}:{String(rec.sec%60).padStart(2,'0')}</span><div className="d-flex gap-2"><button type="button" className="btn btn-sm btn-outline-light" onClick={()=>stopRec(true)}>Cancel</button><button type="button" className="btn btn-sm btn-success" onClick={()=>stopRec(false)}>Send Voice</button></div></div>
+       :<div className="wa-composer-pill">
         <button type="button" className="wa-pill-icon" disabled={bz} onClick={()=>fileRef.current?.click()} title="Attach media or file" aria-label="Attach">
          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
         </button>
+        <button type="button" className="wa-pill-icon" onClick={suggestAi} title="AI Reply Suggestion" aria-label="AI Suggest"><i className="ti ti-sparkles text-primary"/></button>
         <input className="wa-pill-input" placeholder={file?'Add a caption…':'Type a message'} value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()}/>
-        <button type="button" className="wa-send-btn" disabled={bz} onClick={send} aria-label="Send">
-         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-        </button>
-       </div>
+        {!txt.trim()&&!file?<button type="button" className="wa-send-btn" disabled={bz} onClick={startRec} title="Record voice note" aria-label="Record audio"><i className="ti ti-microphone fs-18"/></button>
+        :<button type="button" className="wa-send-btn" disabled={bz} onClick={send} aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>}
+       </div>}
       </div>
      </>}
     </div>
@@ -188,5 +286,36 @@ export default function WhatsAppWeb({crm}){
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{callChat(ctx.chat);setCtx(null)}}><i className="ti ti-phone"/>Call & Record</button>
+   <button type="button" className="wa-ctx-item text-danger" onClick={()=>{removeChat(ctx.chat);setCtx(null)}}><i className="ti ti-trash"/>Delete Chat</button>
   </div>}
+  {msgCtx&&<div className="wa-ctx-menu" style={{left:msgCtx.x,top:msgCtx.y}} onClick={e=>e.stopPropagation()}>
+   <div className="d-flex justify-content-around px-2 py-1 border-bottom">{['👍','❤️','😂','😮','😢','🙏'].map(em=><button key={em} type="button" className="btn btn-sm border-0 p-1 fs-16" onClick={()=>{reactMsg(msgCtx.msg,em);setMsgCtx(null)}}>{em}</button>)}</div>
+   <button type="button" className="wa-ctx-item" onClick={()=>{setReplyTo(msgCtx.msg);setMsgCtx(null)}}><i className="ti ti-corner-up-left"/>Reply</button>
+   <button type="button" className="wa-ctx-item" onClick={()=>{setSelMode(true);setPicked([msgCtx.msg.id]);setMsgCtx(null)}}><i className="ti ti-checkbox"/>Select messages</button>
+   <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setDelModal({ids:[msgCtx.msg.id],canEveryone:msgCtx.msg.out});setMsgCtx(null)}}><i className="ti ti-trash"/>Delete</button>
+  </div>}
+  {delModal&&<Modal title="Delete message?" onClose={()=>setDelModal(null)}>
+   <p className="text-muted mb-3">Choose how you want to delete {delModal.ids.length} message(s):</p>
+   <div className="d-flex justify-content-end gap-2 flex-wrap">
+    <Btn onClick={()=>setDelModal(null)}>Cancel</Btn>
+    <button type="button" className="btn btn-outline-danger" disabled={bz} onClick={()=>doDeleteMsgs(delModal.ids,false)}>Delete for me</button>
+    {delModal.canEveryone&&<button type="button" className="btn btn-danger" disabled={bz} onClick={()=>doDeleteMsgs(delModal.ids,true)}>Delete for everyone</button>}
+   </div>
+  </Modal>}
+  {nameModal&&<Modal title="Add Number to Leads" onClose={()=>setNameModal(null)}>
+   <p className="text-muted mb-2">Number: <b>+{phoneOf(nameModal.chat.id)}</b></p>
+   <Field l="Contact Name (optional — leave blank to use number)"><input className="form-control" placeholder="Enter name or leave blank" value={nameModal.name} onChange={e=>setNameModal(n=>({...n,name:e.target.value}))} autoFocus/></Field>
+   <div className="d-flex justify-content-end gap-2">
+    <Btn onClick={()=>setNameModal(null)}>Cancel</Btn>
+    <button type="button" className="btn btn-primary" onClick={()=>{const r=saveLead(nameModal.chat,nameModal.name);if(r){toast.success(`Lead created & assigned to ${crm.me?.name||'you'}`);setNameModal(null)}}}>Save to Leads</button>
+   </div>
+  </Modal>}
+  {newChat&&<Modal title="New WhatsApp Contact" onClose={()=>setNewChat(null)}>
+   <Field l="10-digit Phone Number"><input className="form-control" placeholder="e.g. 9876543210" value={newChat.phone} onChange={e=>setNewChat(n=>({...n,phone:e.target.value}))} autoFocus/></Field>
+   <Field l="Name (optional)"><input className="form-control" placeholder="Contact name" value={newChat.name} onChange={e=>setNewChat(n=>({...n,name:e.target.value}))}/></Field>
+   <div className="d-flex justify-content-end gap-2">
+    <Btn onClick={()=>setNewChat(null)}>Cancel</Btn>
+    <button type="button" className="btn btn-primary" onClick={()=>{const p=last10(newChat.phone);if(p.length!==10)return toast.error('Enter a valid 10-digit number');const c={id:`91${p}@c.us`,name:newChat.name.trim()||p,last:'',at:Date.now(),unread:0};setContacts(prev=>[c,...prev.filter(x=>x.id!==c.id)]);openChat(c);setNewChat(null)}}>Start Chat</button>
+   </div>
+  </Modal>}
  </>}

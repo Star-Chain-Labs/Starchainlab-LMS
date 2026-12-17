@@ -12,4 +12,4 @@ export const POST=route(async({req,body})=>{
  const uid=String(body.session||'').replace(/^u_/,'');
  if(body.event!=='message.any'||!uid)return{ok:true};
  const user=await db.user.findFirst({where:{id:uid,active:true}});
- return user?handleIncoming(uid,body.payload):{ok:true}},{public:true});
+ return user?handleIncoming(uid,body.payload,user.role):{ok:true}},{public:true});

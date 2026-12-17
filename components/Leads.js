@@ -22,6 +22,16 @@ import {
   fmtPhone,
 } from "./ui";
 import { AutoCallModal, EstimateModal, LeadImportModal } from "./Modals";
+import { playSync } from "../lib/sound";
+
+const mkDelCode = () => {
+  const U = "ABCDEFGHJKLMNPQRSTUVWXYZ", L = "abcdefghjkmnpqrstuvwxyz", D = "23456789", S = "@#$%&*?!";
+  const all = U + L + D + S;
+  const pick = s => s[Math.floor(Math.random() * s.length)];
+  const arr = [pick(U), pick(L), pick(D), pick(S), pick(all), pick(all), pick(all), pick(all)];
+  for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr.join("");
+};
 export function LeadForm({ crm, lead, onClose }) {
   const [f, setF] = useState({
       name: lead?.name || "",
@@ -163,6 +173,9 @@ export default function Leads({ crm, openLead, filter }) {
     [adF, setAdF] = useState(""),
     [nw, setNw] = useState(false),
     [ed, setEd] = useState(null),
+    [delL, setDelL] = useState(null),
+    [delCode, setDelCode] = useState(""),
+    [delInp, setDelInp] = useState(""),
     [imp, setImp] = useState(false),
     [est, setEst] = useState(null),
     [selIds, setSelIds] = useState([]),
@@ -434,6 +447,20 @@ export default function Leads({ crm, openLead, filter }) {
                     <i className="ti ti-file-report me-1" />
                     {hasEst ? "Edit Estimate" : "Estimate"}
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-danger"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDelCode(mkDelCode());
+                      setDelInp("");
+                      setDelL(l);
+                    }}
+                    title="Delete lead"
+                    aria-label={`Delete ${l.name}`}
+                  >
+                    <i className="ti ti-trash" />
+                  </button>
                 </div>
               </Td>
             </Tr>
@@ -452,6 +479,45 @@ export default function Leads({ crm, openLead, filter }) {
       {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}
       {est && <EstimateModal lead={est} crm={crm} onClose={() => setEst(null)} />}
       {ac && <AutoCallModal leads={selectedLeads} crm={crm} onClose={() => setAc(false)} />}
+      {delL && (
+        <Modal title={`Delete Lead: ${delL.name}`} onClose={() => setDelL(null)}>
+          <p className="text-muted mb-2">Type the 8-character security code below to permanently delete this lead (copy/paste is disabled):</p>
+          <div className="p-2 mb-3 rounded text-center fw-bold fs-18 border bg-light" style={{ letterSpacing: "4px", userSelect: "none", fontFamily: "monospace" }} onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
+            {delCode}
+          </div>
+          <Field l="Enter security code">
+            <input
+              className="form-control"
+              placeholder="Type 8-character code"
+              value={delInp}
+              autoComplete="off"
+              onChange={(e) => setDelInp(e.target.value)}
+              onPaste={(e) => e.preventDefault()}
+              onCopy={(e) => e.preventDefault()}
+              onCut={(e) => e.preventDefault()}
+              onDrop={(e) => e.preventDefault()}
+              autoFocus
+            />
+          </Field>
+          <div className="d-flex justify-content-end gap-2">
+            <Btn onClick={() => setDelL(null)}>Cancel</Btn>
+            <button
+              type="button"
+              className="btn btn-danger"
+              disabled={delInp !== delCode}
+              onClick={() => {
+                if (crm.deleteLead?.(delL.id)) {
+                  playSync();
+                  toast.success(`Lead "${delL.name}" deleted`);
+                  setDelL(null);
+                }
+              }}
+            >
+              <i className="ti ti-trash me-1" />Delete Permanently
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
