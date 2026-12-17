@@ -1,5 +1,5 @@
 import {route} from '@/lib/server/auth';
-import {sessionOf,listChats,listContacts,deleteChat} from '@/lib/server/waha';
+import {sessionOf,listChats,listContacts,deleteChat,createGroup} from '@/lib/server/waha';
 import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
@@ -18,4 +18,5 @@ export const GET=route(async({user,url})=>{
  for(const u of users){const p=last10(u.phone);if(p.length===10){const ex=byPhone.get(p);byPhone.set(p,{id:ex?.id||`91${p}@c.us`,name:ex?.name||`${u.name} (Team)`,pic:ex?.pic||'',tag:'Team'})}}
  return{contacts:[...byPhone.values()].sort((a,b)=>a.name.localeCompare(b.name))};
 });
+export const POST=route(({user,body})=>createGroup(sessionOf(user.id),body.name,body.participants));
 export const DELETE=route(({user,url})=>deleteChat(sessionOf(user.id),url.searchParams.get('chatId')));

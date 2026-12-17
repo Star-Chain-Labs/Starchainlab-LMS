@@ -35,7 +35,7 @@ export default function WhatsAppWeb({crm,filter}){
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [file,setFile]=useState(null),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),
-  [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[rec,setRec]=useState(null),
+  [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null);
  const on=ses?.status==='WORKING';
  selId.current=sel?.id;
@@ -200,8 +200,9 @@ export default function WhatsAppWeb({crm,filter}){
      <div className="wa-side-top">
       <div className="wa-web-brand">
        <div className="d-flex align-items-center gap-2"><WhatsAppIcon style={{width:22,height:22}}/><span className="wa-web-title">Chats</span></div>
-       <div className="d-flex align-items-center gap-2">
+       <div className="d-flex align-items-center gap-1">
         <small className="wa-web-sub text-truncate">{ses.me?.phone?'+'+ses.me.phone:ses.me?.name||'Connected'}</small>
+        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({name:'',members:[],extra:'',q:''})} title="New WhatsApp Group" aria-label="New group"><i className="ti ti-users-plus fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setNewChat({phone:'',name:''})} title="New contact / chat" aria-label="New chat"><i className="ti ti-message-plus fs-18"/></button>
        </div>
       </div>
@@ -285,6 +286,7 @@ export default function WhatsAppWeb({crm,filter}){
    </div>}
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
+   <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({name:'',members:p.length===10?[p]:[],extra:'',q:''});setCtx(null)}}><i className="ti ti-users-plus"/>New Group</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{callChat(ctx.chat);setCtx(null)}}><i className="ti ti-phone"/>Call & Record</button>
    <button type="button" className="wa-ctx-item text-danger" onClick={()=>{removeChat(ctx.chat);setCtx(null)}}><i className="ti ti-trash"/>Delete Chat</button>
   </div>}
@@ -316,6 +318,36 @@ export default function WhatsAppWeb({crm,filter}){
    <div className="d-flex justify-content-end gap-2">
     <Btn onClick={()=>setNewChat(null)}>Cancel</Btn>
     <button type="button" className="btn btn-primary" onClick={()=>{const p=last10(newChat.phone);if(p.length!==10)return toast.error('Enter a valid 10-digit number');const c={id:`91${p}@c.us`,name:newChat.name.trim()||p,last:'',at:Date.now(),unread:0};setContacts(prev=>[c,...prev.filter(x=>x.id!==c.id)]);openChat(c);setNewChat(null)}}>Start Chat</button>
+   </div>
+  </Modal>}
+  {grpModal&&<Modal title="Create New WhatsApp Group" onClose={()=>setGrpModal(null)}>
+   <Field l="Group Name"><input className="form-control" placeholder="e.g. Project Discussion" value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
+   <Field l="Extra Numbers (optional, comma-separated)"><input className="form-control" placeholder="e.g. 9876543210, 9123456789" value={grpModal.extra} onChange={e=>setGrpModal(g=>({...g,extra:e.target.value}))}/></Field>
+   <Field l={`Select Participants (${grpModal.members.length} selected)`}>
+    <input className="form-control form-control-sm mb-2" placeholder="Search chats or leads..." value={grpModal.q} onChange={e=>setGrpModal(g=>({...g,q:e.target.value}))}/>
+    <div className="border rounded p-2" style={{maxHeight:200,overflowY:'auto'}}>
+     {[...new Map([...chats,...contacts,...(crm.leads||[]).map(l=>({id:`91${last10(l.phone)}@c.us`,name:l.name}))].map(x=>[last10(phoneOf(x.id)),x])).entries()]
+      .filter(([p,x])=>p.length===10&&(!grpModal.q.trim()||(x.name+' '+p).toLowerCase().includes(grpModal.q.trim().toLowerCase())))
+      .slice(0,60)
+      .map(([p,x])=>{const chk=grpModal.members.includes(p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-1 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setGrpModal(g=>({...g,members:chk?g.members.filter(m=>m!==p):[...g.members,p]}))}/><span className="text-truncate">{x.name}</span><small className="text-muted ms-auto">{p}</small></label>})}
+    </div>
+   </Field>
+   <div className="d-flex justify-content-end gap-2">
+    <Btn onClick={()=>setGrpModal(null)}>Cancel</Btn>
+    <button type="button" className="btn btn-primary" disabled={bz} onClick={async()=>{
+     const extra=grpModal.extra.split(/[,\s]+/).map(s=>last10(s)).filter(p=>p.length===10);
+     const all=[...new Set([...grpModal.members,...extra])];
+     if(!grpModal.name.trim())return toast.error('Enter group name');
+     if(!all.length)return toast.error('Select at least 1 participant');
+     setBz(true);
+     try{
+      const r=await crm.api('/wa-web/chats',{method:'POST',body:{name:grpModal.name.trim(),participants:all}});
+      toast.success(`Group "${r.name}" created!`);
+      setGrpModal(null);await loadChats();
+      if(r.id)openChat({id:r.id,name:r.name,last:'',at:Date.now(),unread:0});
+     }catch(e){toast.error(e.msg||'Failed to create group')}
+     setBz(false);
+    }}>Create Group</button>
    </div>
   </Modal>}
  </>}
