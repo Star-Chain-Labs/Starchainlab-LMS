@@ -4,18 +4,38 @@ import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
+const CONTACTS_CACHE=new Map();
+const getContactsCached=async S=>{
+ const hit=CONTACTS_CACHE.get(S);
+ if(hit&&Date.now()-hit.t<60000)return hit.v;
+ const v=await listContacts(S).catch(()=>({contacts:[]}));
+ CONTACTS_CACHE.set(S,{t:Date.now(),v});
+ return v;
+};
+const isNumOnly=s=>!s||/^\+?\d[\d\s-]{6,}$/.test(String(s).trim());
 export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id),type=url.searchParams.get('type');
  if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
  if(type!=='contacts'){
-  const [res,trashed,colorRow]=await Promise.all([
+  const [res,trashed,colorRow,cRes,leads]=await Promise.all([
    listChats(S),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
    db.setting.findUnique({where:{key:`wa:colors:${user.id}`},select:{value:true}}),
+   getContactsCached(S),
+   db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
   let colors={};try{colors=JSON.parse(colorRow?.value||'{}')||{}}catch{}
-  return{chats:(res.chats||[]).filter(c=>!hidden.has(c.id)),colors};
+  const nameByPhone=new Map();
+  for(const l of leads){const p=last10(l.phone);if(p.length===10&&!isNumOnly(l.name))nameByPhone.set(p,l.name)}
+  for(const c of cRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10&&!isNumOnly(c.name))nameByPhone.set(p,c.name)}
+  const chats=(res.chats||[]).filter(c=>!hidden.has(c.id)).map(c=>{
+   if(!isNumOnly(c.name))return c;
+   const p=last10(String(c.id).split('@')[0]);
+   const found=p.length===10?nameByPhone.get(p):'';
+   return found?{...c,name:found}:c;
+  });
+  return{chats,colors};
  }
  const [wRes,users,leads]=await Promise.all([
   listContacts(S).catch(()=>({contacts:[]})),

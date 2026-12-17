@@ -21,6 +21,9 @@ const dayLabel=a=>{
 const chatWhen=a=>{if(!a)return '';const l=dayLabel(a);return l==='Today'?timeStr(a):l};
 const mediaUrl=p=>p?'/api/wa-web/media?path='+encodeURIComponent(p):'';
 const phoneOf=id=>id?String(id).split('@')[0]:'';
+const fmtPhone=v=>{const d=String(v||'').replace(/\D/g,'');if(d.length===12&&d.startsWith('91'))return `+91 ${d.slice(2)}`;if(d.length===10)return `+91 ${d}`;return d?'+'+d:String(v||'')};
+const isNumName=s=>!s||/^\+?\d[\d\s-]{6,}$/.test(String(s).trim());
+const dispName=(c,ld)=>{const n=String(c?.name||'').trim();if(!isNumName(n))return n;if(ld?.name&&!isNumName(ld.name))return ld.name;return fmtPhone(phoneOf(c?.id)||n)};
 const Tick=({ack=1})=>ack>=2
  ?<svg width="16" height="11" viewBox="0 0 18 11" fill="none" style={{color:ack>=3?'#53bdeb':'#8696a0',flexShrink:0}}><path d="M11.76.76L5.5 7.02 2.74 4.26a.75.75 0 1 0-1.06 1.06l3.29 3.29a.75.75 0 0 0 1.06 0l6.79-6.79A.75.75 0 1 0 11.76.76zm4.5 0L10 7.02l-.72-.72-1.06 1.06 1.25 1.25a.75.75 0 0 0 1.06 0l6.79-6.79a.75.75 0 1 0-1.06-1.06z" fill="currentColor"/></svg>
  :<svg width="12" height="11" viewBox="0 0 14 11" fill="none" style={{color:'#8696a0',flexShrink:0}}><path d="M11.76.76L5.5 7.02 2.74 4.26a.75.75 0 1 0-1.06 1.06l3.29 3.29a.75.75 0 0 0 1.06 0l6.79-6.79A.75.75 0 1 0 11.76.76z" fill="currentColor"/></svg>;
@@ -270,10 +273,16 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   if(fl&&fl.length){e.preventDefault();loadFiles(fl)}
  };
  const openProfile=async c=>{
-  setProfModal({chat:c,loading:true,name:c.name,about:'',pic:c.pic||''});
+  const ld=findLead(c);
+  setProfModal({chat:c,loading:true,name:dispName(c,ld),about:'',pic:c.pic||''});
   try{
    const r=await crm.api(`/wa-web/chats?type=profile&chatId=${encodeURIComponent(c.id)}`);
-   setProfModal(p=>p?{...p,loading:false,name:r.name||p.name,about:r.about||'',pic:r.pic||p.pic}:null);
+   const realName=r.name&&!isNumName(r.name)?r.name:'';
+   setProfModal(p=>p?{...p,loading:false,name:realName||p.name,about:r.about||'',pic:r.pic||p.pic}:null);
+   if(realName&&isNumName(c.name)){
+    setChats(prev=>prev.map(x=>x.id===c.id?{...x,name:realName,pic:r.pic||x.pic}:x));
+    setSel(s=>s?.id===c.id?{...s,name:realName,pic:r.pic||s.pic}:s);
+   }
   }catch{setProfModal(p=>p?{...p,loading:false}:null)}
  };
  const send=async()=>{
@@ -371,7 +380,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   :tab==='new'?chats.filter(c=>c.at&&Date.now()-c.at<864e5)
   :tab==='other'?chats.filter(c=>!findLead(c))
   :chats;
- const list=base.filter(c=>!ql||(c.name+' '+c.id).toLowerCase().includes(ql));
+ const list=base.filter(c=>{if(!ql)return true;const ld=findLead(c);return [c.name,dispName(c,ld),ld?.name,c.id,phoneOf(c.id),fmtPhone(phoneOf(c.id))].filter(Boolean).join(' ').toLowerCase().includes(ql)});
  const selLead=sel?findLead(sel):null;
 
  return <>
@@ -407,7 +416,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
      </div>
      <div className="wa-scroll">
       {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
-        <span onClick={e=>{e.stopPropagation();setPicModal(c)}} style={{cursor:'zoom-in'}}><WaAvatar name={c.name} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.name}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?phoneOf(c.id):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
+        <span onClick={e=>{e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}><WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{dispName(c,ld)}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
        </div>})}
       {!list.length&&<div className="p-4 wa-web-sub text-center">No chats yet.</div>}
      </div>
@@ -422,10 +431,10 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        <div className="d-flex align-items-center gap-2 min-width-0">
         <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
         <div className="d-flex align-items-center gap-2 min-width-0" style={{cursor:'pointer'}} onClick={()=>openProfile(sel)}>
-         <WaAvatar name={sel.name} pic={sel.pic} ring={ringOf(sel)}/>
+         <WaAvatar name={dispName(sel,selLead)} pic={sel.pic} ring={ringOf(sel)}/>
          <div className="min-width-0">
-          <div className="wa-head-name text-truncate">{sel.name}</div>
-          <small className="wa-web-sub d-block text-truncate">+{phoneOf(sel.id)}</small>
+          <div className="wa-head-name text-truncate">{dispName(sel,selLead)}</div>
+          <small className="wa-web-sub d-block text-truncate">{fmtPhone(phoneOf(sel.id))}</small>
          </div>
         </div>
        </div>
@@ -590,7 +599,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    <div className="text-center mb-3">
     {profModal.pic?<img src={profModal.pic} alt={profModal.name} style={{width:110,height:110,borderRadius:'50%',objectFit:'cover'}}/>:<div className="d-inline-flex align-items-center justify-content-center rounded-circle bg-soft-success fw-bold fs-2" style={{width:96,height:96}}>{(profModal.name||'?').slice(0,2).toUpperCase()}</div>}
     <h5 className="mt-2 mb-0">{profModal.name}</h5>
-    <div className="text-muted">+{phoneOf(profModal.chat.id)}</div>
+    <div className="text-muted">{fmtPhone(phoneOf(profModal.chat.id))}</div>
    </div>
    <div className="p-3 rounded bg-light mb-3">
     <small className="text-muted d-block">About / Tagline</small>
