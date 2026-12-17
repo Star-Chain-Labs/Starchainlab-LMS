@@ -24,8 +24,8 @@ export default function Integrations({crm}){
   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.configured?'Not linked':'Not configured'}</span></div>
   {waSes.status==='WORKING'&&<small className="text-muted d-block mb-2">Connected: {waSes.me?.name||'WhatsApp'} {waSes.me?.phone?'+'+waSes.me.phone:''}</small>}
   <div className="mb-3">
-   <div className="form-check form-switch mb-1"><input className="form-check-input" type="checkbox" role="switch" id="waweb-ai" checked={!!waSes.ai} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai',{on:ev.target.checked})}/><label className="form-check-label fw-medium" htmlFor="waweb-ai">AI auto-reply for my leads</label></div>
-   <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Other contacts and groups are never answered. If you reply yourself, AI stops for that lead.</small>
+   <div className="form-check form-switch mb-1"><input className="form-check-input" type="checkbox" role="switch" id="waweb-ai" checked={!!waSes.ai} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai',{on:ev.target.checked})}/><label className="form-check-label fw-medium" htmlFor="waweb-ai">AI auto-reply for my leads</label>{waSes.aiNight&&!waSes.ai&&<span className="badge badge-soft-success ms-2">Auto ON (7 PM – 10 AM IST)</span>}</div>
+   <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Between <b>7:00 PM – 10:00 AM IST</b>, Admin AI auto-reply runs automatically even when this switch is OFF. If you reply yourself, AI stops for that lead.</small>
    {waSes.ai&&waSes.metaError&&<small className="text-danger d-block mt-1">Meta lead fetch failed: {waSes.metaError}</small>}
   </div>
   <div className="d-flex gap-2 flex-wrap align-items-center">
