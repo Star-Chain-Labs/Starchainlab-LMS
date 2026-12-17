@@ -292,8 +292,8 @@ export default function WhatsAppWeb({crm,filter}){
         {epTab==='emoji'?<div className="wa-emoji-grid">
          {EMOJIS.filter(([,k])=>!epQ.trim()||k.includes(epQ.trim().toLowerCase())).map(([em])=><button key={em} type="button" className="wa-emoji-btn" onClick={()=>setTxt(t=>t+em)}>{em}</button>)}
         </div>
-        :<div className="p-2 d-flex flex-column gap-1" style={{maxHeight:210,overflowY:'auto'}}>
-         {STICKERS.map(st=><button key={st} type="button" className="btn btn-sm btn-outline-light text-dark text-start" onClick={async()=>{setEmojiOpen(false);await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,text:st}}));await loadMsgs()}}>{st}</button>)}
+        :<div style={{display:'flex',flexDirection:'column',gap:4,padding:8,maxHeight:210,overflowY:'auto',overflowX:'hidden'}}>
+         {STICKERS.map(st=><button key={st} type="button" className="btn btn-sm btn-outline-light text-dark text-start w-100" style={{whiteSpace:'normal'}} onClick={()=>{setTxt(t=>(t?t+' ':'')+st);setEmojiOpen(false)}}>{st}</button>)}
         </div>}
         <div className="d-flex justify-content-around border-top p-1 bg-light">
          <button type="button" className={'btn btn-sm border-0 '+(epTab==='emoji'?'text-success fw-bold':'text-muted')} onClick={()=>setEpTab('emoji')}>😀 Emoji</button>
