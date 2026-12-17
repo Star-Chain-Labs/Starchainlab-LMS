@@ -17,18 +17,30 @@ export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id),type=url.searchParams.get('type');
  if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
  if(type!=='contacts'){
-  const [res,trashed,colorRow,groupRow,cRes,leads]=await Promise.all([
+  const [res,trashed,colorRow,groupRow,pinRow,cRes,leads]=await Promise.all([
    listChats(S),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
    db.setting.findUnique({where:{key:`wa:colors:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:groups:${user.id}`},select:{value:true}}),
+   db.setting.findUnique({where:{key:`wa:pins:${user.id}`},select:{value:true}}),
    getContactsCached(S),
    db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
-  let colors={},groups=[];
+  let colors={},groups=[],pins=[];
   try{colors=JSON.parse(colorRow?.value||'{}')||{}}catch{}
   try{groups=JSON.parse(groupRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
+  try{pins=JSON.parse(pinRow?.value||'[]');if(!Array.isArray(pins))pins=[]}catch{pins=[]}
+  const COL_NAME={'#dc2626':'Most Important','#f59e0b':'Important','#2563eb':'Follow-up','#16a34a':'Good / VIP','#64748b':'Waste'};
+  for(const [k,col] of Object.entries(colors)){
+   const d=last10(k);
+   if(d.length!==10||!COL_NAME[col])continue;
+   if(groups.some(g=>Array.isArray(g.members)&&g.members.includes(d)))continue;
+   const nm=COL_NAME[col];
+   const ex=groups.find(g=>String(g.name||'').trim().toLowerCase()===nm.toLowerCase());
+   if(ex)ex.members=[...new Set([...(ex.members||[]),d])];
+   else groups.push({id:'grp_col_'+col.slice(1),name:nm,color:col,members:[d]});
+  }
   const nameByPhone=new Map();
   for(const l of leads){const p=last10(l.phone);if(p.length===10&&!isNumOnly(l.name))nameByPhone.set(p,l.name)}
   for(const c of cRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10&&!isNumOnly(c.name))nameByPhone.set(p,c.name)}
@@ -39,7 +51,7 @@ export const GET=route(async({user,url})=>{
    const found=p.length===10?nameByPhone.get(p):'';
    return found?{...c,name:found}:c;
   });
-  return{chats,colors,groups};
+  return{chats,colors,groups,pins};
  }
  const [wRes,users,leads]=await Promise.all([
   listContacts(S).catch(()=>({contacts:[]})),
@@ -53,6 +65,14 @@ export const GET=route(async({user,url})=>{
  return{contacts:[...byPhone.values()].sort((a,b)=>a.name.localeCompare(b.name))};
 });
 export const POST=route(async({user,body})=>{
+ if(body.action==='pin'){
+  const cid=String(body.chatId||'');if(!cid)return{ok:false,pins:[]};
+  const pk=`wa:pins:${user.id}`,row=await db.setting.findUnique({where:{key:pk},select:{value:true}});
+  let pins=[];try{pins=JSON.parse(row?.value||'[]');if(!Array.isArray(pins))pins=[]}catch{pins=[]}
+  pins=pins.includes(cid)?pins.filter(x=>x!==cid):[cid,...pins];
+  await db.setting.upsert({where:{key:pk},update:{value:JSON.stringify(pins)},create:{key:pk,value:JSON.stringify(pins)}});
+  return{ok:true,pins};
+ }
  const col=typeof body.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(body.color)?body.color:'';
  if(body.action==='filter_group'){
   const members=[...new Set((Array.isArray(body.participants)?body.participants:[]).map(p=>last10(p)).filter(p=>p.length===10))];

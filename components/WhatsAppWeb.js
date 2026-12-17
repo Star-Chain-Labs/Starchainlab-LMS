@@ -144,7 +144,7 @@ function WaAvatar({name,pic,ring}){
 }
 
 export default function WhatsAppWeb({crm,filter,openNav}){
- const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[chatColors,setChatColors]=useState(()=>{try{const r=sessionStorage.getItem('waweb_colors');return r?JSON.parse(r):{}}catch{return {}}}),[chatGroups,setChatGroups]=useState(()=>{try{const r=sessionStorage.getItem('waweb_groups');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
+ const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[chatColors,setChatColors]=useState(()=>{try{const r=sessionStorage.getItem('waweb_colors');return r?JSON.parse(r):{}}catch{return {}}}),[chatGroups,setChatGroups]=useState(()=>{try{const r=sessionStorage.getItem('waweb_groups');return r?JSON.parse(r):[]}catch{return []}}),[pins,setPins]=useState(()=>{try{const r=sessionStorage.getItem('waweb_pins');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [files,setFiles]=useState([]),[fIdx,setFIdx]=useState(0),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
@@ -190,7 +190,8 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  };
  const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
  const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}}),[run]);
- const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=r.chats||[],cols=r.colors||{},grps=r.groups||[];setChats(cs);setChatColors(cols);setChatGroups(grps);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols));sessionStorage.setItem('waweb_groups',JSON.stringify(grps))}catch{}}),[run]);
+ const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=r.chats||[],cols=r.colors||{},grps=r.groups||[],pns=r.pins||[];setChats(cs);setChatColors(cols);setChatGroups(grps);setPins(pns);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols));sessionStorage.setItem('waweb_groups',JSON.stringify(grps));sessionStorage.setItem('waweb_pins',JSON.stringify(pns))}catch{}}),[run]);
+ const togglePin=async cid=>{try{const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'pin',chatId:cid}});if(Array.isArray(r.pins)){setPins(r.pins);try{sessionStorage.setItem('waweb_pins',JSON.stringify(r.pins))}catch{}toast.success(r.pins.includes(cid)?'Chat pinned':'Chat unpinned')}}catch(e){toast.error(e.msg||'Failed')}};
  const ringOf=c=>c?(chatColors[c.id]||chatColors[last10(phoneOf(c.id))]||''):'';
  const loadMsgs=useCallback(()=>run(async()=>{const id=selId.current;if(!id)return;const r=await crm.api('/wa-web/messages?chatId='+encodeURIComponent(id));if(selId.current===id)setMsgs(r.messages||[])}),[run]);
 
@@ -404,7 +405,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   :tab==='new'?chats.filter(c=>c.at&&Date.now()-c.at<864e5)
   :tab==='other'?chats.filter(c=>!findLead(c))
   :chats;
- const list=base.filter(c=>{if(!ql)return true;const ld=findLead(c);return [c.name,dispName(c,ld),ld?.name,c.id,phoneOf(c.id),fmtPhone(phoneOf(c.id))].filter(Boolean).join(' ').toLowerCase().includes(ql)});
+ const list=base.filter(c=>{if(!ql)return true;const ld=findLead(c);return [c.name,dispName(c,ld),ld?.name,c.id,phoneOf(c.id),fmtPhone(phoneOf(c.id))].filter(Boolean).join(' ').toLowerCase().includes(ql)}).sort((a,b)=>(pins.includes(b.id)?1:0)-(pins.includes(a.id)?1:0));
  const selLead=sel?findLead(sel):null;
 
  return <>
@@ -446,7 +447,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
      </div>
      <div className="wa-scroll">
       {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
-        <span onClick={e=>{e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}><WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{dispName(c,ld)}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span>{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
+        <span onClick={e=>{e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}><WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{dispName(c,ld)}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{pins.includes(c.id)&&<i className="ti ti-pinned text-success" style={{fontSize:13}} title="Pinned"/>}{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</span></div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
        </div>})}
       {!list.length&&<div className="p-4 wa-web-sub text-center">No chats yet.</div>}
      </div>
@@ -656,6 +657,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    </div>
   </Modal>}
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
+   <button type="button" className="wa-ctx-item" onClick={()=>{togglePin(ctx.chat.id);setCtx(null)}}><i className="ti ti-pinned"/>{pins.includes(ctx.chat.id)?'Unpin Chat':'Pin Chat'}</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({name:'',members:p.length===10?[p]:[],extra:'',q:'',color:''});setCtx(null)}}><i className="ti ti-users-plus"/>New Group</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{callChat(ctx.chat);setCtx(null)}}><i className="ti ti-phone"/>Call & Record</button>

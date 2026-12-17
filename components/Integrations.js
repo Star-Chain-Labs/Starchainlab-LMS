@@ -20,35 +20,42 @@ export default function Integrations({crm}){
  const run=async(k,t)=>{setBz('r'+k);try{const r=await crm.api('/admin/run',{method:'POST',body:{task:t}});const o=r[t];if(o?.ok!==false){playSync();crm.refresh?.()}setRes(x=>({...x,[k]:o?.ok===false?{ok:false,error:o.error}:{ok:true,detail:'Sync: '+JSON.stringify(o).slice(0,160)}}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Sync failed'}}))}setBz('')};
  const origin=typeof window!=='undefined'?window.location.origin:'';
  return <><PageHead title="Integrations"><Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn></PageHead>{e&&<p className="text-danger fw-medium">{e}</p>}
-  {!rows?<div className="center"><div className="spin"/></div>:<div className="row">{waSes&&<div className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
-  <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.configured?'Not linked':'Not configured'}</span></div>
-  {waSes.status==='WORKING'&&<small className="text-muted d-block mb-2">Connected: {waSes.me?.name||'WhatsApp'} {waSes.me?.phone?'+'+waSes.me.phone:''}</small>}
-  <div className="mb-3">
-   <div className="form-check form-switch mb-1"><input className="form-check-input" type="checkbox" role="switch" id="waweb-ai" checked={!!waSes.ai} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai',{on:ev.target.checked})}/><label className="form-check-label fw-medium" htmlFor="waweb-ai">AI auto-reply for my leads</label>{waSes.aiNight&&!waSes.ai&&<span className="badge badge-soft-success ms-2">Auto ON (7 PM – 10 AM IST)</span>}</div>
-   <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Between <b>7:00 PM – 10:00 AM IST</b>, Admin AI auto-reply runs automatically even when this switch is OFF. If you reply yourself, AI stops for that lead.</small>
-   {waSes.ai&&waSes.metaError&&<small className="text-danger d-block mt-1">Meta lead fetch failed: {waSes.metaError}</small>}
+  {!rows?<div className="center" style={{minHeight:'45vh'}}><div className="spin"/></div>:<div className="row g-3">{waSes&&<div className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+  <div>
+   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.configured?'Not linked':'Not configured'}</span></div>
+   {waSes.status==='WORKING'&&<small className="text-muted d-block mb-2">Connected: {waSes.me?.name||'WhatsApp'} {waSes.me?.phone?'+'+waSes.me.phone:''}</small>}
+   <div>
+    <div className="form-check form-switch mb-1"><input className="form-check-input" type="checkbox" role="switch" id="waweb-ai" checked={!!waSes.ai} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai',{on:ev.target.checked})}/><label className="form-check-label fw-medium" htmlFor="waweb-ai">AI auto-reply for my leads</label>{waSes.aiNight&&!waSes.ai&&<span className="badge badge-soft-success ms-2">Auto ON (7 PM – 10 AM IST)</span>}</div>
+    <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Between <b>7:00 PM – 10:00 AM IST</b>, Admin AI auto-reply runs automatically even when this switch is OFF. If you reply yourself, AI stops for that lead.</small>
+    {waSes.ai&&waSes.metaError&&<small className="text-danger d-block mt-1">Meta lead fetch failed: {waSes.metaError}</small>}
+   </div>
   </div>
-  <div className="d-flex gap-2 flex-wrap align-items-center">
-   {waSes.status==='WORKING'&&<Btn i="logout" disabled={!!bz} onClick={()=>window.confirm('Disconnect this WhatsApp account?')&&actWaWeb('logout')}>{bz==='waweb_logout'?'Disconnecting…':'Disconnect'}</Btn>}
-   <a className="btn btn-sm btn-outline-primary" href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
+  <div className="d-flex gap-2 flex-wrap align-items-center pt-2 border-top">
+   {waSes.status==='WORKING'&&<button type="button" className="btn btn-sm btn-outline-danger" style={{whiteSpace:'nowrap',border:'1px solid #dc2626',color:'#dc2626'}} disabled={!!bz} onClick={()=>window.confirm('Disconnect this WhatsApp account?')&&actWaWeb('logout')}><i className="ti ti-logout me-1"/>{bz==='waweb_logout'?'Disconnecting…':'Disconnect'}</button>}
+   <a className="btn btn-sm btn-outline-primary" style={{whiteSpace:'nowrap',border:'1px solid #2563eb',color:'#2563eb'}} href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
   </div>
  </div></div></div>}
- {gm&&<div className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
-  <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Gmail (Full Inbox & Login)</h5><span className={'badge badge-soft-'+(gm.connected?'success':'warning')}>{gm.connected?'Connected':gm.configured?'Not connected':'Needs OAuth keys'}</span></div>
-  {!gm.configured&&<small className="text-muted d-block mb-2">Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> in Vercel env vars.</small>}
-  {gm.connected&&<small className="text-muted d-block mb-2">Connected: <b>{gm.email}</b></small>}
-  <div className="d-flex gap-2 flex-wrap">
+ {gm&&<div className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+  <div>
+   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Gmail (Full Inbox & Login)</h5><span className={'badge badge-soft-'+(gm.connected?'success':'warning')}>{gm.connected?'Connected':gm.configured?'Not connected':'Needs OAuth keys'}</span></div>
+   {!gm.configured&&<small className="text-muted d-block mb-2">Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> in Vercel env vars.</small>}
+   {gm.connected&&<small className="text-muted d-block mb-2">Connected: <b>{gm.email}</b></small>}
+  </div>
+  <div className="d-flex gap-2 flex-wrap pt-2 border-top">
    {gm.configured&&!gm.connected&&<a href="/api/gmail/auth?mode=connect" className="btn btn-sm btn-primary"><i className="ti ti-mail me-1"/>Connect Gmail</a>}
    {gm.connected&&<Btn i="logout" disabled={!!bz} onClick={async()=>{await crm.api('/gmail/messages',{method:'POST',body:{action:'disconnect'}});ld()}}>Disconnect Gmail</Btn>}
   </div>
  </div></div></div>}
- {totp&&<div className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
-  <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Microsoft Authenticator (2FA Login)</h5><span className={'badge badge-soft-'+(totp.enabled?'success':'secondary')}>{totp.enabled?'Enabled':'Off'}</span></div>
-  {totp.enabled?<><p className="text-muted mb-2">You can sign in using your email + 6-digit Microsoft Authenticator code.</p><Btn i="shield-off" disabled={!!bz} onClick={disableTotp}>Disable Authenticator</Btn></>
-  :<><small className="text-muted d-block mb-2">Scan in Microsoft Authenticator app, then enter the 6-digit code:</small>
-   {totp.qr&&<div className="d-flex align-items-center gap-3 mb-2 flex-wrap"><img src={totp.qr} alt="Authenticator QR" width={110} height={110} className="border rounded p-1 bg-white"/><div><small className="text-muted d-block">Secret key:</small><code>{totp.secret}</code></div></div>}
-   <div className="d-flex gap-2"><input className="form-control form-control-sm" style={{maxWidth:140}} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={e=>setTotpCode(e.target.value.replace(/\D/g,''))}/><button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={enableTotp}>Verify & Enable</button></div></>}
- </div></div></div>}{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
+ {totp&&<div className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+  <div>
+   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Microsoft Authenticator (2FA Login)</h5><span className={'badge badge-soft-'+(totp.enabled?'success':'secondary')}>{totp.enabled?'Enabled':'Off'}</span></div>
+   {totp.enabled?<p className="text-muted mb-0">You can sign in using your email + 6-digit Microsoft Authenticator code.</p>
+   :<><small className="text-muted d-block mb-2">Scan in Microsoft Authenticator app, then enter the 6-digit code:</small>
+    {totp.qr&&<div className="d-flex align-items-center gap-3 mb-2 flex-wrap"><img src={totp.qr} alt="Authenticator QR" width={110} height={110} className="border rounded p-1 bg-white"/><div><small className="text-muted d-block">Secret key:</small><code>{totp.secret}</code></div></div>}
+    <div className="d-flex gap-2"><input className="form-control form-control-sm" style={{maxWidth:140}} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={e=>setTotpCode(e.target.value.replace(/\D/g,''))}/><button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={enableTotp}>Verify & Enable</button></div></>}
+  </div>
+  {totp.enabled&&<div className="pt-2 border-top"><Btn i="shield-off" disabled={!!bz} onClick={disableTotp}>Disable Authenticator</Btn></div>}
+ </div></div></div>}{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3"><div>
    <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">{r.name}</h5><span className={'badge badge-soft-'+(r.connected?'success':'warning')}>{r.connected?'Connected':'Not connected'}</span></div>
    {!r.connected&&<small className="text-muted d-block mb-2">Missing in .env: <code>{r.missing.join(', ')}</code></small>}
    {r.key==='whatsapp'&&<div className="mb-2">
@@ -80,7 +87,7 @@ export default function Integrations({crm}){
      <button type="button" className="btn btn-sm btn-success" disabled={testBz||!r.connected} onClick={runTestCall}><i className="ti ti-phone-call me-1"/>{testBz?'Calling…':'Test Call'}</button>
     </div>
    </div>}
-   <div className="d-flex gap-2 flex-wrap"><Btn i="plug-connected" disabled={!!bz} onClick={()=>test(r.key)}>{bz==='t'+r.key?'Testing…':'Test'}</Btn>{r.key==='sarvam'&&<Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn>}{r.task&&r.connected&&<Btn i="refresh" disabled={!!bz} onClick={()=>run(r.key,r.task)}>{bz==='r'+r.key?'Syncing…':'Sync now'}</Btn>}{(r.key==='sheet'||r.key==='drive')&&r.url&&<a href={r.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-light shadow"><i className="ti ti-external-link me-1"/>{r.key==='drive'?'Open Drive':'Open Sheet'}</a>}</div>
-   {x&&<p className={'mt-2 mb-0 fw-medium '+(x.ok?'text-success':'text-danger')}>{x.ok?'OK — '+(x.detail||''):x.error}</p>}</div></div></div>})}</div>}
+   </div><div className="pt-2 border-top"><div className="d-flex gap-2 flex-wrap"><Btn i="plug-connected" disabled={!!bz} onClick={()=>test(r.key)}>{bz==='t'+r.key?'Testing…':'Test'}</Btn>{r.key==='sarvam'&&<Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn>}{r.task&&r.connected&&<Btn i="refresh" disabled={!!bz} onClick={()=>run(r.key,r.task)}>{bz==='r'+r.key?'Syncing…':'Sync now'}</Btn>}{(r.key==='sheet'||r.key==='drive')&&r.url&&<a href={r.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-light shadow"><i className="ti ti-external-link me-1"/>{r.key==='drive'?'Open Drive':'Open Sheet'}</a>}</div>
+   {x&&<p className={'mt-2 mb-0 fw-medium '+(x.ok?'text-success':'text-danger')}>{x.ok?'OK — '+(x.detail||''):x.error}</p>}</div></div></div></div>})}</div>}
   {cat&&<BusinessCatalogModal crm={crm} onClose={()=>setCat(false)}/>}
   </>}
