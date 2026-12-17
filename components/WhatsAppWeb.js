@@ -202,8 +202,8 @@ export default function WhatsAppWeb({crm,filter}){
 
  return <>
   {er&&<div className="alert alert-warning d-flex justify-content-between m-2">{er}<button className="btn btn-sm border-0" onClick={()=>setEr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-  {!ses?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4 text-muted" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}><div className="spin mb-2"/><span>Checking connection…</span></div>
-  :!ses.configured?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}>WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
+  {!ses?<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span className="text-muted">Checking connection…</span></div></div>
+  :!ses.configured?<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}>WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
   :!on?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}>
     <WhatsAppIcon style={{width:52,height:52,marginBottom:12}}/>
     <h5>Link your WhatsApp</h5>

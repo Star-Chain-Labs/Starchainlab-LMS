@@ -69,7 +69,7 @@ export default function Gmail({crm}){
   setBz(false);
  };
 
- if(!st)return <div className="d-flex flex-column justify-content-center align-items-center text-center p-4 text-muted" style={{minHeight:'calc(100vh - 70px)'}}><div className="spin mb-2"/><span>Checking Gmail connection…</span></div>;
+ if(!st)return <div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span className="text-muted">Checking Gmail connection…</span></div></div>;
  if(!st.configured)return <div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)'}}>
   <i className="ti ti-mail-off fs-1 text-muted mb-2"/>
   <h5>Gmail OAuth Not Configured</h5>
