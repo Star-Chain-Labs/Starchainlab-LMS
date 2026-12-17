@@ -1,5 +1,5 @@
 import {route} from '@/lib/server/auth';
-import {sessionOf,listChats,listContacts,createGroup,contactProfile} from '@/lib/server/waha';
+import {sessionOf,listChats,listContacts,contactProfile} from '@/lib/server/waha';
 import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
@@ -74,46 +74,34 @@ export const POST=route(async({user,body})=>{
   return{ok:true,pins};
  }
  const col=typeof body.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(body.color)?body.color:'';
- if(body.action==='filter_group'){
-  const members=[...new Set((Array.isArray(body.participants)?body.participants:[]).map(p=>last10(p)).filter(p=>p.length===10))];
-  const finalName=String(body.name||'').trim()||String(body.colorLabel||'').trim()||'Normal';
-  const gk=`wa:groups:${user.id}`,ck=`wa:colors:${user.id}`;
-  const [gRow,cRow]=await Promise.all([
-   db.setting.findUnique({where:{key:gk},select:{value:true}}),
-   db.setting.findUnique({where:{key:ck},select:{value:true}}),
-  ]);
-  let groups=[],map={};
-  try{groups=JSON.parse(gRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
-  try{map=JSON.parse(cRow?.value||'{}')||{}}catch{}
-  const idx=groups.findIndex(g=>String(g.name||'').trim().toLowerCase()===finalName.toLowerCase());
-  const merged=idx>=0;
-  let group;
-  if(merged){
-   const ex=groups[idx];
-   group={...ex,color:col||ex.color||'',members:[...new Set([...(ex.members||[]),...members])]};
-   groups[idx]=group;
-  }else{
-   group={id:'grp_'+Date.now(),name:finalName,color:col,members};
-   groups.push(group);
-  }
-  const useCol=group.color||'';
-  for(const d of members){if(useCol)map[d]=useCol;else delete map[d]}
-  await Promise.all([
-   db.setting.upsert({where:{key:gk},update:{value:JSON.stringify(groups)},create:{key:gk,value:JSON.stringify(groups)}}),
-   db.setting.upsert({where:{key:ck},update:{value:JSON.stringify(map)},create:{key:ck,value:JSON.stringify(map)}}),
-  ]);
-  return{ok:true,group,groups,colors:map,merged};
+ const members=[...new Set((Array.isArray(body.participants)?body.participants:[]).map(p=>last10(p)).filter(p=>p.length===10))];
+ const finalName=String(body.name||'').trim()||String(body.colorLabel||'').trim()||'Normal';
+ const gk=`wa:groups:${user.id}`,ck=`wa:colors:${user.id}`;
+ const [gRow,cRow]=await Promise.all([
+  db.setting.findUnique({where:{key:gk},select:{value:true}}),
+  db.setting.findUnique({where:{key:ck},select:{value:true}}),
+ ]);
+ let groups=[],map={};
+ try{groups=JSON.parse(gRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
+ try{map=JSON.parse(cRow?.value||'{}')||{}}catch{}
+ const idx=groups.findIndex(g=>String(g.name||'').trim().toLowerCase()===finalName.toLowerCase());
+ const merged=idx>=0;
+ let group;
+ if(merged){
+  const ex=groups[idx];
+  group={...ex,color:col||ex.color||'',members:[...new Set([...(ex.members||[]),...members])]};
+  groups[idx]=group;
+ }else{
+  group={id:'grp_'+Date.now(),name:finalName,color:col,members};
+  groups.push(group);
  }
- const res=await createGroup(sessionOf(user.id),body.name,body.participants);
- if(col){
-  const k=`wa:colors:${user.id}`;
-  const row=await db.setting.findUnique({where:{key:k},select:{value:true}});
-  let map={};try{map=JSON.parse(row?.value||'{}')||{}}catch{}
-  if(res?.id)map[res.id]=col;
-  for(const p of Array.isArray(body.participants)?body.participants:[]){const d=last10(p);if(d.length===10)map[d]=col}
-  await db.setting.upsert({where:{key:k},update:{value:JSON.stringify(map)},create:{key:k,value:JSON.stringify(map)}});
- }
- return res;
+ const useCol=group.color||'';
+ for(const d of members){if(useCol)map[d]=useCol;else delete map[d]}
+ await Promise.all([
+  db.setting.upsert({where:{key:gk},update:{value:JSON.stringify(groups)},create:{key:gk,value:JSON.stringify(groups)}}),
+  db.setting.upsert({where:{key:ck},update:{value:JSON.stringify(map)},create:{key:ck,value:JSON.stringify(map)}}),
+ ]);
+ return{ok:true,group,groups,colors:map,merged};
 });
 export const DELETE=route(async({user,url})=>{
  const cid=String(url.searchParams.get('chatId')||'');

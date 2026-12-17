@@ -435,7 +435,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
         </div>
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
-        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({name:'',members:[],extra:'',q:'',color:''})} title="New Group" aria-label="New group"><i className="ti ti-users-plus fs-18"/></button>
+        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({name:'',members:[],extra:'',q:'',color:''})} title="New Tag / Label" aria-label="New tag"><i className="ti ti-tag fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setNewChat({phone:'',name:''})} title="New contact / chat" aria-label="New chat"><i className="ti ti-message-plus fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={openSettings} title="WhatsApp Profile & Settings" aria-label="Settings"><i className="ti ti-settings fs-18"/></button>
        </div>
@@ -659,7 +659,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
    <button type="button" className="wa-ctx-item" onClick={()=>{togglePin(ctx.chat.id);setCtx(null)}}><i className="ti ti-pinned"/>{pins.includes(ctx.chat.id)?'Unpin Chat':'Pin Chat'}</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
-   <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({name:'',members:p.length===10?[p]:[],extra:'',q:'',color:''});setCtx(null)}}><i className="ti ti-users-plus"/>New Group</button>
+   <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({name:'',members:p.length===10?[p]:[],extra:'',q:'',color:''});setCtx(null)}}><i className="ti ti-tag"/>Tag / Label</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{callChat(ctx.chat);setCtx(null)}}><i className="ti ti-phone"/>Call & Record</button>
    <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setChatDel(ctx.chat);setCtx(null)}}><i className="ti ti-trash"/>Delete Chat</button>
   </div>}
@@ -721,9 +721,10 @@ export default function WhatsAppWeb({crm,filter,openNav}){
     <button type="button" className="btn btn-primary" onClick={()=>{const p=last10(newChat.phone);if(p.length!==10)return toast.error('Enter a valid 10-digit number');const c={id:`91${p}@c.us`,name:newChat.name.trim()||p,last:'',at:Date.now(),unread:0};setContacts(prev=>[c,...prev.filter(x=>x.id!==c.id)]);openChat(c);setNewChat(null)}}>Start Chat</button>
    </div>
   </Modal>}
-  {grpModal&&<Modal title="New Group" onClose={()=>setGrpModal(null)}>
-   <Field l="Group Name (optional — auto from color if blank)"><input className="form-control" placeholder={`Auto: ${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal'}`} value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
-   <Field l={`Group Color (${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal — No border'})`}>
+  {grpModal&&<Modal title="Private Tag / Label" onClose={()=>setGrpModal(null)}>
+   <small className="text-muted d-block mb-2">Private to your CRM only — does NOT create any WhatsApp group on the user&apos;s phone.</small>
+   <Field l="Tag Name (optional — auto from color if blank)"><input className="form-control" placeholder={`Auto: ${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal'}`} value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
+   <Field l={`Tag Color (${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal — No border'})`}>
     <div className="d-flex align-items-center gap-2 flex-wrap">
      <button type="button" className={`wa-color-dot wa-color-none${!grpModal.color?' active':''}`} title="Normal (No border)" aria-label="Normal" onClick={()=>setGrpModal(g=>({...g,color:''}))}>✕</button>
      {GROUP_COLORS.map(c=><button key={c.id} type="button" className={`wa-color-dot${grpModal.color===c.id?' active':''}`} style={{background:c.id}} title={c.label} aria-label={c.label} onClick={()=>setGrpModal(g=>({...g,color:c.id}))}>{grpModal.color===c.id?'✓':''}</button>)}
@@ -751,11 +752,11 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       if(r.groups)setChatGroups(r.groups);
       if(r.colors)setChatColors(r.colors);
       try{sessionStorage.setItem('waweb_groups',JSON.stringify(r.groups||[]));sessionStorage.setItem('waweb_colors',JSON.stringify(r.colors||{}))}catch{}
-      toast.success(r.merged?`Added to "${r.group?.name}"`:`Group "${r.group?.name}" created!`);
+      toast.success(r.merged?`Added to tag "${r.group?.name}"`:`Tag "${r.group?.name}" saved!`);
       setGrpModal(null);
-     }catch(e){toast.error(e.msg||'Failed to save group')}
+     }catch(e){toast.error(e.msg||'Failed to save tag')}
      setBz(false);
-    }}>Save Group</button>
+    }}>Save Tag</button>
    </div>
   </Modal>}
  </>}
