@@ -43,6 +43,14 @@ export default function WhatsAppWeb({crm,filter}){
  selId.current=sel?.id;
 
  useEffect(()=>{if(filter?.waTab)setTab(filter.waTab)},[filter?.waTab]);
+ useEffect(()=>{
+  if(typeof window==='undefined')return;
+  const vv=window.visualViewport;
+  const sync=()=>{document.documentElement.style.setProperty('--vvh',(vv?.height||window.innerHeight)+'px')};
+  sync();
+  vv?.addEventListener('resize',sync);window.addEventListener('resize',sync);
+  return()=>{vv?.removeEventListener('resize',sync);window.removeEventListener('resize',sync);document.documentElement.style.removeProperty('--vvh')};
+ },[]);
 
  const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
  const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}}),[run]);
