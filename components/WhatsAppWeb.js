@@ -166,6 +166,17 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   return()=>{vv?.removeEventListener('resize',sync);window.removeEventListener('resize',sync);document.documentElement.style.removeProperty('--vvh')};
  },[]);
 
+ const [listW,setListW]=useState(()=>{try{const v=Number(localStorage.getItem('waweb_list_w'));return v>=220&&v<=640?v:340}catch{return 340}});
+ const startResize=e=>{
+  if(window.innerWidth<992)return;
+  e.preventDefault();
+  const box=e.currentTarget.parentElement?.getBoundingClientRect();
+  const sx=e.clientX,sw=box?box.width:listW;
+  let cur=sw;
+  const move=ev=>{cur=Math.round(Math.min(Math.max(220,sw+(ev.clientX-sx)),Math.min(640,window.innerWidth*0.56)));setListW(cur)};
+  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);try{localStorage.setItem('waweb_list_w',String(cur))}catch{}};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);
+ };
  const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
  const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}}),[run]);
  const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=r.chats||[],cols=r.colors||{};setChats(cs);setChatColors(cols);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols))}catch{}}),[run]);
@@ -395,8 +406,9 @@ export default function WhatsAppWeb({crm,filter,openNav}){
     :ses.status==='STARTING'||ses.status==='SCAN_QR_CODE'?<p className="mb-0">Preparing QR code…</p>
     :<button className="btn btn-primary" disabled={bz} onClick={()=>act('start')}>Show QR code</button>}
    </div>
-  :<div className={'wa-wrap wa-web-full mb-0'+(sel?' has-sel':'')}>
+  :<div className={'wa-wrap wa-web-full mb-0'+(sel?' has-sel':'')} style={{'--wa-list-w':`${listW}px`}}>
     <div className="wa-list">
+     <div className="wa-resizer d-none d-lg-block" role="separator" aria-orientation="vertical" title="Drag to resize • Double-click to reset" onPointerDown={startResize} onDoubleClick={()=>{setListW(340);try{localStorage.setItem('waweb_list_w','340')}catch{}}}/>
      <div className="wa-side-top">
       <div className="wa-web-brand">
        <div className="d-flex align-items-center gap-2">
