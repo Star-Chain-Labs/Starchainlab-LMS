@@ -368,28 +368,27 @@ export default function WhatsAppWeb({crm,filter}){
     <button type="button" className="btn btn-primary" onClick={()=>{const p=last10(newChat.phone);if(p.length!==10)return toast.error('Enter a valid 10-digit number');const c={id:`91${p}@c.us`,name:newChat.name.trim()||p,last:'',at:Date.now(),unread:0};setContacts(prev=>[c,...prev.filter(x=>x.id!==c.id)]);openChat(c);setNewChat(null)}}>Start Chat</button>
    </div>
   </Modal>}
-  {grpModal&&<Modal title="Create New WhatsApp Group" onClose={()=>setGrpModal(null)}>
-   <Field l="Group Name"><input className="form-control" placeholder="e.g. Project Discussion" value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
-   <Field l="Extra Numbers (optional, comma-separated)"><input className="form-control" placeholder="e.g. 9876543210, 9123456789" value={grpModal.extra} onChange={e=>setGrpModal(g=>({...g,extra:e.target.value}))}/></Field>
-   <Field l={`Select Participants (${grpModal.members.length} selected)`}>
-    <input className="form-control form-control-sm mb-2" placeholder="Search chats or leads..." value={grpModal.q} onChange={e=>setGrpModal(g=>({...g,q:e.target.value}))}/>
-    <div className="border rounded p-2" style={{maxHeight:200,overflowY:'auto'}}>
+  {grpModal&&<Modal title="New Group" onClose={()=>setGrpModal(null)}>
+   <Field l="Group Name"><input className="form-control" placeholder="Enter group name" value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
+   {grpModal.members.length>0&&<div className="d-flex gap-1 flex-wrap mb-2">{grpModal.members.map(p=><span key={p} className="badge badge-soft-success d-inline-flex align-items-center gap-1">{p}<button type="button" className="btn-close" style={{fontSize:8}} onClick={()=>setGrpModal(g=>({...g,members:g.members.filter(m=>m!==p)}))} aria-label="Remove"/></span>)}</div>}
+   <Field l={`Members (${grpModal.members.length})`}>
+    <input className="form-control form-control-sm mb-2" placeholder="Search name or type 10-digit number..." value={grpModal.q} onChange={e=>setGrpModal(g=>({...g,q:e.target.value}))}/>
+    {(()=>{const typed=last10(grpModal.q);return typed.length===10&&!grpModal.members.includes(typed)&&<button type="button" className="btn btn-sm btn-outline-success w-100 mb-2" onClick={()=>setGrpModal(g=>({...g,members:[...g.members,typed],q:''}))}>+ Add {typed}</button>})()}
+    <div className="border rounded p-1" style={{maxHeight:155,overflowY:'auto'}}>
      {[...new Map([...chats,...contacts,...(crm.leads||[]).map(l=>({id:`91${last10(l.phone)}@c.us`,name:l.name}))].map(x=>[last10(phoneOf(x.id)),x])).entries()]
       .filter(([p,x])=>p.length===10&&(!grpModal.q.trim()||(x.name+' '+p).toLowerCase().includes(grpModal.q.trim().toLowerCase())))
-      .slice(0,60)
-      .map(([p,x])=>{const chk=grpModal.members.includes(p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-1 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setGrpModal(g=>({...g,members:chk?g.members.filter(m=>m!==p):[...g.members,p]}))}/><span className="text-truncate">{x.name}</span><small className="text-muted ms-auto">{p}</small></label>})}
+      .slice(0,50)
+      .map(([p,x])=>{const chk=grpModal.members.includes(p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-2 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setGrpModal(g=>({...g,members:chk?g.members.filter(m=>m!==p):[...g.members,p]}))}/><span className="text-truncate">{x.name}</span><small className="text-muted ms-auto">{p}</small></label>})}
     </div>
    </Field>
    <div className="d-flex justify-content-end gap-2">
     <Btn onClick={()=>setGrpModal(null)}>Cancel</Btn>
     <button type="button" className="btn btn-primary" disabled={bz} onClick={async()=>{
-     const extra=grpModal.extra.split(/[,\s]+/).map(s=>last10(s)).filter(p=>p.length===10);
-     const all=[...new Set([...grpModal.members,...extra])];
      if(!grpModal.name.trim())return toast.error('Enter group name');
-     if(!all.length)return toast.error('Select at least 1 participant');
+     if(!grpModal.members.length)return toast.error('Select at least 1 member');
      setBz(true);
      try{
-      const r=await crm.api('/wa-web/chats',{method:'POST',body:{name:grpModal.name.trim(),participants:all}});
+      const r=await crm.api('/wa-web/chats',{method:'POST',body:{name:grpModal.name.trim(),participants:grpModal.members}});
       toast.success(`Group "${r.name}" created!`);
       setGrpModal(null);await loadChats();
       if(r.id)openChat({id:r.id,name:r.name,last:'',at:Date.now(),unread:0});
