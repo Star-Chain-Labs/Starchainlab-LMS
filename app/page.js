@@ -24,13 +24,14 @@ const NumberTree=dynamic(()=>retry(()=>import('../components/NumberTree')),{load
 const Billing=dynamic(()=>retry(()=>import('../components/Billing')),{loading:Skel});
 const TeamNumbers=dynamic(()=>retry(()=>import('../components/TeamNumbers')),{loading:Skel});
 const WhatsApp=dynamic(()=>retry(()=>import('../components/WhatsApp')),{loading:Skel});
+const WhatsAppWeb=dynamic(()=>retry(()=>import('../components/WhatsAppWeb')),{loading:Skel});
 const AdReport=dynamic(()=>retry(()=>import('../components/AdReport')),{loading:Skel});
 const Integrations=dynamic(()=>retry(()=>import('../components/Integrations')),{loading:Skel});
 const Login=dynamic(()=>retry(()=>import('../components/Login')),{loading:Skel});
 const CallBar=dynamic(()=>retry(()=>import('../components/CallBar')),{ssr:false});
-const NAV=[['dashboard','Dashboard','dashboard'],['leads','Leads','chart-arcs'],['inbox','WhatsApp Inbox','brand-whatsapp'],['pipeline','Pipeline','timeline-event-exclamation'],['follow','Follow-ups','calendar-time'],['calls','Calls','phone-call'],['tree','Number Tree','hierarchy'],['billing','Billing','file-invoice'],['adreport','Ad Report','chart-bar'],['users','Team & Numbers','user-shield'],['integrations','Integrations','settings']];
-const V={dashboard:Dashboard,leads:Leads,pipeline:Pipeline,follow:FollowUps,calls:Calls,tree:NumberTree,billing:Billing,users:TeamNumbers,inbox:WhatsApp,adreport:AdReport,integrations:Integrations};
-const SLUG={dashboard:'dashboard',leads:'leads',inbox:'whatsapp-inbox',pipeline:'pipeline',follow:'follow-ups',calls:'calls',tree:'number-tree',billing:'billing',adreport:'ad-report',users:'team-numbers',integrations:'integrations'};
+const NAV=[['dashboard','Dashboard','dashboard'],['leads','Leads','chart-arcs'],['inbox','WhatsApp Inbox','brand-whatsapp'],['waweb','WhatsApp Web','qrcode'],['pipeline','Pipeline','timeline-event-exclamation'],['follow','Follow-ups','calendar-time'],['calls','Calls','phone-call'],['tree','Number Tree','hierarchy'],['billing','Billing','file-invoice'],['adreport','Ad Report','chart-bar'],['users','Team & Numbers','user-shield'],['integrations','Integrations','settings']];
+const V={dashboard:Dashboard,leads:Leads,pipeline:Pipeline,follow:FollowUps,calls:Calls,tree:NumberTree,billing:Billing,users:TeamNumbers,inbox:WhatsApp,waweb:WhatsAppWeb,adreport:AdReport,integrations:Integrations};
+const SLUG={dashboard:'dashboard',leads:'leads',inbox:'whatsapp-inbox',waweb:'whatsapp-web',pipeline:'pipeline',follow:'follow-ups',calls:'calls',tree:'number-tree',billing:'billing',adreport:'ad-report',users:'team-numbers',integrations:'integrations'};
 const BY_SLUG=Object.fromEntries(Object.entries(SLUG).map(([k,v])=>[v,k]));
 const parsePath=p=>{const s=String(p||'/').replace(/^\/+|\/+$/g,'').split('/').filter(Boolean);if(!s.length)return{pg:'dashboard',lid:null};if(s[0]==='leads'&&s[1])return{pg:'leads',lid:s[1]};return{pg:BY_SLUG[s[0]]||'dashboard',lid:null}};
 export default function Page(){
@@ -44,7 +45,7 @@ export default function Page(){
  const pushUrl=u=>{if(typeof window!=='undefined'&&window.location.pathname!==u)window.history.pushState(null,'',u)};
  if(crm.loading)return <><Toaster/><div className="p-4"><PageSkeleton/></div></>;
  if(crm.needLogin)return <><Toaster/><Login crm={crm}/></>;
- const adm=crm.isAdmin,menu=NAV.filter(n=>adm||!['users','adreport','integrations'].includes(n[0])).filter(n=>USE_API||!['users','inbox','adreport','integrations'].includes(n[0]));
+ const adm=crm.isAdmin,menu=NAV.filter(n=>adm||!['users','adreport','integrations'].includes(n[0])).filter(n=>USE_API||!['users','inbox','adreport','integrations','waweb'].includes(n[0]));
  const curPg=menu.some(m=>m[0]===pg)?pg:'dashboard';
  const go=(p,f={})=>{setPg(p);setFlt(f);setLid(null);setNav(false);pushUrl('/'+(SLUG[p]||'dashboard'));if(USE_API&&p==='calls')crm.refresh?.()};
  const openLead=id=>{if(id)preloadLeadDetail();setLid(id);if(id)pushUrl('/leads/'+id);else pushUrl('/'+(SLUG[curPg]||'dashboard'))};

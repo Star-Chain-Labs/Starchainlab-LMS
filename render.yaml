@@ -1,0 +1,26 @@
+# Free plan: sirf WAHA. CRM Vercel par hi rahega. Har minute ka tick cron-job.org se (DEPLOY.md dekho).
+services:
+  - type: web
+    name: starchain-waha
+    runtime: image
+    image:
+      url: docker.io/devlikeapro/waha:latest
+    plan: free            # paid lene par: starter
+    region: singapore
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: WHATSAPP_API_PORT
+        value: "3000"
+      - key: WAHA_API_KEY
+        generateValue: true
+      - key: WHATSAPP_DEFAULT_ENGINE
+        value: NOWEB
+      - key: WHATSAPP_SESSIONS_MONGO_URL   # login yahan save hota hai (CRM se ALAG Atlas cluster)
+        sync: false
+      - key: WHATSAPP_RESTART_ALL_SESSIONS
+        value: "True"
+      - key: WAHA_DASHBOARD_ENABLED
+        value: "false"
+      - key: WHATSAPP_SWAGGER_ENABLED
+        value: "false"

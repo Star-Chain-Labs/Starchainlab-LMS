@@ -1,4 +1,5 @@
 'use client';
+import SheetImport from './SheetImport';
 import {useEffect,useRef,useState} from 'react';
 import {Modal,Field} from './ui';
 import {isOpen,day,USE_API,last10} from '../lib/store';
@@ -120,6 +121,7 @@ export function LeadImportModal({crm,onClose}){
   <input type="file" accept=".csv,text/csv" className="form-control mb-3" onChange={onFile}/>
   {e&&<p className="text-danger fw-medium mb-2">{e}</p>}
   {res&&<div className="alert alert-success py-2 mb-2">Imported <b>{res.added}</b> lead(s){res.skipped?`, skipped ${res.skipped} duplicate/invalid row(s)`:''}.</div>}
+  {crm.isAdmin&&<SheetImport crm={crm}/>}
   <button type="button" className="btn btn-outline-light shadow" onClick={onClose}>Close</button>
  </Modal>;
 }
