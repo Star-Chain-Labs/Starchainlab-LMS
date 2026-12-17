@@ -97,11 +97,36 @@ const renderBody=(text)=>{
 const isHotMsg=t=>/price|cost|quote|demo|interested|chahiye|details|plan|buy/i.test(t||'');
 const isUnnamed=(name,id)=>!name||/^\+?\d[\d\s-]{6,}$/.test(String(name).trim())||String(name).trim()===phoneOf(id);
 
-function WaZoomModal({img,onClose}){
- const [z,setZ]=useState(img.zoom||1),[pos,setPos]=useState({x:0,y:0}),drag=useRef(null),pinch=useRef(null),lastTap=useRef(0);
+function WaZoomModal({img,gallery,selName,selPic,onClose}){
+ const items=gallery?.length?gallery:[{src:img.src,name:img.name,at:img.at,out:img.out}];
+ const [idx,setIdx]=useState(()=>Math.max(0,items.findIndex(x=>x.src===img.src)));
+ const cur=items[idx]||items[0];
+ const [z,setZ]=useState(1),[pos,setPos]=useState({x:0,y:0}),drag=useRef(null),pinch=useRef(null),lastTap=useRef(0);
  const clampZ=v=>Math.min(5,Math.max(0.5,+v.toFixed(2)));
  const reset=()=>{setZ(1);setPos({x:0,y:0})};
+ const goIdx=n=>{setIdx(n);reset()};
  const zoomBy=d=>setZ(prev=>{const nx=clampZ(prev+d);if(nx<=1)setPos({x:0,y:0});return nx});
+ const copyImg=useCallback(async()=>{
+  try{
+   const res=await fetch(cur.src,{credentials:'include'});
+   const raw=await res.blob();
+   const bmp=await createImageBitmap(raw);
+   const cv=document.createElement('canvas');cv.width=bmp.width;cv.height=bmp.height;
+   cv.getContext('2d').drawImage(bmp,0,0);
+   const png=await new Promise(r=>cv.toBlob(r,'image/png'));
+   await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+   toast.success('Image copied to clipboard!');
+  }catch{toast.error('Unable to copy image in this browser')}
+ },[cur.src]);
+ useEffect(()=>{
+  const k=e=>{
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'){e.preventDefault();copyImg();return}
+   if(e.key==='ArrowLeft'&&idx>0)goIdx(idx-1);
+   if(e.key==='ArrowRight'&&idx<items.length-1)goIdx(idx+1);
+  };
+  window.addEventListener('keydown',k);
+  return()=>window.removeEventListener('keydown',k);
+ },[copyImg,idx,items.length]);
  const onWheel=e=>{e.preventDefault();zoomBy(e.deltaY<0?0.25:-0.25)};
  const onDown=e=>{if(z<=1)return;e.preventDefault();drag.current={sx:e.clientX,sy:e.clientY,ox:pos.x,oy:pos.y}};
  const onMove=e=>{if(!drag.current)return;setPos({x:drag.current.ox+(e.clientX-drag.current.sx),y:drag.current.oy+(e.clientY-drag.current.sy)})};
@@ -123,15 +148,31 @@ function WaZoomModal({img,onClose}){
  const onTEnd=e=>{if(e.touches.length<2)pinch.current=null;if(e.touches.length===0)drag.current=null};
  return <div className="wa-zoom-ov" onClick={onClose}>
   <div className="wa-zoom-bar" onClick={e=>e.stopPropagation()}>
-   <button type="button" className="wa-zoom-btn" onClick={()=>zoomBy(-0.25)} aria-label="Zoom out">−</button>
-   <span className="wa-zoom-pct">{Math.round(z*100)}%</span>
-   <button type="button" className="wa-zoom-btn" onClick={()=>zoomBy(0.25)} aria-label="Zoom in">+</button>
-   <button type="button" className="wa-zoom-btn" onClick={reset}>Reset</button>
-   <a href={img.src} download={img.name} className="wa-zoom-btn wa-zoom-dl">Download</a>
-   <button type="button" className="wa-zoom-btn wa-zoom-close" onClick={onClose} aria-label="Close">✕</button>
+   <div className="d-flex align-items-center gap-2 min-width-0">
+    <WaAvatar name={cur.out?'You':selName} pic={cur.out?'':selPic}/>
+    <div className="min-width-0">
+     <div className="text-white fw-semibold text-truncate" style={{fontSize:14}}>{cur.out?'You':selName}</div>
+     <small className="text-white-50 d-block text-truncate" style={{fontSize:12}}>{cur.at?`${dayLabel(cur.at)} at ${timeStr(cur.at)}`:''}</small>
+    </div>
+   </div>
+   <div className="d-flex align-items-center gap-1 flex-shrink-0">
+    <button type="button" className="wa-zoom-ico" onClick={()=>zoomBy(-0.25)} title="Zoom out" aria-label="Zoom out"><i className="ti ti-zoom-out"/></button>
+    <span className="wa-zoom-pct">{Math.round(z*100)}%</span>
+    <button type="button" className="wa-zoom-ico" onClick={()=>zoomBy(0.25)} title="Zoom in" aria-label="Zoom in"><i className="ti ti-zoom-in"/></button>
+    <button type="button" className="wa-zoom-ico" onClick={reset} title="Reset zoom" aria-label="Reset zoom"><i className="ti ti-refresh"/></button>
+    <button type="button" className="wa-zoom-ico" onClick={copyImg} title="Copy image (Ctrl+C)" aria-label="Copy image"><i className="ti ti-copy"/></button>
+    <a href={cur.src} download={cur.name||'image.png'} className="wa-zoom-ico" title="Download" aria-label="Download"><i className="ti ti-download"/></a>
+    <button type="button" className="wa-zoom-ico" onClick={onClose} title="Close (Esc)" aria-label="Close"><i className="ti ti-x"/></button>
+   </div>
   </div>
   <div className="wa-zoom-stage" style={{cursor:z>1?'grab':'zoom-in'}} onClick={e=>e.stopPropagation()} onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={onUp} onDoubleClick={()=>z>1?reset():setZ(2.5)} onTouchStart={onTStart} onTouchMove={onTMove} onTouchEnd={onTEnd}>
-   <img src={img.src} alt={img.name} draggable={false} style={{transform:`translate3d(${pos.x}px,${pos.y}px,0) scale(${z})`,transition:drag.current||pinch.current?'none':'transform .12s ease',maxWidth:'92vw',maxHeight:'82vh',objectFit:'contain',userSelect:'none',pointerEvents:'none'}}/>
+   {idx>0&&<button type="button" className="wa-zoom-nav left" onClick={()=>goIdx(idx-1)} aria-label="Previous image"><i className="ti ti-chevron-left"/></button>}
+   <img src={cur.src} alt={cur.name} draggable={false} style={{transform:`translate3d(${pos.x}px,${pos.y}px,0) scale(${z})`,transition:drag.current||pinch.current?'none':'transform .12s ease',maxWidth:'86vw',maxHeight:'70vh',objectFit:'contain',userSelect:'none',pointerEvents:'none'}}/>
+   {idx<items.length-1&&<button type="button" className="wa-zoom-nav right" onClick={()=>goIdx(idx+1)} aria-label="Next image"><i className="ti ti-chevron-right"/></button>}
+  </div>
+  <div className="wa-zoom-foot" onClick={e=>e.stopPropagation()}>
+   {items.length>1&&<div className="text-white-50 mb-2" style={{fontSize:13}}>{idx+1} of {items.length}</div>}
+   {items.length>1&&<div className="wa-zoom-strip">{items.map((it,i)=><button key={it.src+i} type="button" className={'wa-zoom-thumb'+(i===idx?' active':'')} onClick={()=>goIdx(i)}><img src={it.src} alt={it.name||''}/></button>)}</div>}
   </div>
  </div>;
 }
@@ -490,7 +531,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
          <div key={m.id} className={'wa-msg-row d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')+(selMode?' selectable':'')+(isChk?' picked':'')} onClick={()=>{if(selMode)setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}}>
           {selMode&&<input type="checkbox" className="form-check-input d-none d-lg-inline-flex flex-shrink-0 me-auto" checked={isChk} onChange={()=>{}} aria-label="Select message"/>}
           <div className={'wa-msg'+(m.out?' out':'')} onContextMenu={e=>{e.preventDefault();if(selMode)return;setMsgCtx({x:Math.min(e.clientX,window.innerWidth-210),y:Math.min(e.clientY,window.innerHeight-210),msg:m})}} onTouchStart={e=>{if(selMode)return;startHold(e,(x,y)=>setMsgCtx({x:Math.min(x,window.innerWidth-210),y:Math.min(y,window.innerHeight-210),msg:m}))}} onTouchEnd={endHold} onTouchMove={endHold}>
-           {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={e=>{e.stopPropagation();setZoomImg({src,name:m.media?.name||'Image',zoom:1})}}/>
+           {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={e=>{e.stopPropagation();setZoomImg({src,name:m.media?.name||'Image',at:m.at,out:m.out})}}/>
             :mime.startsWith('video/')?<video src={src} controls className="wa-media-video"/>
             :mime.startsWith('audio/')?<WaAudioBubble src={src}/>
             :<div className="wa-doc-card" onClick={e=>e.stopPropagation()}>
@@ -672,7 +713,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    <button type="button" className="wa-ctx-item" onClick={()=>{setReplyTo(msgCtx.msg);setMsgCtx(null)}}><i className="ti ti-corner-up-left"/>Reply</button>
    <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setSelMode(true);setPicked([msgCtx.msg.id]);setMsgCtx(null)}}><i className="ti ti-trash"/>Delete</button>
   </div>}
-  {zoomImg&&<WaZoomModal img={zoomImg} onClose={()=>setZoomImg(null)}/>}
+  {zoomImg&&<WaZoomModal img={zoomImg} gallery={msgs.filter(x=>x.media?.mime?.startsWith('image/')&&x.media?.path).map(x=>({src:mediaUrl(x.media.path),name:x.media.name||'Image',at:x.at,out:x.out}))} selName={sel?dispName(sel,selLead):''} selPic={sel?.pic||''} onClose={()=>setZoomImg(null)}/>}
   {picModal&&<Modal title={picModal.name} onClose={()=>setPicModal(null)}>
    <div className="text-center p-2">
     {picModal.pic?<img src={picModal.pic} alt={picModal.name} style={{maxWidth:'100%',maxHeight:340,borderRadius:12,objectFit:'cover'}}/>:<div className="p-5 bg-light rounded fw-bold fs-1">{(picModal.name||'?').slice(0,2).toUpperCase()}</div>}
