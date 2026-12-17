@@ -1,8 +1,8 @@
 import {route} from '@/lib/server/auth';
 import {sessionOf,listMessages,sendText,sendMedia,deleteMessage,reactMessage,phoneOf} from '@/lib/server/waha';
-import {pauseLead} from '@/lib/server/wa-ai';
+import {pauseLead,clearUnread} from '@/lib/server/wa-ai';
 import {db} from '@/lib/server/db';
-import {text,bad,now} from '@/lib/server/util';
+import {text,bad,now,last10} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
 export const GET=route(async({user,url})=>{
  if(url.searchParams.get('scheduled')==='1'){
@@ -10,7 +10,9 @@ export const GET=route(async({user,url})=>{
   const rows=await db.setting.findMany({where:{key:{startsWith:`waweb:sched:${user.id}:`}}});
   return{scheduled:rows.map(r=>{try{return{key:r.key,...JSON.parse(r.value)}}catch{return null}}).filter(x=>x&&(!cid||x.chatId===cid)).sort((a,b)=>a.sendAt-b.sendAt)};
  }
- return listMessages(sessionOf(user.id),url.searchParams.get('chatId'));
+ const cid=String(url.searchParams.get('chatId')||'');
+ const [res]=await Promise.all([listMessages(sessionOf(user.id),cid),clearUnread(user.id,[cid,last10(cid.split('@')[0])])]);
+ return res;
 });
 export const POST=route(async({user,body})=>{
  const S=sessionOf(user.id);

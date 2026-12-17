@@ -17,20 +17,22 @@ export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id),type=url.searchParams.get('type');
  if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
  if(type!=='contacts'){
-  const [res,trashed,colorRow,groupRow,pinRow,cRes,leads]=await Promise.all([
+  const [res,trashed,colorRow,groupRow,pinRow,unreadRow,cRes,leads]=await Promise.all([
    listChats(S),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
    db.setting.findUnique({where:{key:`wa:colors:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:groups:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:pins:${user.id}`},select:{value:true}}),
+   db.setting.findUnique({where:{key:`wa:unread:${user.id}`},select:{value:true}}),
    getContactsCached(S),
    db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
-  let colors={},groups=[],pins=[];
+  let colors={},groups=[],pins=[],unreadMap={};
   try{colors=JSON.parse(colorRow?.value||'{}')||{}}catch{}
   try{groups=JSON.parse(groupRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
   try{pins=JSON.parse(pinRow?.value||'[]');if(!Array.isArray(pins))pins=[]}catch{pins=[]}
+  try{unreadMap=JSON.parse(unreadRow?.value||'{}')||{}}catch{}
   const COL_NAME={'#dc2626':'Most Important','#f59e0b':'Important','#2563eb':'Follow-up','#16a34a':'Good / VIP','#64748b':'Waste'};
   for(const [k,col] of Object.entries(colors)){
    const d=last10(k);
@@ -46,10 +48,10 @@ export const GET=route(async({user,url})=>{
   for(const c of cRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10&&!isNumOnly(c.name))nameByPhone.set(p,c.name)}
   const gNames=new Set([...groups.map(g=>String(g.name||'').trim().toLowerCase()),'waste','important','most important','follow-up','good / vip']);
   const chats=(res.chats||[]).filter(c=>!hidden.has(c.id)&&!(/@g\.us$/.test(c.id)&&!c.last&&gNames.has(String(c.name||'').trim().toLowerCase()))).map(c=>{
-   if(!isNumOnly(c.name))return c;
    const p=last10(String(c.id).split('@')[0]);
-   const found=p.length===10?nameByPhone.get(p):'';
-   return found?{...c,name:found}:c;
+   const u=Math.max(Number(c.unread)||0,Number(unreadMap[c.id]||(p.length===10?unreadMap[p]:0))||0);
+   const found=isNumOnly(c.name)&&p.length===10?nameByPhone.get(p):'';
+   return{...c,unread:u,...(found?{name:found}:{})};
   });
   return{chats,colors,groups,pins};
  }
