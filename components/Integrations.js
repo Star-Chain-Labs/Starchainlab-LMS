@@ -5,10 +5,11 @@ import {toast} from '../lib/toast';
 import {PageHead,Btn} from './ui';
 import BusinessCatalogModal from './BusinessCatalogModal';
 export default function Integrations({crm}){
- const [rows,setRows]=useState(null),[res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[autoWa,setAutoWa]=useState(false);
+ const [rows,setRows]=useState(null),[res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[autoWa,setAutoWa]=useState(false),[waSes,setWaSes]=useState(null);
  const [autoAi,setAutoAi]=useState(false),[sales,setSales]=useState({SALES_1:'',SALES_2:'',SALES_3:'',SALES_4:''}),[testNum,setTestNum]=useState(''),[testBz,setTestBz]=useState(false);
  const [winCfg,setWinCfg]=useState({callWindowStart:'10:00',callWindowEnd:'19:00',afterHoursWaTemplate:'hello_world',afterHoursWaLang:'en',afterHoursWaEnabled:true});
- const ld=async()=>{try{const [r,s]=await Promise.all([crm.api('/integrations'),crm.api('/settings').catch(()=>null)]);setRows(Array.isArray(r.integrations)?r.integrations:[]);if(s){if('autoWaReply'in s)setAutoWa(!!s.autoWaReply);if('autoAiCallEnabled'in s)setAutoAi(!!s.autoAiCallEnabled);setSales({SALES_1:s.SALES_1||'',SALES_2:s.SALES_2||'',SALES_3:s.SALES_3||'',SALES_4:s.SALES_4||''});setWinCfg({callWindowStart:s.callWindowStart||'10:00',callWindowEnd:s.callWindowEnd||'19:00',afterHoursWaTemplate:s.afterHoursWaTemplate||'hello_world',afterHoursWaLang:s.afterHoursWaLang||'en',afterHoursWaEnabled:s.afterHoursWaEnabled!==false})}setE('')}catch(x){setE(x.msg||'Failed to load status')}};
+ const ld=async()=>{try{const [r,s,w]=await Promise.all([crm.api('/integrations'),crm.api('/settings').catch(()=>null),crm.api('/wa-web/session').catch(()=>null)]);setRows(Array.isArray(r.integrations)?r.integrations:[]);setWaSes(w);if(s){if('autoWaReply'in s)setAutoWa(!!s.autoWaReply);if('autoAiCallEnabled'in s)setAutoAi(!!s.autoAiCallEnabled);setSales({SALES_1:s.SALES_1||'',SALES_2:s.SALES_2||'',SALES_3:s.SALES_3||'',SALES_4:s.SALES_4||''});setWinCfg({callWindowStart:s.callWindowStart||'10:00',callWindowEnd:s.callWindowEnd||'19:00',afterHoursWaTemplate:s.afterHoursWaTemplate||'hello_world',afterHoursWaLang:s.afterHoursWaLang||'en',afterHoursWaEnabled:s.afterHoursWaEnabled!==false})}setE('')}catch(x){setE(x.msg||'Failed to load status')}};
+ const actWaWeb=async(action,extra)=>{setBz('waweb_'+action);try{await crm.api('/wa-web/session',{method:'POST',body:{action,...extra}});const w=await crm.api('/wa-web/session').catch(()=>null);setWaSes(w);playSync();toast.success(action==='logout'?'WhatsApp Web disconnected':'WhatsApp Web setting updated')}catch(x){toast.error(x.msg||'Action failed')}setBz('')};
  const toggleAutoWa=async v=>{setAutoWa(v);try{await crm.api('/settings',{method:'PUT',body:{autoWaReply:v}});playSync()}catch(x){setAutoWa(!v);setE(x.msg||'Failed to update setting')}};
  const saveExotelCfg=async()=>{setBz('save_exo');try{await crm.api('/settings',{method:'PUT',body:{autoAiCallEnabled:autoAi,...sales,...winCfg}});playSync();toast.success('Sales numbers, hours & AI settings saved')}catch(x){toast.error(x.msg||'Failed to save settings')}setBz('')};
  const runTestCall=async()=>{if(!testNum.trim())return toast.error('Enter a 10-digit number to test call');setTestBz(true);try{const r=await crm.api('/exotel/test-call',{method:'POST',body:{phone:testNum}});toast.success(`Test call initiated to +91 ${r.to}`)}catch(x){toast.error(x.msg||'Test call failed')}setTestBz(false)};
@@ -17,7 +18,19 @@ export default function Integrations({crm}){
  const run=async(k,t)=>{setBz('r'+k);try{const r=await crm.api('/admin/run',{method:'POST',body:{task:t}});const o=r[t];if(o?.ok!==false){playSync();crm.refresh?.()}setRes(x=>({...x,[k]:o?.ok===false?{ok:false,error:o.error}:{ok:true,detail:'Sync: '+JSON.stringify(o).slice(0,160)}}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Sync failed'}}))}setBz('')};
  const origin=typeof window!=='undefined'?window.location.origin:'';
  return <><PageHead title="Integrations"><Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn></PageHead>{e&&<p className="text-danger fw-medium">{e}</p>}
-  {!rows?<div className="center"><div className="spin"/></div>:<div className="row">{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
+  {!rows?<div className="center"><div className="spin"/></div>:<div className="row">{waSes&&<div className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
+  <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.configured?'Not linked':'Not configured'}</span></div>
+  {waSes.status==='WORKING'&&<small className="text-muted d-block mb-2">Connected: {waSes.me?.name||'WhatsApp'} {waSes.me?.phone?'+'+waSes.me.phone:''}</small>}
+  <div className="mb-3">
+   <div className="form-check form-switch mb-1"><input className="form-check-input" type="checkbox" role="switch" id="waweb-ai" checked={!!waSes.ai} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai',{on:ev.target.checked})}/><label className="form-check-label fw-medium" htmlFor="waweb-ai">AI auto-reply for my leads</label></div>
+   <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Other contacts and groups are never answered. If you reply yourself, AI stops for that lead.</small>
+   {waSes.ai&&waSes.metaError&&<small className="text-danger d-block mt-1">Meta lead fetch failed: {waSes.metaError}</small>}
+  </div>
+  <div className="d-flex gap-2 flex-wrap align-items-center">
+   {waSes.status==='WORKING'&&<Btn i="logout" disabled={!!bz} onClick={()=>window.confirm('Disconnect this WhatsApp account?')&&actWaWeb('logout')}>{bz==='waweb_logout'?'Disconnecting…':'Disconnect'}</Btn>}
+   <a className="btn btn-sm btn-outline-primary" href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
+  </div>
+ </div></div></div>}{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-lg-6 mb-3"><div className="card h-100"><div className="card-body">
    <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">{r.name}</h5><span className={'badge badge-soft-'+(r.connected?'success':'warning')}>{r.connected?'Connected':'Not connected'}</span></div>
    {!r.connected&&<small className="text-muted d-block mb-2">Missing in .env: <code>{r.missing.join(', ')}</code></small>}
    {r.key==='whatsapp'&&<div className="mb-2">
