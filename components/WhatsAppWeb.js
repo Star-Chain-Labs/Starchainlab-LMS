@@ -264,7 +264,7 @@ export default function WhatsAppWeb({crm,filter}){
       </div>:<>
       <div className="wa-head d-flex align-items-center justify-content-between gap-2">
        <div className="d-flex align-items-center gap-2 min-width-0">
-        <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><i className="ti ti-arrow-left fs-18"/></button>
+        <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
         <WaAvatar name={sel.name} pic={sel.pic}/>
         <div className="min-width-0">
          <div className="wa-head-name text-truncate">{sel.name}</div>
