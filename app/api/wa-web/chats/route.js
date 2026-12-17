@@ -32,7 +32,8 @@ export const GET=route(async({user,url})=>{
   const nameByPhone=new Map();
   for(const l of leads){const p=last10(l.phone);if(p.length===10&&!isNumOnly(l.name))nameByPhone.set(p,l.name)}
   for(const c of cRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10&&!isNumOnly(c.name))nameByPhone.set(p,c.name)}
-  const chats=(res.chats||[]).filter(c=>!hidden.has(c.id)).map(c=>{
+  const gNames=new Set([...groups.map(g=>String(g.name||'').trim().toLowerCase()),'waste','important','most important','follow-up','good / vip']);
+  const chats=(res.chats||[]).filter(c=>!hidden.has(c.id)&&!(/@g\.us$/.test(c.id)&&!c.last&&gNames.has(String(c.name||'').trim().toLowerCase()))).map(c=>{
    if(!isNumOnly(c.name))return c;
    const p=last10(String(c.id).split('@')[0]);
    const found=p.length===10?nameByPhone.get(p):'';

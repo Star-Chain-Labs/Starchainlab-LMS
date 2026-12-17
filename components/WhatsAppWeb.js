@@ -441,7 +441,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <div className="wa-pills">
-       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts'],...chatGroups.map(g=>{const n=chats.filter(c=>g.members?.includes(last10(phoneOf(c.id)))).length;return [g.id,n?`${g.name} (${n})`:g.name]})].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
+       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],...chatGroups.map(g=>{const n=chats.filter(c=>g.members?.includes(last10(phoneOf(c.id)))).length;return [g.id,n?`${g.name} (${n})`:g.name]}),['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
       </div>
      </div>
      <div className="wa-scroll">
