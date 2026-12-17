@@ -127,7 +127,7 @@
 .wa-web-full .wa-input::placeholder{color:#8696a0}
 .wa-web-full .wa-send-btn{background:#00a884;border:0;color:#111b21}
 .wa-web-full .wa-send-btn:hover{background:#06cf9c;color:#111b21}
-@media(max-width:991.98px){.wa-web-full{height:auto;min-height:0}}
+@media(max-width:991.98px){.wa-web-full{grid-template-columns:1fr;grid-template-rows:220px 1fr;height:calc(100dvh - 132px);min-height:480px}.wa-web-full .wa-list{max-height:none;border-right:0;border-bottom:1px solid #222e35}.wa-web-full .wa-chat{min-height:0}}
 .crm-bell-wrap{position:relative;flex-shrink:0}
 .crm-bell-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:34px;padding:.35rem .6rem;white-space:nowrap}
 .crm-profile-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:.25rem .55rem;white-space:nowrap}
@@ -156,7 +156,8 @@
 @media(max-width:991.98px){.navbar-header{left:0}}
 .crm-search-wrap{position:relative;flex:1;max-width:440px;min-width:140px;margin-right:auto}
 .crm-search-drop{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:1060;max-height:min(420px,calc(100dvh - 96px));overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.14)}
-@media(max-width:575.98px){.navbar-header{padding:10px 12px!important;min-height:58px}.crm-search-wrap{position:static;min-width:110px}.crm-search-drop{position:fixed;left:10px;right:10px;top:64px;max-height:calc(100dvh - 76px)}.crm-callbar{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.crm-header-logo{height:24px;max-width:95px}.navbar-header .topbar-menu{gap:6px}.navbar-header .btn{padding:.3rem .45rem;font-size:12px;white-space:nowrap}}
+@media(max-width:575.98px){.page-wrapper .content{padding:12px!important}.navbar-header{padding:10px 12px!important;min-height:58px}.crm-search-wrap{position:static;min-width:110px}.crm-search-drop{position:fixed;left:10px;right:10px;top:64px;max-height:calc(100dvh - 76px)}.crm-callbar{left:12px;right:12px;bottom:12px;width:auto;max-width:none}.crm-header-logo{height:24px;max-width:95px}.navbar-header .topbar-menu{gap:6px}.navbar-header .btn{padding:.3rem .45rem;font-size:12px;white-space:nowrap}}
+.table-responsive{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 html,body{overflow-x:hidden}
 *{scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.16) transparent}
 ::-webkit-scrollbar{width:5px;height:5px}
@@ -192,15 +193,8 @@ html,body{overflow-x:hidden}
 .crm-side-tip{position:fixed;transform:translateY(-50%);background:#1f2937;color:#fff;font-size:12px;font-weight:500;padding:6px 11px;border-radius:7px;white-space:nowrap;pointer-events:none;z-index:1150;box-shadow:0 8px 20px rgba(0,0,0,.22);animation:crmTipIn .14s ease-out}
 .crm-side-tip::before{content:'';position:absolute;left:-5px;top:50%;transform:translateY(-50%);border-width:5px 5px 5px 0;border-style:solid;border-color:transparent #1f2937 transparent transparent}
 @keyframes crmTipIn{from{opacity:0;transform:translate(-4px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
-@keyframes crmFadeUp{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
-.crm-page-enter>*,.crm-page-enter .stat-grid>*,.crm-page-enter .row>*{animation:crmFadeUp .36s cubic-bezier(.22,1,.36,1) both}
-.crm-page-enter>*:nth-child(1),.crm-page-enter .stat-grid>*:nth-child(1),.crm-page-enter .row>*:nth-child(1){animation-delay:0ms}
-.crm-page-enter>*:nth-child(2),.crm-page-enter .stat-grid>*:nth-child(2),.crm-page-enter .row>*:nth-child(2){animation-delay:45ms}
-.crm-page-enter>*:nth-child(3),.crm-page-enter .stat-grid>*:nth-child(3),.crm-page-enter .row>*:nth-child(3){animation-delay:90ms}
-.crm-page-enter>*:nth-child(4),.crm-page-enter .stat-grid>*:nth-child(4),.crm-page-enter .row>*:nth-child(4){animation-delay:135ms}
-.crm-page-enter>*:nth-child(5),.crm-page-enter .stat-grid>*:nth-child(5),.crm-page-enter .row>*:nth-child(5){animation-delay:180ms}
-.crm-page-enter>*:nth-child(6),.crm-page-enter .stat-grid>*:nth-child(6),.crm-page-enter .row>*:nth-child(6){animation-delay:225ms}
-.crm-page-enter>*:nth-child(n+7),.crm-page-enter .stat-grid>*:nth-child(n+7),.crm-page-enter .row>*:nth-child(n+7){animation-delay:260ms}
+@keyframes crmFadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.crm-page-enter>*,.crm-page-enter .stat-grid>*,.crm-page-enter .row>*{animation:crmFadeUp .16s cubic-bezier(.22,1,.36,1) both}
 
 @keyframes crmShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .crm-skel{border-radius:6px;background:linear-gradient(90deg,#f1f3f5 25%,#e5e7eb 50%,#f1f3f5 75%);background-size:200% 100%;animation:crmShimmer 1.2s ease-in-out infinite}

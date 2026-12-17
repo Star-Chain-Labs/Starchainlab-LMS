@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import dynamic from 'next/dynamic';
 import {usePathname} from 'next/navigation';
 import {useCRM,USE_API} from '../lib/store';
-import {preloadPage,preloadLeadDetail} from '../lib/preload';
+import {preloadPage,preloadLeadDetail,preloadCorePages} from '../lib/preload';
 import {PageSkeleton,Avatar} from '../components/ui';
 import Bell from '../components/Bell';
 import WhatsAppIcon from '../components/WhatsAppIcon';
@@ -41,6 +41,7 @@ export default function Page(){
  useEffect(()=>{const sync=()=>{const x=parsePath(window.location.pathname);setPg(x.pg);setLid(x.lid)};window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[]);
  useEffect(()=>installUiSounds(),[]);
  useEffect(()=>{if(!crm.loading&&!crm.needLogin)playReveal()},[pg,lid,crm.loading,crm.needLogin]);
+ useEffect(()=>{if(!crm.loading&&!crm.needLogin)return preloadCorePages()},[crm.loading,crm.needLogin]);
  useEffect(()=>{if(!nav)return;const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27)setNav(false)};document.addEventListener('keydown',k,true);return()=>document.removeEventListener('keydown',k,true)},[nav]);
  const pushUrl=u=>{if(typeof window!=='undefined'&&window.location.pathname!==u)window.history.pushState(null,'',u)};
  if(crm.loading)return <><Toaster/><div className="p-4"><PageSkeleton/></div></>;
