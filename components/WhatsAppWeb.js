@@ -137,6 +137,7 @@ function WaZoomModal({img,onClose}){
 }
 
 const GROUP_COLORS=[{id:'#dc2626',label:'Most Important'},{id:'#f59e0b',label:'Important'},{id:'#2563eb',label:'Follow-up'},{id:'#16a34a',label:'Good / VIP'},{id:'#64748b',label:'Waste'}];
+const LIST_SUGGESTIONS=[{id:'#2563eb',label:'New customer'},{id:'#f59e0b',label:'New order'},{id:'#ef4444',label:'Pending payment'},{id:'#a855f7',label:'Paid'},{id:'#84cc16',label:'Order complete'},{id:'#f472b6',label:'Important'},{id:'#2dd4bf',label:'Follow up'},{id:'#64748b',label:'Waste'}];
 function WaAvatar({name,pic,ring}){
  const [bad,setBad]=useState(false);
  if(pic&&!bad)return <img src={pic} alt={name||''} className="wa-pic-avatar" style={ring?{border:`2px solid ${ring}`,padding:'1px',background:'#fff'}:undefined} onError={()=>setBad(true)}/>;
@@ -435,21 +436,24 @@ export default function WhatsAppWeb({crm,filter,openNav}){
         </div>
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
-        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({name:'',members:[],extra:'',q:'',color:''})} title="New Tag / Label" aria-label="New tag"><i className="ti ti-tag fs-18"/></button>
+        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({step:1,name:'',members:[],q:'',color:'#2563eb'})} title="New list" aria-label="New list"><i className="ti ti-tag fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setNewChat({phone:'',name:''})} title="New contact / chat" aria-label="New chat"><i className="ti ti-message-plus fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={openSettings} title="WhatsApp Profile & Settings" aria-label="Settings"><i className="ti ti-settings fs-18"/></button>
        </div>
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <div className="wa-pills">
-       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],...chatGroups.map(g=>{const n=chats.filter(c=>g.members?.includes(last10(phoneOf(c.id)))).length;return [g.id,n?`${g.name} (${n})`:g.name]}),['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
+       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],...chatGroups.map(g=>{const n=chats.filter(c=>g.members?.includes(last10(phoneOf(c.id)))).length;return [g.id,<><span className="wa-pill-dot" style={{background:g.color||'#64748b'}}/>{g.name}{n?` (${n})`:''}</>]}),['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
+       <button type="button" className="wa-pill" title="New list" aria-label="New list" onClick={()=>setGrpModal({step:1,name:'',members:[],q:'',color:'#2563eb'})}>+</button>
       </div>
      </div>
      <div className="wa-scroll">
       {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
         <span onClick={e=>{e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}><WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{dispName(c,ld)}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{pins.includes(c.id)&&<i className="ti ti-pinned text-success" style={{fontSize:13}} title="Pinned"/>}{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</span></div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
        </div>})}
-      {!list.length&&<div className="p-4 wa-web-sub text-center">No chats yet.</div>}
+      {!list.length&&(activeGrp
+       ?<div className="p-4 text-center"><div className="fs-15 fw-medium mb-2">&ldquo;{activeGrp.name}&rdquo; chats</div><button type="button" className="btn btn-sm btn-link text-success fw-semibold p-0" onClick={()=>setGrpModal({step:2,name:activeGrp.name,members:activeGrp.members||[],q:'',color:activeGrp.color||''})}>Add to list</button></div>
+       :<div className="p-4 wa-web-sub text-center">No chats yet.</div>)}
      </div>
     </div>
     <div className="wa-resizer d-none d-lg-flex" role="separator" aria-orientation="vertical" title="Drag to resize • Double-click to reset" onPointerDown={startResize} onDoubleClick={()=>{setListW(340);try{localStorage.setItem('waweb_list_w','340')}catch{}}}><span className="wa-resizer-grip"/></div>
@@ -659,7 +663,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
    <button type="button" className="wa-ctx-item" onClick={()=>{togglePin(ctx.chat.id);setCtx(null)}}><i className="ti ti-pinned"/>{pins.includes(ctx.chat.id)?'Unpin Chat':'Pin Chat'}</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
-   <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({name:'',members:p.length===10?[p]:[],extra:'',q:'',color:''});setCtx(null)}}><i className="ti ti-tag"/>Tag / Label</button>
+   <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({step:1,name:'',members:p.length===10?[p]:[],q:'',color:'#2563eb'});setCtx(null)}}><i className="ti ti-tag"/>Add to list / tag</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{callChat(ctx.chat);setCtx(null)}}><i className="ti ti-phone"/>Call & Record</button>
    <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setChatDel(ctx.chat);setCtx(null)}}><i className="ti ti-trash"/>Delete Chat</button>
   </div>}
@@ -721,42 +725,55 @@ export default function WhatsAppWeb({crm,filter,openNav}){
     <button type="button" className="btn btn-primary" onClick={()=>{const p=last10(newChat.phone);if(p.length!==10)return toast.error('Enter a valid 10-digit number');const c={id:`91${p}@c.us`,name:newChat.name.trim()||p,last:'',at:Date.now(),unread:0};setContacts(prev=>[c,...prev.filter(x=>x.id!==c.id)]);openChat(c);setNewChat(null)}}>Start Chat</button>
    </div>
   </Modal>}
-  {grpModal&&<Modal title="Private Tag / Label" onClose={()=>setGrpModal(null)}>
-   <small className="text-muted d-block mb-2">Private to your CRM only — does NOT create any WhatsApp group on the user&apos;s phone.</small>
-   <Field l="Tag Name (optional — auto from color if blank)"><input className="form-control" placeholder={`Auto: ${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal'}`} value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/></Field>
-   <Field l={`Tag Color (${GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal — No border'})`}>
-    <div className="d-flex align-items-center gap-2 flex-wrap">
+  {grpModal&&<Modal title={grpModal.step===2?'Add to list':'New list'} onClose={()=>setGrpModal(null)}>
+   {(grpModal.step||1)===1?<>
+    <Field l="List name">
+     <div className="d-flex align-items-center gap-2">
+      <input className="form-control" placeholder="Example: Qualified lead, order" value={grpModal.name} onChange={e=>setGrpModal(g=>({...g,name:e.target.value}))} autoFocus/>
+      <span className="wa-list-dot-lg" style={{background:grpModal.color||'transparent',border:grpModal.color?'0':'1.5px dashed #94a3b8'}} title={GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal'}/>
+     </div>
+     <small className="text-muted d-block mt-1">Any list you create becomes a filter at the top of your Chats tab.</small>
+    </Field>
+    <div className="d-flex align-items-center gap-2 flex-wrap mb-3">
      <button type="button" className={`wa-color-dot wa-color-none${!grpModal.color?' active':''}`} title="Normal (No border)" aria-label="Normal" onClick={()=>setGrpModal(g=>({...g,color:''}))}>✕</button>
      {GROUP_COLORS.map(c=><button key={c.id} type="button" className={`wa-color-dot${grpModal.color===c.id?' active':''}`} style={{background:c.id}} title={c.label} aria-label={c.label} onClick={()=>setGrpModal(g=>({...g,color:c.id}))}>{grpModal.color===c.id?'✓':''}</button>)}
     </div>
-   </Field>
-   {grpModal.members.length>0&&<div className="d-flex gap-1 flex-wrap mb-2">{grpModal.members.map(p=><span key={p} className="badge badge-soft-success d-inline-flex align-items-center gap-1">{p}<button type="button" className="btn-close" style={{fontSize:8}} onClick={()=>setGrpModal(g=>({...g,members:g.members.filter(m=>m!==p)}))} aria-label="Remove"/></span>)}</div>}
-   <Field l={`Members (${grpModal.members.length})`}>
-    <input className="form-control form-control-sm mb-2" placeholder="Search name or type 10-digit number..." value={grpModal.q} onChange={e=>setGrpModal(g=>({...g,q:e.target.value}))}/>
+    <small className="text-muted fw-semibold d-block mb-1">Suggestions</small>
+    <div className="border rounded mb-3" style={{maxHeight:210,overflowY:'auto'}}>
+     {LIST_SUGGESTIONS.map(s=><button key={s.label} type="button" className="wa-sug-row" onClick={()=>setGrpModal(g=>({...g,name:s.label,color:s.id}))}><span className="wa-list-dot-sm" style={{background:s.id}}/><span>{s.label}</span></button>)}
+    </div>
+    <button type="button" className="btn w-100 rounded-pill py-2 fw-semibold" style={{background:'#111b21',color:'#fff'}} onClick={()=>setGrpModal(g=>({...g,step:2}))}>Add people or groups</button>
+   </>:<>
+    <div className="d-flex align-items-center justify-content-between mb-2">
+     <button type="button" className="btn btn-sm btn-outline-light text-dark" onClick={()=>setGrpModal(g=>({...g,step:1}))}>← Back</button>
+     <small className="text-muted">Only you can see who&apos;s included on your lists.</small>
+    </div>
+    {grpModal.members.length>0&&<div className="d-flex gap-1 flex-wrap mb-2">{grpModal.members.map(p=><span key={p} className="badge badge-soft-success d-inline-flex align-items-center gap-1">{p}<button type="button" className="btn-close" style={{fontSize:8}} onClick={()=>setGrpModal(g=>({...g,members:g.members.filter(m=>m!==p)}))} aria-label="Remove"/></span>)}</div>}
+    <input className="form-control form-control-sm mb-2" placeholder="Search name or type 10-digit number..." value={grpModal.q} onChange={e=>setGrpModal(g=>({...g,q:e.target.value}))} autoFocus/>
     {(()=>{const typed=last10(grpModal.q);return typed.length===10&&!grpModal.members.includes(typed)&&<button type="button" className="btn btn-sm btn-outline-success w-100 mb-2" onClick={()=>setGrpModal(g=>({...g,members:[...g.members,typed],q:''}))}>+ Add {typed}</button>})()}
-    <div className="border rounded p-1" style={{maxHeight:155,overflowY:'auto'}}>
+    <div className="border rounded p-1 mb-3" style={{maxHeight:210,overflowY:'auto'}}>
      {[...new Map([...chats,...contacts,...(crm.leads||[]).map(l=>({id:`91${last10(l.phone)}@c.us`,name:l.name}))].map(x=>[last10(phoneOf(x.id)),x])).entries()]
       .filter(([p,x])=>p.length===10&&(!grpModal.q.trim()||(x.name+' '+p).toLowerCase().includes(grpModal.q.trim().toLowerCase())))
       .slice(0,50)
-      .map(([p,x])=>{const chk=grpModal.members.includes(p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-2 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setGrpModal(g=>({...g,members:chk?g.members.filter(m=>m!==p):[...g.members,p]}))}/><span className="text-truncate">{x.name}</span><small className="text-muted ms-auto">{p}</small></label>})}
+      .map(([p,x])=>{const chk=grpModal.members.includes(p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-2 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setGrpModal(g=>({...g,members:chk?g.members.filter(m=>m!==p):[...g.members,p]}))}/><WaAvatar name={dispName(x)} pic={x.pic}/><span className="text-truncate">{dispName(x)}</span><small className="text-muted ms-auto">{p}</small></label>})}
     </div>
-   </Field>
-   <div className="d-flex justify-content-end gap-2">
-    <Btn onClick={()=>setGrpModal(null)}>Cancel</Btn>
-    <button type="button" className="btn btn-primary" disabled={bz} onClick={async()=>{
-     if(!grpModal.members.length)return toast.error('Select at least 1 member');
-     setBz(true);
-     try{
-      const colLabel=GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal';
-      const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'filter_group',name:grpModal.name.trim(),color:grpModal.color||'',colorLabel:colLabel,participants:grpModal.members}});
-      if(r.groups)setChatGroups(r.groups);
-      if(r.colors)setChatColors(r.colors);
-      try{sessionStorage.setItem('waweb_groups',JSON.stringify(r.groups||[]));sessionStorage.setItem('waweb_colors',JSON.stringify(r.colors||{}))}catch{}
-      toast.success(r.merged?`Added to tag "${r.group?.name}"`:`Tag "${r.group?.name}" saved!`);
-      setGrpModal(null);
-     }catch(e){toast.error(e.msg||'Failed to save tag')}
-     setBz(false);
-    }}>Save Tag</button>
-   </div>
+    <div className="d-flex justify-content-end gap-2">
+     <Btn onClick={()=>setGrpModal(null)}>Cancel</Btn>
+     <button type="button" className="btn btn-primary" disabled={bz} onClick={async()=>{
+      if(!grpModal.members.length)return toast.error('Select at least 1 contact');
+      setBz(true);
+      try{
+       const colLabel=LIST_SUGGESTIONS.find(x=>x.id===grpModal.color)?.label||GROUP_COLORS.find(x=>x.id===grpModal.color)?.label||'Normal';
+       const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'filter_group',name:grpModal.name.trim(),color:grpModal.color||'',colorLabel:colLabel,participants:grpModal.members}});
+       if(r.groups)setChatGroups(r.groups);
+       if(r.colors)setChatColors(r.colors);
+       try{sessionStorage.setItem('waweb_groups',JSON.stringify(r.groups||[]));sessionStorage.setItem('waweb_colors',JSON.stringify(r.colors||{}))}catch{}
+       toast.success(r.merged?`Added to "${r.group?.name}"`:`List "${r.group?.name}" saved!`);
+       setGrpModal(null);
+      }catch(e){toast.error(e.msg||'Failed to save list')}
+      setBz(false);
+     }}>Save list</button>
+    </div>
+   </>}
   </Modal>}
  </>}

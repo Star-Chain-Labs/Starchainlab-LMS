@@ -33,7 +33,7 @@ export const GET=route(async({user,url})=>{
   try{groups=JSON.parse(groupRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
   try{pins=JSON.parse(pinRow?.value||'[]');if(!Array.isArray(pins))pins=[]}catch{pins=[]}
   try{unreadMap=JSON.parse(unreadRow?.value||'{}')||{}}catch{}
-  const COL_NAME={'#dc2626':'Most Important','#f59e0b':'Important','#2563eb':'Follow-up','#16a34a':'Good / VIP','#64748b':'Waste'};
+  const COL_NAME={'#dc2626':'Most Important','#f59e0b':'Important','#2563eb':'Follow-up','#16a34a':'Good / VIP','#64748b':'Waste','#ef4444':'Pending payment','#a855f7':'Paid','#84cc16':'Order complete','#f472b6':'Important','#2dd4bf':'Follow up'};
   for(const [k,col] of Object.entries(colors)){
    const d=last10(k);
    if(d.length!==10||!COL_NAME[col])continue;
