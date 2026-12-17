@@ -32,6 +32,7 @@ export default function Gmail({crm}){
 
  useEffect(()=>{loadStatus()},[loadStatus]);
  useEffect(()=>{if(st?.connected)loadList()},[st?.connected,loadList]);
+ useEffect(()=>{const k=e=>{if((e.key==='Escape'||e.keyCode===27)&&!comp&&sel){setSel(null);setSelMail(null)}};document.addEventListener('keydown',k);return()=>document.removeEventListener('keydown',k)},[comp,sel]);
 
  const openMail=async m=>{
   setSel(m);setSelMail(null);

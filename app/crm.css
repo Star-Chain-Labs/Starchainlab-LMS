@@ -130,7 +130,7 @@
 .wa-msg-row{padding:2px 6px;border-radius:8px;transition:background .12s ease}
 .wa-msg-row.selectable{cursor:pointer}
 .wa-msg-row.picked{background:rgba(0,168,132,.18)}
-.wa-web-full .wa-day-pill{align-self:center;background:#ffffff;border-color:transparent;color:#54656f;box-shadow:0 1px 1px rgba(11,20,26,.1)}
+.wa-web-full .wa-day-pill{position:sticky;top:8px;z-index:20;align-self:center;background:#ffffff;border-color:transparent;color:#54656f;box-shadow:0 1px 4px rgba(11,20,26,.14)}
 .wa-media-img{display:block;max-width:280px;max-height:280px;width:100%;border-radius:6px;margin-bottom:4px;cursor:pointer;object-fit:cover}
 .wa-media-video{display:block;max-width:300px;max-height:260px;width:100%;border-radius:6px;margin-bottom:4px}
 .wa-media-audio{display:block;max-width:260px;height:36px;margin-bottom:4px}
@@ -177,8 +177,8 @@
 .gmail-read{overflow:hidden;min-width:0;background:#fff}
 .gmail-iframe{width:100%;flex:1;border:0;min-height:360px;background:#fff}
 @media(max-width:991.98px){.gmail-wrap{grid-template-columns:1fr;height:auto;min-height:calc(100dvh - 70px)}.gmail-side{flex-direction:row;align-items:center;gap:8px;overflow-x:auto;border-right:0;border-bottom:1px solid #e2e8f0}.gmail-folders{flex-direction:row}.gmail-body{grid-template-columns:1fr}.gmail-list.has-sel{display:none}.gmail-read{display:none}.gmail-read.open{display:block;min-height:60vh}}
-@media(max-width:991.98px){.wa-web-full{grid-template-columns:1fr;grid-template-rows:1fr;height:calc(var(--vvh,100dvh) - 70px);min-height:0}.wa-web-full .wa-list{height:100%;max-height:none;border-right:0;border-bottom:0}.wa-web-full .wa-chat{display:none;min-height:0}.wa-web-full.has-sel .wa-list{display:none}.wa-web-full.has-sel .wa-chat{display:flex;height:100%}}
-@media(max-width:575.98px){.page-wrapper{padding-top:58px!important}.page-wrapper .content.p-0{padding:0!important;height:calc(var(--vvh,100dvh) - 58px);overflow:hidden}.wa-web-full{height:calc(var(--vvh,100dvh) - 58px)}}
+@media(max-width:991.98px){.waweb-page .navbar-header{display:none!important}.waweb-page .page-wrapper{padding-top:0!important}.waweb-page .page-wrapper .content.p-0{height:var(--vvh,100dvh)}.wa-web-full{grid-template-columns:1fr;grid-template-rows:1fr;height:var(--vvh,100dvh);min-height:0}.wa-web-full .wa-list{height:100%;max-height:none;border-right:0;border-bottom:0}.wa-web-full .wa-chat{display:none;min-height:0}.wa-web-full.has-sel .wa-list{display:none}.wa-web-full.has-sel .wa-chat{display:flex;height:100%}}
+@media(max-width:575.98px){.page-wrapper{padding-top:58px!important}.waweb-page .page-wrapper{padding-top:0!important}.page-wrapper .content.p-0{padding:0!important;height:calc(var(--vvh,100dvh) - 58px);overflow:hidden}.waweb-page .page-wrapper .content.p-0{height:var(--vvh,100dvh)}.wa-web-full{height:var(--vvh,100dvh)}}
 .crm-bell-wrap{position:relative;flex-shrink:0}
 .crm-bell-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:34px;padding:.35rem .6rem;white-space:nowrap}
 .crm-profile-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:.25rem .55rem;white-space:nowrap}

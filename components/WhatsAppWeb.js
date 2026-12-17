@@ -33,7 +33,7 @@ function WaAvatar({name,pic}){
  return <Avatar n={name}/>;
 }
 
-export default function WhatsAppWeb({crm,filter}){
+export default function WhatsAppWeb({crm,filter,openNav}){
  const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [file,setFile]=useState(null),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
@@ -66,6 +66,21 @@ export default function WhatsAppWeb({crm,filter}){
  useEffect(()=>{setMsgs([]);setFile(null);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
  useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
  useEffect(()=>{if(!ctx&&!msgCtx)return;const close=()=>{setCtx(null);setMsgCtx(null)};const k=e=>{if(e.key==='Escape')close()};window.addEventListener('click',close);window.addEventListener('keydown',k);return()=>{window.removeEventListener('click',close);window.removeEventListener('keydown',k)}},[ctx,msgCtx]);
+ useEffect(()=>{
+  const onEsc=e=>{
+   if(e.key!=='Escape'&&e.key!=='Esc'&&e.keyCode!==27)return;
+   if(ctx||msgCtx){setCtx(null);setMsgCtx(null);return}
+   if(emojiOpen){setEmojiOpen(false);return}
+   if(schedOpen){setSchedOpen(false);return}
+   if(chatDel||delModal||nameModal||newChat||grpModal)return;
+   if(selMode){setSelMode(false);setPicked([]);return}
+   if(replyTo){setReplyTo(null);return}
+   if(file){setFile(null);return}
+   if(sel)setSel(null);
+  };
+  document.addEventListener('keydown',onEsc);
+  return()=>document.removeEventListener('keydown',onEsc);
+ },[ctx,msgCtx,emojiOpen,schedOpen,chatDel,delModal,nameModal,newChat,grpModal,selMode,replyTo,file,sel]);
 
  const act=async(action,extra)=>{setEr('');setBz(true);if(await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}))){await loadSes()}setBz(false)};
  const openChat=c=>{setSel(c);if(c?.unread)setChats(prev=>prev.map(x=>x.id===c.id?{...x,unread:0}:x))};
@@ -240,7 +255,10 @@ export default function WhatsAppWeb({crm,filter}){
     <div className="wa-list">
      <div className="wa-side-top">
       <div className="wa-web-brand">
-       <div className="d-flex align-items-center gap-2"><WhatsAppIcon style={{width:22,height:22}}/><span className="wa-web-title">Chats</span></div>
+       <div className="d-flex align-items-center gap-2">
+        {openNav&&<button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={openNav} aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>}
+        <WhatsAppIcon style={{width:22,height:22}}/><span className="wa-web-title">Chats</span>
+       </div>
        <div className="d-flex align-items-center gap-1">
         <small className="wa-web-sub text-truncate">{ses.me?.phone?'+'+ses.me.phone:ses.me?.name||'Connected'}</small>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({name:'',members:[],extra:'',q:''})} title="New WhatsApp Group" aria-label="New group"><i className="ti ti-users-plus fs-18"/></button>
@@ -285,9 +303,9 @@ export default function WhatsAppWeb({crm,filter}){
         const dk=m.at?dayKey(m.at):'',prev=idx>0&&msgs[idx-1].at?dayKey(msgs[idx-1].at):'';
         const src=mediaUrl(m.media?.path),mime=m.media?.mime||'';
         const isChk=picked.includes(m.id);
-        return <div key={m.id} className="wa-msg-group">
-         {dk&&dk!==prev&&<div className="wa-day-pill">{dayLabel(m.at)}</div>}
-         <div className={'wa-msg-row d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')+(selMode?' selectable':'')+(isChk?' picked':'')} onClick={()=>{if(selMode)setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}}>
+        return [
+         dk&&dk!==prev&&<div key={'d_'+m.id} className="wa-day-pill">{dayLabel(m.at)}</div>,
+         <div key={m.id} className={'wa-msg-row d-flex align-items-center gap-2 '+(m.out?'justify-content-end':'justify-content-start')+(selMode?' selectable':'')+(isChk?' picked':'')} onClick={()=>{if(selMode)setPicked(p=>isChk?p.filter(x=>x!==m.id):[...p,m.id])}}>
           {selMode&&<input type="checkbox" className="form-check-input d-none d-lg-inline-flex flex-shrink-0 me-auto" checked={isChk} onChange={()=>{}} aria-label="Select message"/>}
           <div className={'wa-msg'+(m.out?' out':'')} onContextMenu={e=>{e.preventDefault();if(selMode)return;setMsgCtx({x:Math.min(e.clientX,window.innerWidth-210),y:Math.min(e.clientY,window.innerHeight-210),msg:m})}} onTouchStart={e=>{if(selMode)return;startHold(e,(x,y)=>setMsgCtx({x:Math.min(x,window.innerWidth-210),y:Math.min(y,window.innerHeight-210),msg:m}))}} onTouchEnd={endHold} onTouchMove={endHold}>
            {src&&(mime.startsWith('image/')?<img src={src} alt={m.media?.name||'Image'} className="wa-media-img" onClick={()=>window.open(src,'_blank')}/>
@@ -299,7 +317,7 @@ export default function WhatsAppWeb({crm,filter}){
            <div className="wa-msg-meta"><span>{timeStr(m.at)}</span>{m.out&&<Tick ack={m.ack}/>}</div>
           </div>
          </div>
-        </div>;
+        ];
        })}
        <div ref={end}/>
       </div>

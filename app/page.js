@@ -72,7 +72,7 @@ export default function Page(){
  };
  const showTip=(e,text)=>{if(!collapsed||window.innerWidth<992)return;const r=e.currentTarget.getBoundingClientRect();setTip({text,top:r.top+r.height/2})};
  const doLogout=()=>{if(!crm.pending||window.confirm(crm.pending+' change(s) have not been saved to the server yet. Logging out will discard them. Are you sure you want to log out?'))crm.logout()};
- return <div className={'main-wrapper'+(resizing?' resizing':'')} style={{'--sidenav-width':sideW+'px'}}>
+ return <div className={'main-wrapper'+(resizing?' resizing':'')+(curPg==='waweb'&&!lid?' waweb-page':'')} style={{'--sidenav-width':sideW+'px'}}>
   <Toaster/>
   <header className="navbar-header"><div className="page-container topbar-menu"><div className="d-flex align-items-center gap-2 flex-shrink-0"><button className="btn topbar-link d-lg-none" onClick={()=>setNav(true)} aria-label="Menu"><i className="ti ti-menu-deep fs-20"/></button><img src="/logo.png" alt="StarChain Labs" className="crm-header-logo d-lg-none"/></div>
    <HeaderSearch crm={crm} openLead={openLead} go={go}/>
@@ -87,4 +87,4 @@ export default function Page(){
   <div className="page-wrapper"><div className={'content'+((curPg==='waweb'||curPg==='gmail')&&!lid?' p-0':'')}>
    {crm.offline&&<div className="alert alert-warning d-flex justify-content-between align-items-center gap-2 flex-wrap"><span><i className="ti ti-alert-triangle me-1"/>Unable to connect to the server. Working with local data{crm.pending?` (${crm.pending} change(s) pending sync)`:''}. Will retry automatically.</span><button className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={crm.retry}><i className="ti ti-refresh me-1"/>Retry</button></div>}
    {crm.err&&<div className="alert alert-warning d-flex justify-content-between align-items-center">{crm.err}<button className="btn btn-sm border-0" onClick={()=>crm.setErr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt}/>}</div></div></div><CallBar crm={crm} openLead={openLead}/></div>}
+   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt} openNav={()=>setNav(true)}/>}</div></div></div><CallBar crm={crm} openLead={openLead}/></div>}
