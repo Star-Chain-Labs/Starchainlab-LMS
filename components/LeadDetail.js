@@ -6,7 +6,7 @@ import {StageModal,ActModal,EstimateModal} from './Modals';
 import {LeadForm} from './Leads';
 import DocPreview from './DocPreview';
 const IC={chat:['message-circle-2','info'],call:['phone-check','success'],note:['note','warning'],stage:['route','primary']};
-export default function LeadDetail({crm,id,back}){
+export default function LeadDetail({crm,id,back,go}){
  const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[view,setView]=useState(null);
  useEffect(()=>{if(!USE_API||!id)return;let ok=true;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>{if(ok)setCalls(r.calls||[])}).catch(()=>{});return()=>{ok=false}},[id]);
  if(!l)return <div className="card"><Empty t="Lead not found."><button className="btn btn-primary" onClick={back}>Back</button></Empty></div>;
@@ -21,7 +21,7 @@ export default function LeadDetail({crm,id,back}){
   {(l.aiCallOutcome||l.transferredTo)&&<p className="mb-2 fs-13"><i className="ti ti-sparkles me-2"/>AI Call: <b>{l.aiCallOutcome||l.aiCallStatus}</b>{l.transferredTo?` → ${l.transferredTo}`:''}</p>}
   <div className="form-check d-flex align-items-center gap-2 mb-3" style={{paddingLeft:0}}><input id="opt-out" type="checkbox" checked={!!l.optedOut} onChange={e=>crm.updateLead(l.id,{optedOut:e.target.checked})} style={{width:17,height:17,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:'pointer'}}/><label className="form-check-label mb-0 text-danger fw-medium" htmlFor="opt-out" style={{cursor:'pointer'}}>Opted out (Do Not Call)</label></div>
   <label className="form-label">Stage</label><select className="form-select mb-3" value={l.stage} onChange={e=>setMv(e.target.value)}>{STAGES.map(s=><option key={s}>{s}</option>)}</select>
-  <div className="d-grid gap-2"><a className="btn btn-success" href={`https://wa.me/91${last10(l.phone)}`} target="_blank" rel="noopener noreferrer"><i className="ti ti-message-circle-2 me-1"/>Open WhatsApp</a>
+  <div className="d-grid gap-2"><button type="button" className="btn btn-success" onClick={()=>go?go('waweb',{waPhone:last10(l.phone),waName:l.name}):window.dispatchEvent(new CustomEvent('crm-open-wa',{detail:{phone:last10(l.phone),name:l.name}}))}><i className="ti ti-message-circle-2 me-1"/>Open WhatsApp</button>
    <button className="btn btn-primary" onClick={()=>setAm('call')}><i className="ti ti-phone-check me-1"/>Call note</button><Btn i="message-circle-2" onClick={()=>setAm('chat')}>Chat note</Btn><Btn i="note" onClick={()=>setAm('note')}>Note</Btn>
    <Btn i="file-report" onClick={()=>{setMsg('');setEst(true)}}>{docs.some(d=>d.type==='Estimate')?'Edit Estimate':'Create Estimate'}</Btn></div>{msg&&<small className="text-success d-block mt-2">{msg}</small>}</div></div>
  <div className="d-grid gap-3">

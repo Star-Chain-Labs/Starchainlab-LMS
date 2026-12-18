@@ -200,6 +200,14 @@ export default function WhatsAppWeb({crm,filter,openNav}){
 
  useEffect(()=>{if(filter?.waTab)setTab(filter.waTab)},[filter?.waTab]);
  useEffect(()=>{
+  const p=last10(filter?.waPhone||'');
+  if(!p)return;
+  const match=chats.find(c=>last10(phoneOf(c.id))===p);
+  const target=match||{id:`91${p}@c.us`,name:filter?.waName||p,phone:p,last:'',at:Date.now(),unread:0};
+  openChat(target);
+  if(filter?.waText)setTxt(filter.waText);
+ },[filter?.waPhone,filter?.waName,filter?.waText]);
+ useEffect(()=>{
   if(typeof window==='undefined')return;
   const vv=window.visualViewport;
   const sync=()=>{document.documentElement.style.setProperty('--vvh',(vv?.height||window.innerHeight)+'px')};
@@ -307,7 +315,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
     return;
    }catch{}
   }
-  const a=document.createElement('a');a.href=`whatsapp://call?phone=91${p}`;a.click();
+  toast.info('In-page Call & Record bar opened — click Record to record & transcribe audio');
  };
  const removeChat=async c=>{
   if(!c)return;

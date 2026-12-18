@@ -34,7 +34,7 @@ export default function DocPreview({doc,lead,crm,onClose}){
  return <Modal title={`${doc.type} Preview — ${lead?.name||''}`} onClose={onClose}>
   <div className="d-flex gap-2 flex-wrap mb-3">
    <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>downloadDocPdf({doc,lead,ownerName:lead?.owner,payments:pays})}><i className="ti ti-download me-1"/>Download PDF</button>
-   {wa&&<button type="button" className="btn btn-sm btn-success" onClick={()=>window.open(wa,'_blank','noopener,noreferrer')}><i className="ti ti-brand-whatsapp me-1"/>WhatsApp</button>}
+   {wa&&<button type="button" className="btn btn-sm btn-success" onClick={()=>{const m=wa.match(/text=([^&]+)/);onClose?.();window.dispatchEvent(new CustomEvent('crm-open-wa',{detail:{phone:lead?.phone||'',name:lead?.name||'',text:m?decodeURIComponent(m[1]):''}}))}}><i className="ti ti-brand-whatsapp me-1"/>WhatsApp</button>}
    {USE_API&&<button type="button" className="btn btn-sm btn-primary" disabled={bz} onClick={sendBoth}><i className="ti ti-mail me-1"/>{bz?'Sending…':'Send Mail + WhatsApp'}</button>}
    {doc.status!=='Draft'&&doc.status!=='Converted'&&left>0&&crm?.addPayment&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setShowPay(v=>!v)}><i className="ti ti-cash me-1"/>{showPay?'Hide Payment Form':'Record Payment'}</button>}
   </div>

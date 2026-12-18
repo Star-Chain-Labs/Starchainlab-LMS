@@ -63,6 +63,7 @@ export default function Page(){
  const adm=crm.isAdmin,menu=NAV.filter(n=>adm||!['users','adreport','integrations'].includes(n[0])).filter(n=>USE_API||!['users','inbox','adreport','integrations','waweb'].includes(n[0]));
  const curPg=menu.some(m=>m[0]===pg)?pg:'dashboard';
  const go=(p,f={})=>{setPg(p);setFlt(f);setLid(null);setNav(false);pushUrl('/'+(SLUG[p]||'dashboard'));if(USE_API&&p==='calls')crm.refresh?.()};
+ useEffect(()=>{const h=e=>{const d=e.detail||{};go('waweb',{waPhone:d.phone||'',waName:d.name||'',waText:d.text||''})};window.addEventListener('crm-open-wa',h);return()=>window.removeEventListener('crm-open-wa',h)},[]);
  const openLead=id=>{if(id)preloadLeadDetail();setLid(id);if(id)pushUrl('/leads/'+id);else pushUrl('/'+(SLUG[curPg]||'dashboard'))};
  const View=V[curPg];
  const collapsed=sideW<=120;
@@ -98,4 +99,4 @@ export default function Page(){
   <div className="page-wrapper"><div className={'content'+((curPg==='waweb'||curPg==='gmail')&&!lid?' p-0':'')}>
    {crm.offline&&<div className="alert alert-warning d-flex justify-content-between align-items-center gap-2 flex-wrap"><span><i className="ti ti-alert-triangle me-1"/>Unable to connect to the server. Working with local data{crm.pending?` (${crm.pending} change(s) pending sync)`:''}. Will retry automatically.</span><button className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={crm.retry}><i className="ti ti-refresh me-1"/>Retry</button></div>}
    {crm.err&&<div className="alert alert-warning d-flex justify-content-between align-items-center">{crm.err}<button className="btn btn-sm border-0" onClick={()=>crm.setErr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt} openNav={()=>setNav(true)}/>}</div></div></div><CallBar crm={crm} openLead={openLead}/></div>}
+   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} go={go} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt} openNav={()=>setNav(true)}/>}</div></div></div><CallBar crm={crm} openLead={openLead}/></div>}
