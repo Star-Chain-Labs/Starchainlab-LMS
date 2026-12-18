@@ -207,7 +207,7 @@ export default function Leads({ crm, openLead, filter }) {
   }, [crm.ads]);
   const lastActByLead = useMemo(() => {
     const m = new Map();
-    for (const a of crm.acts || []) if (a.leadId && !m.has(a.leadId)) m.set(a.leadId, a);
+    for (const a of crm.acts || []) if (a.leadId && a.type !== 'chat' && !m.has(a.leadId)) m.set(a.leadId, a);
     return m;
   }, [crm.acts]);
   const adSets = useMemo(() => {
@@ -372,7 +372,7 @@ export default function Leads({ crm, openLead, filter }) {
                         </small>
                       )}
                       {lastActByLead.get(l.id) && (
-                        <small className="text-muted d-block text-truncate" style={{ maxWidth: 220 }}>
+                        <small className="text-muted d-block text-truncate" style={{ maxWidth: 220, overflow: 'hidden' }}>
                           {lastActByLead.get(l.id).by}: {lastActByLead.get(l.id).text}
                         </small>
                       )}

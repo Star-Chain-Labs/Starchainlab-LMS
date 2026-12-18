@@ -1,5 +1,5 @@
 import { route } from '@/lib/server/auth';
-import { gmailConfigured, getGmailTokens, saveGmailTokens, disconnectGmail, listMail, readMail, sendMail, modifyMail } from '@/lib/server/gmail';
+import { gmailConfigured, getGmailTokens, saveGmailTokens, disconnectGmail, listMail, readMail, sendMail, modifyMail, listLabels, createLabel } from '@/lib/server/gmail';
 import { bad } from '@/lib/server/util';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -17,6 +17,7 @@ export const GET = route(async ({ user, url }) => {
     }
     return { configured: gmailConfigured(), connected: !!(t?.access_token || t?.refresh_token), email: t?.email || '', name: t?.name || '', pic: t?.pic || '' };
   }
+  if (action === 'labels') return listLabels(user.id);
   const id = url.searchParams.get('id');
   if (id) return readMail(user.id, id);
   return listMail(user.id, {
@@ -30,5 +31,6 @@ export const POST = route(async ({ user, body }) => {
   if (body.action === 'disconnect') return disconnectGmail(user.id);
   if (body.action === 'send' || body.action === 'draft') return sendMail(user.id, { ...body, draft: body.action === 'draft' });
   if (body.action === 'modify') return modifyMail(user.id, body);
+  if (body.action === 'create_label') return createLabel(user.id, body.name);
   throw bad('Unknown action');
 });
