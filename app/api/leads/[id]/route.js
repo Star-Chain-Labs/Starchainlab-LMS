@@ -19,6 +19,8 @@ export const DELETE=route(async({user,params})=>{
  };
  await db.$transaction(async tx=>{
   await tx.setting.upsert({where:{key:`trash:lead:${l.id}`},update:{value:JSON.stringify(snap)},create:{key:`trash:lead:${l.id}`,value:JSON.stringify(snap)}});
+  await tx.setting.upsert({where:{key:`tombstone:lead:${l.id}`},update:{value:'1'},create:{key:`tombstone:lead:${l.id}`,value:'1'}});
+  if(l.phone)await tx.setting.upsert({where:{key:`tombstone:phone:${l.phone}`},update:{value:'1'},create:{key:`tombstone:phone:${l.phone}`,value:'1'}});
   await tx.notification.deleteMany({where:{leadId:l.id}});
   await tx.call.updateMany({where:{leadId:l.id},data:{leadId:null}});
   await tx.lead.delete({where:{id:l.id}});

@@ -176,6 +176,7 @@ export default function Leads({ crm, openLead, filter }) {
     [delL, setDelL] = useState(null),
     [delCode, setDelCode] = useState(""),
     [delInp, setDelInp] = useState(""),
+    [delBz, setDelBz] = useState(false),
     [imp, setImp] = useState(false),
     [est, setEst] = useState(null),
     [selIds, setSelIds] = useState([]),
@@ -500,20 +501,25 @@ export default function Leads({ crm, openLead, filter }) {
             />
           </Field>
           <div className="d-flex justify-content-end gap-2">
-            <Btn onClick={() => setDelL(null)}>Cancel</Btn>
+            <Btn disabled={delBz} onClick={() => setDelL(null)}>Cancel</Btn>
             <button
               type="button"
               className="btn btn-danger"
-              disabled={delInp !== delCode}
+              disabled={delBz || delInp !== delCode}
               onClick={async () => {
-                if (await crm.deleteLead?.(delL.id)) {
-                  playSync();
-                  toast.success(`Lead "${delL.name}" moved to Trash`);
-                  setDelL(null);
+                setDelBz(true);
+                try {
+                  if (await crm.deleteLead?.(delL.id)) {
+                    playSync();
+                    toast.success(`Lead "${delL.name}" moved to Trash`);
+                    setDelL(null);
+                  }
+                } finally {
+                  setDelBz(false);
                 }
               }}
             >
-              <i className="ti ti-trash me-1" />Delete Permanently
+              <i className="ti ti-trash me-1" />{delBz ? "Deleting…" : "Delete Permanently"}
             </button>
           </div>
         </Modal>

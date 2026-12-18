@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {toast} from '../lib/toast';
 import {Modal,Field,Btn} from './ui';
 
@@ -13,17 +13,37 @@ const FOLDERS=[
  ['ALL','All Mail','M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zm16 2l-8 5-8-5'],
 ];
 const GIcon=({d})=><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><path d={d}/></svg>;
+const StarIcon=({filled})=><svg width="17" height="17" viewBox="0 0 24 24" fill={filled?'#f59e0b':'none'} stroke={filled?'#f59e0b':'#94a3b8'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>;
 const when=a=>a?new Date(a).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 const senderName=f=>{const s=String(f||'').replace(/<[^>]+>/g,'').replace(/"/g,'').trim();return s||f||'Unknown'};
 const decodeHtml=s=>String(s||'').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
 const MAIL_MEM=new Map();
+const escHtml=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br/>');
+const fmtSize=n=>n<1024?`${n} B`:n<1048576?`${(n/1024).toFixed(1)} KB`:`${(n/1048576).toFixed(1)} MB`;
+function cleanTableHtml(raw){
+ const doc=new DOMParser().parseFromString(raw,'text/html');
+ doc.querySelectorAll('script,style,meta,link,colgroup,col').forEach(el=>el.remove());
+ doc.querySelectorAll('*').forEach(el=>{
+  for(const a of [...el.attributes]){if(!['colspan','rowspan','href','src'].includes(a.name))el.removeAttribute(a.name)}
+  const t=el.tagName;
+  if(t==='TABLE')el.setAttribute('style','border-collapse:collapse;border:1px solid #cbd5e1;margin:8px 0;font-size:13px;max-width:100%');
+  else if(t==='TH'||t==='TD')el.setAttribute('style','border:1px solid #cbd5e1;padding:6px 10px;text-align:left;vertical-align:top');
+ });
+ return doc.body.innerHTML;
+}
+function tsvToTable(txt){
+ const rows=txt.trim().split(/\r?\n/).map(r=>r.split('\t'));
+ const trs=rows.map((r,i)=>`<tr>${r.map(c=>`<${i===0?'th':'td'} style="border:1px solid #cbd5e1;padding:6px 10px;text-align:left">${escHtml(c)}</${i===0?'th':'td'}>`).join('')}</tr>`).join('');
+ return `<table style="border-collapse:collapse;border:1px solid #cbd5e1;margin:8px 0;font-size:13px"><tbody>${trs}</tbody></table>`;
+}
 
 export default function Gmail({crm,openNav}){
  const [st,setSt]=useState(null),[folder,setFolder]=useState('INBOX'),[q,setQ]=useState(''),[search,setSearch]=useState(''),
   [msgs,setMsgs]=useState([]),[nextTok,setNextTok]=useState(''),[tokStack,setTokStack]=useState([]),[curTok,setCurTok]=useState(''),
   [sel,setSel]=useState(null),[selMail,setSelMail]=useState(null),[picked,setPicked]=useState([]),[comp,setComp]=useState(null),
-  [counts,setCounts]=useState({}),[labels,setLabels]=useState([]),[lblModal,setLblModal]=useState(null),
+  [counts,setCounts]=useState({}),[labels,setLabels]=useState([]),[lblModal,setLblModal]=useState(null),[addLblModal,setAddLblModal]=useState(null),
   [profOpen,setProfOpen]=useState(false),[discModal,setDiscModal]=useState(false),[bz,setBz]=useState(false),[ld,setLd]=useState(false);
+ const edRef=useRef(null),fileRef=useRef(null),compOpen=!!comp;
 
  const loadStatus=useCallback(async()=>{try{setSt(await crm.api('/gmail/messages?action=status'))}catch{setSt({configured:false,connected:false})}},[]);
  const loadLabels=useCallback(async()=>{try{const r=await crm.api('/gmail/messages?action=labels');setCounts(r.counts||{});setLabels(r.labels||[])}catch{}},[]);
@@ -37,6 +57,9 @@ export default function Gmail({crm,openNav}){
  },[folder,search,curTok]);
 
  useEffect(()=>{loadStatus()},[loadStatus]);
+ useEffect(()=>{
+  if(compOpen&&edRef.current)edRef.current.innerHTML=comp?.html||(comp?.body?escHtml(comp.body):'');
+ },[compOpen]);
  useEffect(()=>{if(st?.connected){loadList();loadLabels()}},[st?.connected,loadList,loadLabels]);
  useEffect(()=>{
   const k=e=>{if((e.key==='Escape'||e.keyCode===27)&&!comp&&!discModal){if(profOpen){setProfOpen(false);return}if(sel){setSel(null);setSelMail(null)}}};
@@ -64,14 +87,27 @@ export default function Gmail({crm,openNav}){
 
  const modify=async(ids,op,extra={})=>{
   if(!ids.length)return;
+  ids.forEach(id=>MAIL_MEM.delete(id));
+  if(op==='star'||op==='unstar'){
+   const stVal=op==='star';
+   setMsgs(prev=>folder==='STARRED'&&!stVal?prev.filter(x=>!ids.includes(x.id)):prev.map(x=>ids.includes(x.id)?{...x,starred:stVal}:x));
+   if(selMail&&ids.includes(selMail.id))setSelMail(x=>x?({...x,starred:stVal}):x);
+  }
   setBz(true);
   try{
    await crm.api('/gmail/messages',{method:'POST',body:{action:'modify',ids,op,...extra}});
    toast.success('Updated');
    if(sel&&ids.includes(sel.id)&&['trash','untrash','delete','archive'].includes(op)){setSel(null);setSelMail(null)}
    loadList();loadLabels();
-  }catch(e){toast.error(e.msg||'Action failed')}
+  }catch(e){toast.error(e.msg||'Action failed');loadList()}
   setBz(false);
+ };
+ const openAddToLabel=async(label,sq='')=>{
+  setAddLblModal({label,items:[],q:sq,selIds:[],ld:true});
+  try{
+   const r=await crm.api(`/gmail/messages?folder=ALL&q=${encodeURIComponent(sq)}`);
+   setAddLblModal(m=>m?({...m,items:r.messages||[],ld:false}):null);
+  }catch(e){toast.error(e.msg||'Failed to load emails');setAddLblModal(m=>m?({...m,ld:false}):null)}
  };
  const saveLabel=async()=>{
   const n=String(lblModal?.name||'').trim();
@@ -85,11 +121,38 @@ export default function Gmail({crm,openNav}){
   setBz(false);
  };
 
+ const addFiles=async fileList=>{
+  const arr=[...(fileList||[])];
+  if(!arr.length)return;
+  const cur=comp?.attachments||[];
+  let total=cur.reduce((s,a)=>s+(a.size||0),0);
+  const next=[];
+  for(const f of arr){
+   if(total+f.size>10*1024*1024){toast.error('Total attachments cannot exceed 10 MB');break}
+   total+=f.size;
+   const data=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result||'').split(',')[1]||'');fr.onerror=rej;fr.readAsDataURL(f)});
+   if(data)next.push({name:f.name||'attachment',type:f.type||'application/octet-stream',size:f.size,data});
+  }
+  if(next.length)setComp(c=>c?({...c,attachments:[...(c.attachments||[]),...next]}):c);
+ };
+
+ const onEditorPaste=e=>{
+  const dt=e.clipboardData;
+  if(!dt)return;
+  if(dt.files?.length){e.preventDefault();addFiles(dt.files);return}
+  const html=dt.getData('text/html');
+  if(html&&/<table[\s>]/i.test(html)){e.preventDefault();document.execCommand('insertHTML',false,cleanTableHtml(html));return}
+  const txt=dt.getData('text/plain');
+  if(txt&&txt.includes('\t')&&txt.includes('\n')){e.preventDefault();document.execCommand('insertHTML',false,tsvToTable(txt))}
+ };
+
  const sendCompose=async(draft=false)=>{
   if(!comp)return;
+  const html=edRef.current?edRef.current.innerHTML:(comp.html||'');
+  const body=edRef.current?edRef.current.innerText:(comp.body||'');
   setBz(draft?'draft':'send');
   try{
-   await crm.api('/gmail/messages',{method:'POST',body:{action:draft?'draft':'send',...comp}});
+   await crm.api('/gmail/messages',{method:'POST',body:{action:draft?'draft':'send',...comp,body,html,attachments:comp.attachments||[]}});
    toast.success(draft?'Saved to Drafts':'Email sent!');
    setComp(null);
    setBz(false);
@@ -122,6 +185,7 @@ export default function Gmail({crm,openNav}){
  </div>;
 
  const initials=(st.name||st.email||'G').slice(0,2).toUpperCase();
+ const activeUserLabel=labels.find(l=>l.id===folder)||null;
  const allPicked=msgs.length>0&&msgs.every(m=>picked.includes(m.id));
  const toggleAll=()=>setPicked(allPicked?[]:msgs.map(m=>m.id));
 
@@ -161,14 +225,14 @@ export default function Gmail({crm,openNav}){
     <div>
      <button type="button" className="gmail-compose" onClick={()=>setComp({to:'',cc:'',subject:'',body:''})}><GIcon d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><span>Compose</span></button>
      <div className="gmail-folders">
-      {FOLDERS.map(([k,l,d])=>{const cnt=counts[k];return <button key={k} type="button" className={'gmail-folder'+(folder===k?' active':'')} onClick={()=>{setFolder(k);setCurTok('');setTokStack([]);setSel(null);setSelMail(null);setPicked([])}}><GIcon d={d}/><span className="flex-1 text-truncate">{l}</span>{cnt>0&&<small className="ms-auto fw-semibold" style={{fontSize:12,opacity:.85}}>{cnt}</small>}</button>})}
+      {FOLDERS.map(([k,l,d])=>{const cnt=counts[k];return <button key={k} type="button" className={'gmail-folder'+(folder===k?' active':'')} onClick={()=>{setFolder(k);setCurTok('');setTokStack([]);setSel(null);setSelMail(null);setPicked([])}}><GIcon d={d}/><span className="gmail-folder-name">{l}</span>{cnt>0&&<small className="gmail-folder-cnt">{cnt}</small>}</button>})}
      </div>
      <div className="d-none d-lg-flex align-items-center justify-content-between mt-3 mb-1 px-2">
       <span className="fw-semibold" style={{fontSize:13,color:'#475569'}}>Labels</span>
       <button type="button" className="btn btn-sm border-0 p-1" onClick={()=>setLblModal({name:''})} title="Create new label" aria-label="New label"><GIcon d="M12 5v14M5 12h14"/></button>
      </div>
      <div className="gmail-folders">
-      {labels.map(lb=>{const cnt=lb.unread||lb.total;return <button key={lb.id} type="button" className={'gmail-folder'+(folder===lb.id?' active':'')} onClick={()=>{setFolder(lb.id);setCurTok('');setTokStack([]);setSel(null);setSelMail(null);setPicked([])}}><GIcon d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01"/><span className="flex-1 text-truncate">{lb.name}</span>{cnt>0&&<small className="ms-auto fw-semibold" style={{fontSize:12,opacity:.85}}>{cnt}</small>}</button>})}
+      {labels.map(lb=>{const cnt=lb.unread||lb.total;return <button key={lb.id} type="button" className={'gmail-folder'+(folder===lb.id?' active':'')} onClick={()=>{setFolder(lb.id);setCurTok('');setTokStack([]);setSel(null);setSelMail(null);setPicked([])}}><GIcon d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01"/><span className="gmail-folder-name">{lb.name}</span>{cnt>0&&<small className="gmail-folder-cnt">{cnt}</small>}</button>})}
       <button type="button" className="gmail-folder d-lg-none" onClick={()=>setLblModal({name:''})}><GIcon d="M12 5v14M5 12h14"/><span>New label</span></button>
      </div>
     </div>
@@ -189,6 +253,7 @@ export default function Gmail({crm,openNav}){
       {!sel&&picked.length>0&&<span className="badge badge-soft-primary">{picked.length} selected</span>}
      </div>
      <div className="d-flex align-items-center gap-1 flex-wrap">
+      {!sel&&activeUserLabel&&<button type="button" className="btn btn-sm btn-primary" onClick={()=>openAddToLabel(activeUserLabel)}><i className="ti ti-plus me-1"/>Add Emails</button>}
       {!sel&&picked.length>0&&<>
        {folder!=='TRASH'&&labels.length>0&&<select className="form-select form-select-sm" style={{width:'auto'}} value="" onChange={e=>{if(e.target.value)modify(picked,'label',{labelId:e.target.value})}}><option value="">+ Label</option>{labels.map(lb=><option key={lb.id} value={lb.id}>{lb.name}</option>)}</select>}
        <button type="button" className="btn btn-sm btn-outline-light text-dark" disabled={bz} onClick={()=>modify(picked,'read')}>Mark Read</button>
@@ -203,14 +268,19 @@ export default function Gmail({crm,openNav}){
     <div className="gmail-body">
      <div className={'gmail-list'+(sel?' has-sel':'')}>
       {ld&&<div style={{display:'grid',placeItems:'center',height:'100%',minHeight:220,color:'#64748b'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span>Loading emails…</span></div></div>}
-      {!ld&&!msgs.length&&<div style={{display:'grid',placeItems:'center',height:'100%',minHeight:220,color:'#64748b'}}>No emails in this folder.</div>}
-      {msgs.map(m=>{const chk=picked.includes(m.id);return <div key={m.id} className={'gmail-row'+(m.unread?' unread':'')+(sel?.id===m.id?' active':'')} onMouseEnter={()=>prefetchMail(m.id)} onTouchStart={()=>prefetchMail(m.id)} onClick={()=>openMail(m)}>
+      {!ld&&!msgs.length&&<div style={{display:'grid',placeItems:'center',height:'100%',minHeight:220,color:'#64748b',padding:24,textAlign:'center'}}>
+       <div>
+        <div className="mb-2">{activeUserLabel?`No emails in "${activeUserLabel.name}" yet.`:'No emails in this folder.'}</div>
+        {activeUserLabel&&<button type="button" className="btn btn-sm btn-primary" onClick={()=>openAddToLabel(activeUserLabel)}><i className="ti ti-plus me-1"/>Add Emails to "{activeUserLabel.name}"</button>}
+       </div>
+      </div>}
+      {msgs.map(m=>{const chk=picked.includes(m.id);const mLabels=labels.filter(l=>(m.labels||[]).includes(l.id));return <div key={m.id} className={'gmail-row'+(m.unread?' unread':'')+(sel?.id===m.id?' active':'')} onMouseEnter={()=>prefetchMail(m.id)} onTouchStart={()=>prefetchMail(m.id)} onClick={()=>openMail(m)}>
         <input type="checkbox" className="form-check-input flex-shrink-0" checked={chk} onClick={e=>e.stopPropagation()} onChange={()=>setPicked(p=>chk?p.filter(x=>x!==m.id):[...p,m.id])}/>
-        <button type="button" className="btn btn-sm border-0 p-0 flex-shrink-0" onClick={e=>{e.stopPropagation();modify([m.id],m.starred?'unstar':'star')}} aria-label="Star"><i className={'ti '+(m.starred?'ti-star-filled text-warning':'ti-star text-muted')}/></button>
+        <button type="button" className="btn btn-sm border-0 p-1 flex-shrink-0" onClick={e=>{e.stopPropagation();modify([m.id],m.starred?'unstar':'star')}} title={m.starred?'Remove star':'Star'} aria-label="Star"><StarIcon filled={!!m.starred}/></button>
         {m.unread&&<span className="gmail-unread-dot" title="Unread"/>}
         <div className="gmail-row-main">
          <span className="gmail-sender">{senderName(m.from)}</span>
-         <span className="gmail-row-subj"><span className="gmail-subj">{decodeHtml(m.subject)}</span><span className="text-muted fw-normal"> — {decodeHtml(m.snippet)}</span></span>
+         <span className="gmail-row-subj">{mLabels.map(l=><span key={l.id} className="badge me-1" style={{fontSize:11,fontWeight:600,background:'#dbeafe',color:'#1e40af',borderRadius:4,padding:'2px 6px'}}>{l.name}</span>)}<span className="gmail-subj">{decodeHtml(m.subject)}</span><span className="text-muted fw-normal"> — {decodeHtml(m.snippet)}</span></span>
          <small className="gmail-date text-muted">{when(m.at)}</small>
         </div>
        </div>})}
@@ -224,6 +294,7 @@ export default function Gmail({crm,openNav}){
          <div className="d-flex align-items-center justify-content-between gap-2 w-100 pb-2 border-bottom">
           <div className="d-flex align-items-center gap-2">
            <button type="button" className="btn btn-sm border-0 p-1 px-2" style={{color:'#1f2937'}} onClick={()=>{setSel(null);setSelMail(null)}} title="Back" aria-label="Back"><GIcon d="M19 12H5M12 19l-7-7 7-7"/></button>
+           <button type="button" className="btn btn-sm border-0 p-1" onClick={()=>modify([selMail.id],selMail.starred?'unstar':'star')} title={selMail.starred?'Remove star':'Star'} aria-label="Star"><StarIcon filled={!!selMail.starred}/></button>
            {folder==='TRASH'
             ?<><button type="button" className="btn btn-sm btn-outline-success" onClick={()=>modify([selMail.id],'untrash')}>Restore</button><button type="button" className="btn btn-sm btn-danger" onClick={()=>modify([selMail.id],'delete')}>Delete Forever</button></>
             :<button type="button" className="btn btn-sm border-0 p-1 px-2 text-danger" onClick={()=>modify([selMail.id],'trash')} title="Move to Bin" aria-label="Bin"><GIcon d="M3 6h18M8 6V4h8v2m1 0v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6h10z"/></button>}
@@ -234,7 +305,10 @@ export default function Gmail({crm,openNav}){
            <button type="button" className="btn btn-sm btn-outline-secondary rounded-pill px-3" style={{color:'#1f2937',borderColor:'#cbd5e1'}} onClick={()=>setComp({to:'',cc:'',subject:'Fwd: '+selMail.subject,body:`\n\n--- Forwarded message ---\nFrom: ${selMail.from}\nDate: ${selMail.date}\n\n${selMail.text||''}`})}><i className="ti ti-corner-up-right me-1"/>Forward</button>
           </div>
          </div>
-         <h4 className="mb-1 mt-1" style={{fontSize:20,fontWeight:500,color:'#1f2937'}}>{decodeHtml(selMail.subject)}</h4>
+         <div className="d-flex align-items-center gap-2 flex-wrap mt-1">
+          <h4 className="mb-0" style={{fontSize:20,fontWeight:500,color:'#1f2937'}}>{decodeHtml(selMail.subject)}</h4>
+          {labels.filter(l=>(selMail.labels||[]).includes(l.id)).map(l=><span key={l.id} className="badge d-inline-flex align-items-center gap-1" style={{fontSize:11.5,fontWeight:600,background:'#dbeafe',color:'#1e40af',borderRadius:4,padding:'3px 7px'}}>{l.name}<button type="button" className="btn-close" style={{fontSize:8}} aria-label={`Remove ${l.name}`} onClick={()=>modify([selMail.id],'unlabel',{labelId:l.id})}/></span>)}
+         </div>
          <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap w-100">
           <div className="d-flex align-items-center gap-2 min-width-0">
            <span className="gmail-avatar-btn" style={{width:38,height:38,fontSize:14,cursor:'default'}}>{senderName(selMail.from).slice(0,2).toUpperCase()}</span>
@@ -259,6 +333,32 @@ export default function Gmail({crm,openNav}){
    </section>
   </div>
 
+  {addLblModal&&<Modal title={`Add Emails to "${addLblModal.label.name}"`} wide onClose={()=>setAddLblModal(null)}>
+   <form className="d-flex gap-2 mb-3" onSubmit={e=>{e.preventDefault();openAddToLabel(addLblModal.label,addLblModal.q)}}>
+    <input className="form-control form-control-sm" placeholder="Search emails to add..." value={addLblModal.q} onChange={e=>setAddLblModal(m=>({...m,q:e.target.value}))}/>
+    <button type="submit" className="btn btn-sm btn-outline-secondary">Search</button>
+   </form>
+   <div style={{maxHeight:340,overflowY:'auto',border:'1px solid #e2e8f0',borderRadius:8}}>
+    {addLblModal.ld&&<div className="p-4 text-center text-muted">Loading emails…</div>}
+    {!addLblModal.ld&&!addLblModal.items.length&&<div className="p-4 text-center text-muted">No emails found.</div>}
+    {!addLblModal.ld&&addLblModal.items.map(m=>{const chk=addLblModal.selIds.includes(m.id);const has=(m.labels||[]).includes(addLblModal.label.id);return <label key={m.id} className="d-flex align-items-center gap-2 px-3 py-2 border-bottom mb-0" style={{cursor:'pointer'}}>
+     <input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setAddLblModal(x=>({...x,selIds:chk?x.selIds.filter(i=>i!==m.id):[...x.selIds,m.id]}))}/>
+     <div className="min-width-0 flex-grow-1">
+      <div className="d-flex justify-content-between gap-2"><span className="fw-semibold text-truncate" style={{fontSize:13}}>{senderName(m.from)}</span><small className="text-muted flex-shrink-0">{when(m.at)}</small></div>
+      <div className="text-truncate text-muted" style={{fontSize:12.5}}>{decodeHtml(m.subject)} — {decodeHtml(m.snippet)}</div>
+     </div>
+     {has&&<span className="badge badge-soft-success">Added</span>}
+    </label>})}
+   </div>
+   <div className="d-flex justify-content-between align-items-center mt-3">
+    <small className="text-muted">{addLblModal.selIds.length} selected</small>
+    <div className="d-flex gap-2">
+     <Btn onClick={()=>setAddLblModal(null)}>Cancel</Btn>
+     <button type="button" className="btn btn-primary" disabled={bz||!addLblModal.selIds.length} onClick={async()=>{await modify(addLblModal.selIds,'label',{labelId:addLblModal.label.id});setAddLblModal(null)}}>{bz?'Adding…':`Add to "${addLblModal.label.name}"`}</button>
+    </div>
+   </div>
+  </Modal>}
+
   {lblModal&&<Modal title="New label" onClose={()=>setLblModal(null)}>
    <Field l="Label name"><input className="form-control" placeholder="e.g. Hot Leads, Clients, Invoices" value={lblModal.name} onChange={e=>setLblModal({name:e.target.value})} autoFocus/></Field>
    <div className="d-flex justify-content-end gap-2">
@@ -279,11 +379,34 @@ export default function Gmail({crm,openNav}){
    <Field l="To"><input className="form-control" placeholder="recipient@example.com" value={comp.to} onChange={e=>setComp(c=>({...c,to:e.target.value}))} autoFocus/></Field>
    <Field l="Cc (optional)"><input className="form-control" placeholder="cc@example.com" value={comp.cc} onChange={e=>setComp(c=>({...c,cc:e.target.value}))}/></Field>
    <Field l="Subject"><input className="form-control" placeholder="Subject" value={comp.subject} onChange={e=>setComp(c=>({...c,subject:e.target.value}))}/></Field>
-   <Field l="Message"><textarea className="form-control" rows={8} placeholder="Write your message..." value={comp.body} onChange={e=>setComp(c=>({...c,body:e.target.value}))}/></Field>
-   <div className="d-flex justify-content-end gap-2">
-    <Btn onClick={()=>setComp(null)}>Discard</Btn>
-    <Btn disabled={!!bz} onClick={()=>sendCompose(true)}>{bz==='draft'?'Saving…':'Save Draft'}</Btn>
-    <button type="button" className="btn btn-primary" disabled={!!bz} onClick={()=>sendCompose(false)}><i className="ti ti-send me-1"/>{bz==='send'?'Sending…':'Send'}</button>
+   <Field l="Message">
+    <div className="gmail-ed-wrap" onDragOver={e=>e.preventDefault()} onDrop={e=>{if(e.dataTransfer?.files?.length){e.preventDefault();addFiles(e.dataTransfer.files)}}}>
+     <div className="gmail-ed-bar">
+      <button type="button" className="btn btn-sm border-0 px-2" title="Bold" onMouseDown={e=>{e.preventDefault();document.execCommand('bold')}}><b>B</b></button>
+      <button type="button" className="btn btn-sm border-0 px-2" title="Italic" onMouseDown={e=>{e.preventDefault();document.execCommand('italic')}}><i>I</i></button>
+      <button type="button" className="btn btn-sm border-0 px-2" title="Underline" onMouseDown={e=>{e.preventDefault();document.execCommand('underline')}}><u>U</u></button>
+      <button type="button" className="btn btn-sm border-0 px-2" title="Bulleted list" onMouseDown={e=>{e.preventDefault();document.execCommand('insertUnorderedList')}}><i className="ti ti-list"/></button>
+      <button type="button" className="btn btn-sm border-0 px-2" title="Insert link" onMouseDown={e=>{e.preventDefault();const u=prompt('Enter URL:');if(u)document.execCommand('createLink',false,u)}}><i className="ti ti-link"/></button>
+      <span className="vr mx-1"/>
+      <button type="button" className="btn btn-sm border-0 px-2 d-inline-flex align-items-center gap-1" onClick={()=>fileRef.current?.click()}><i className="ti ti-paperclip"/><span>Attach files</span></button>
+      <input ref={fileRef} type="file" multiple className="d-none" onChange={e=>{addFiles(e.target.files);e.target.value=''}}/>
+     </div>
+     <div ref={edRef} contentEditable suppressContentEditableWarning className="gmail-editor" data-placeholder="Write your message or paste a Google Sheet / Excel table..." onPaste={onEditorPaste}/>
+    </div>
+    {comp.attachments?.length>0&&<div className="d-flex flex-wrap gap-2 mt-2">
+     {comp.attachments.map((a,i)=><span key={`${a.name}-${i}`} className="badge bg-light text-dark border d-inline-flex align-items-center gap-2 px-2 py-1">
+      <i className="ti ti-paperclip text-primary"/><span className="text-truncate" style={{maxWidth:180}}>{a.name}</span><small className="text-muted">({fmtSize(a.size)})</small>
+      <button type="button" className="btn-close" style={{fontSize:9}} aria-label="Remove" onClick={()=>setComp(c=>({...c,attachments:c.attachments.filter((_,j)=>j!==i)}))}/>
+     </span>)}
+    </div>}
+   </Field>
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    <button type="button" className="btn btn-sm btn-outline-secondary" onClick={()=>fileRef.current?.click()}><i className="ti ti-paperclip me-1"/>Attach</button>
+    <div className="d-flex justify-content-end gap-2 ms-auto">
+     <Btn onClick={()=>setComp(null)}>Discard</Btn>
+     <Btn disabled={!!bz} onClick={()=>sendCompose(true)}>{bz==='draft'?'Saving…':'Save Draft'}</Btn>
+     <button type="button" className="btn btn-primary" disabled={!!bz} onClick={()=>sendCompose(false)}><i className="ti ti-send me-1"/>{bz==='send'?'Sending…':'Send'}</button>
+    </div>
    </div>
   </Modal>}
  </div>;

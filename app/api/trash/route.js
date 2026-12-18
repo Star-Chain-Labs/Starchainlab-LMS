@@ -53,6 +53,7 @@ export const POST = route(async ({ user, body }) => {
           await tx.payment.create({ data: { id: p.id, leadId: s.id, documentId: p.documentId, amount: p.amount, method: p.method || 'Other', note: p.note || '', byId: p.byId || null, byName: p.byName || '', at: new Date(p.at), u: BigInt(now()) } }).catch(() => {});
         }
         await tx.setting.delete({ where: { key } });
+        await tx.setting.deleteMany({ where: { key: { in: [`tombstone:lead:${s.id}`, `tombstone:phone:${s.phone}`] } } });
       });
       return { ok: true };
     }
