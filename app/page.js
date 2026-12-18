@@ -83,7 +83,7 @@ export default function Page(){
  };
  const showTip=(e,text)=>{if(!collapsed||window.innerWidth<992)return;const r=e.currentTarget.getBoundingClientRect();setTip({text,top:r.top+r.height/2})};
  const doLogout=()=>{if(!crm.pending||window.confirm(crm.pending+' change(s) have not been saved to the server yet. Logging out will discard them. Are you sure you want to log out?')){try{localStorage.setItem('crm_last_path',window.location.pathname)}catch{}crm.logout()}};
- return <div className={'main-wrapper'+(resizing?' resizing':'')+(curPg==='waweb'&&!lid?' waweb-page':'')} style={{'--sidenav-width':sideW+'px'}}>
+ return <div className={'main-wrapper'+(resizing?' resizing':'')+(curPg==='waweb'&&!lid?' waweb-page':'')+(curPg==='gmail'&&!lid?' gmail-page':'')} style={{'--sidenav-width':sideW+'px'}}>
   <Toaster/>
   <header className="navbar-header"><div className="page-container topbar-menu"><div className="d-flex align-items-center gap-2 flex-shrink-0"><button className="btn topbar-link d-lg-none" onClick={()=>setNav(true)} aria-label="Menu"><i className="ti ti-menu-deep fs-20"/></button><img src="/logo.png" alt="StarChain Labs" className="crm-header-logo d-lg-none"/></div>
    <HeaderSearch crm={crm} openLead={openLead} go={go}/>

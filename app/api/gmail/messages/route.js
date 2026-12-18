@@ -1,5 +1,5 @@
 import { route } from '@/lib/server/auth';
-import { gmailConfigured, getGmailTokens, disconnectGmail, listMail, readMail, sendMail, modifyMail } from '@/lib/server/gmail';
+import { gmailConfigured, getGmailTokens, saveGmailTokens, disconnectGmail, listMail, readMail, sendMail, modifyMail } from '@/lib/server/gmail';
 import { bad } from '@/lib/server/util';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -7,8 +7,15 @@ export const runtime = 'nodejs';
 export const GET = route(async ({ user, url }) => {
   const action = url.searchParams.get('action');
   if (action === 'status') {
-    const t = await getGmailTokens(user.id);
-    return { configured: gmailConfigured(), connected: !!(t?.access_token || t?.refresh_token), email: t?.email || '' };
+    let t = await getGmailTokens(user.id);
+    if (t?.access_token && !t.pic) {
+      try {
+        const r = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', { headers: { Authorization: `Bearer ${t.access_token}` } });
+        const p = await r.json().catch(() => ({}));
+        if (p?.picture || p?.name) t = await saveGmailTokens(user.id, { email: t.email, name: p.name || '', pic: p.picture || '', tokens: t });
+      } catch {}
+    }
+    return { configured: gmailConfigured(), connected: !!(t?.access_token || t?.refresh_token), email: t?.email || '', name: t?.name || '', pic: t?.pic || '' };
   }
   const id = url.searchParams.get('id');
   if (id) return readMail(user.id, id);
