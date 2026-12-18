@@ -71,15 +71,15 @@ export default function Gmail({crm}){
  };
 
  if(!st)return <div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span className="text-muted">Checking Gmail connection…</span></div></div>;
- if(!st.configured)return <div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)'}}>
-  <i className="ti ti-mail-off fs-1 text-muted mb-2"/>
-  <h5>Gmail OAuth Not Configured</h5>
-  <p className="text-muted" style={{maxWidth:460}}>Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> to your environment variables (with redirect URI <code>{typeof window!=='undefined'?window.location.origin:''}/api/gmail/callback</code>) to connect Gmail.</p>
+ if(!st.configured)return <div style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',textAlign:'center',gap:12,minHeight:'calc(100dvh - 70px)',width:'100%',padding:24,background:'#fff'}}>
+  <i className="ti ti-mail-off fs-1 text-muted"/>
+  <h5 className="mb-0">Gmail OAuth Not Configured</h5>
+  <p className="text-muted mb-0" style={{maxWidth:460}}>Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> to your environment variables (with redirect URI <code>{typeof window!=='undefined'?window.location.origin:''}/api/gmail/callback</code>) to connect Gmail.</p>
  </div>;
- if(!st.connected)return <div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}>
-  <svg width="52" height="52" viewBox="0 0 24 24" className="mb-3"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg>
-  <h5>Connect Your Gmail</h5>
-  <p className="text-muted mb-3">Read Inbox, Starred, Sent, Drafts, Spam, Bin, and compose or reply directly inside CRM.</p>
+ if(!st.connected)return <div style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',textAlign:'center',gap:12,minHeight:'calc(100dvh - 70px)',width:'100%',padding:24,background:'#fff'}}>
+  <svg width="52" height="52" viewBox="0 0 24 24"><path fill="#EA4335" d="M24 5.457v13.909c0 .904-.732 1.636-1.636 1.636h-3.819V11.73L12 16.64l-6.545-4.91v9.273H1.636A1.636 1.636 0 0 1 0 19.366V5.457c0-2.023 2.309-3.178 3.927-1.964L5.455 4.64 12 9.548l6.545-4.91 1.528-1.145C21.69 2.28 24 3.434 24 5.457z"/></svg>
+  <h5 className="mb-0">Connect Your Gmail</h5>
+  <p className="text-muted mb-1" style={{maxWidth:380}}>Read Inbox, Starred, Sent, Drafts, Spam, Bin, and compose or reply directly inside CRM.</p>
   <a href="/api/gmail/auth?mode=connect" className="btn btn-primary"><i className="ti ti-mail me-1"/>Connect Gmail Account</a>
  </div>;
 
