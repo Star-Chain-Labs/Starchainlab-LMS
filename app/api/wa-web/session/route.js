@@ -9,7 +9,7 @@ export const GET=route(async({user})=>({...await sessionState(sessionOf(user.id)
 export const POST=route(async({user,body,url})=>{
  const S=sessionOf(user.id);
  if(body.action==='start')return startSession(S,base(url));
- if(body.action==='logout'){await setAi(user.id,false);return logoutSession(S)}
+ if(body.action==='logout'){await setAi(user.id,false);await logoutSession(S);await startSession(S,base(url)).catch(()=>{});return{ok:true}}
  if(body.action==='ai'){if(body.on)await startSession(S,base(url));await setAi(user.id,!!body.on);return{ok:true}}
  if(body.action==='profile')return updateMyProfile(S,body);
  throw bad('Unknown action')});

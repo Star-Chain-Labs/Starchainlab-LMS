@@ -237,7 +237,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const ringOf=c=>c?(chatColors[c.id]||chatColors[last10(phoneOf(c.id))]||''):'';
  const loadMsgs=useCallback(()=>run(async()=>{const id=selId.current;if(!id)return;const r=await crm.api('/wa-web/messages?chatId='+encodeURIComponent(id));if(selId.current===id)setMsgs(r.messages||[])}),[run]);
 
- useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:4000);return()=>clearInterval(t)},[loadSes,on]);
+ useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:2000);return()=>clearInterval(t)},[loadSes,on]);
  useEffect(()=>{if(!on)return;loadChats();const t=setInterval(loadChats,10000);return()=>clearInterval(t)},[loadChats,on]);
  useEffect(()=>{if(on&&tab==='contacts')run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[]))},[on,tab,run]);
  useEffect(()=>{setMsgs([]);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
@@ -267,7 +267,12 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   return()=>document.removeEventListener('keydown',onEsc);
  },[ctx,msgCtx,emojiOpen,schedOpen,zoomImg,picModal,profModal,chatDel,delModal,nameModal,newChat,grpModal,selMode,replyTo,files,sel]);
 
- const act=async(action,extra)=>{setEr('');setBz(true);if(await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}))){await loadSes()}setBz(false)};
+ const act=async(action,extra)=>{
+  setEr('');setBz(true);
+  if(action==='logout'){setSel(null);setChats([]);setMsgs([]);setSes({configured:true,status:'STARTING',qr:''});try{['waweb_ses','waweb_chats','waweb_colors','waweb_groups','waweb_pins'].forEach(k=>sessionStorage.removeItem(k))}catch{}}
+  if(await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}))){await loadSes()}
+  setBz(false);
+ };
  const openChat=c=>{setSel(c);if(c?.unread)setChats(prev=>prev.map(x=>x.id===c.id?{...x,unread:0}:x))};
 
  const leadByPhone=new Map((crm.leads||[]).map(l=>[last10(l.phone),l]));
@@ -451,15 +456,15 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const selLead=sel?findLead(sel):null;
 
  return <>
-  {er&&<div className="alert alert-warning d-flex justify-content-between m-2">{er}<button className="btn btn-sm border-0" onClick={()=>setEr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
+  {er&&<div className="alert alert-warning m-2" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><span>{er}</span><button className="btn btn-sm border-0 p-1" onClick={()=>setEr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
   {!ses?<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span className="text-muted">Checking connection…</span></div></div>
   :!ses.configured?<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}>WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
-  :!on?<div className="d-flex flex-column justify-content-center align-items-center text-center p-4" style={{minHeight:'calc(100vh - 70px)',background:'#fff'}}>
-    <WhatsAppIcon style={{width:52,height:52,marginBottom:12}}/>
-    <h5>Link your WhatsApp</h5>
-    <p className="text-muted">On your phone, open WhatsApp → Linked devices → Link a device, then scan the QR code.</p>
-    {ses.status==='SCAN_QR_CODE'&&ses.qr?<img src={ses.qr} alt="WhatsApp login QR code" width={264} height={264} style={{background:'#fff',padding:8,borderRadius:8,border:'1px solid #e9edef'}}/>
-    :ses.status==='STARTING'||ses.status==='SCAN_QR_CODE'?<p className="mb-0">Preparing QR code…</p>
+  :!on?<div style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',textAlign:'center',gap:12,minHeight:'calc(100dvh - 70px)',width:'100%',padding:24,background:'#fff'}}>
+    <WhatsAppIcon style={{width:56,height:56}}/>
+    <h5 className="mb-0">Link your WhatsApp</h5>
+    <p className="text-muted mb-1" style={{maxWidth:380}}>On your phone, open WhatsApp → Linked devices → Link a device, then scan the QR code.</p>
+    {ses.status==='SCAN_QR_CODE'&&ses.qr?<img src={ses.qr} alt="WhatsApp login QR code" width={264} height={264} style={{background:'#fff',padding:8,borderRadius:10,border:'1px solid #e9edef',maxWidth:'80vw',height:'auto'}}/>
+    :ses.status==='STARTING'||ses.status==='SCAN_QR_CODE'?<div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8}}><div className="spin"/><p className="text-muted mb-0">Preparing QR code…</p></div>
     :<button className="btn btn-primary" disabled={bz} onClick={()=>act('start')}>Show QR code</button>}
    </div>
   :<div className={'wa-wrap wa-web-full mb-0'+(sel?' has-sel':'')} style={{'--wa-list-w':`${listW}px`}}>
