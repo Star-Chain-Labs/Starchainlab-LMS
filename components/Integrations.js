@@ -20,9 +20,9 @@ export default function Integrations({crm}){
  const run=async(k,t)=>{setBz('r'+k);try{const r=await crm.api('/admin/run',{method:'POST',body:{task:t}});const o=r[t];if(o?.ok!==false){playSync();crm.refresh?.()}setRes(x=>({...x,[k]:o?.ok===false?{ok:false,error:o.error}:{ok:true,detail:'Sync: '+JSON.stringify(o).slice(0,160)}}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Sync failed'}}))}setBz('')};
  const origin=typeof window!=='undefined'?window.location.origin:'';
  return <><PageHead title="Integrations"><Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn></PageHead>{e&&<p className="text-danger fw-medium">{e}</p>}
-  {!rows?<div className="center" style={{minHeight:'45vh'}}><div className="spin"/></div>:<div className="row g-3">{waSes&&<div className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+  {!rows?<div className="center" style={{minHeight:'45vh'}}><div className="spin"/></div>:<div className="row g-3">{waSes&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
   <div>
-   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.configured?'Not linked':'Not configured'}</span></div>
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.configured?'Not linked':'Not configured'}</span></div>
    {waSes.status==='WORKING'&&<small className="text-muted d-block mb-2">Connected: {waSes.me?.name||'WhatsApp'} {waSes.me?.phone?'+'+waSes.me.phone:''}</small>}
    <div>
     <div className="form-check form-switch mb-1"><input className="form-check-input" type="checkbox" role="switch" id="waweb-ai" checked={!!waSes.ai} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai',{on:ev.target.checked})}/><label className="form-check-label fw-medium" htmlFor="waweb-ai">AI auto-reply for my leads</label>{waSes.aiNight&&!waSes.ai&&<span className="badge badge-soft-success ms-2">Auto ON (7 PM – 10 AM IST)</span>}</div>
@@ -35,9 +35,9 @@ export default function Integrations({crm}){
    <a className="btn btn-sm btn-outline-primary" style={{whiteSpace:'nowrap',border:'1px solid #2563eb',color:'#2563eb'}} href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
   </div>
  </div></div></div>}
- {gm&&<div className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+ {gm&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
   <div>
-   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Gmail (Full Inbox & Login)</h5><span className={'badge badge-soft-'+(gm.connected?'success':'warning')}>{gm.connected?'Connected':gm.configured?'Not connected':'Needs OAuth keys'}</span></div>
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Gmail (Full Inbox & Login)</h5><span className={'badge badge-soft-'+(gm.connected?'success':'warning')}>{gm.connected?'Connected':gm.configured?'Not connected':'Needs OAuth keys'}</span></div>
    {!gm.configured&&<small className="text-muted d-block mb-2">Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> in Vercel env vars.</small>}
    {gm.connected&&<small className="text-muted d-block mb-2">Connected: <b>{gm.email}</b></small>}
   </div>
@@ -46,26 +46,26 @@ export default function Integrations({crm}){
    {gm.connected&&<Btn i="logout" disabled={!!bz} onClick={async()=>{await crm.api('/gmail/messages',{method:'POST',body:{action:'disconnect'}});ld()}}>Disconnect Gmail</Btn>}
   </div>
  </div></div></div>}
- {totp&&<div className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+ {totp&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
   <div>
-   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">Microsoft Authenticator (2FA Login)</h5><span className={'badge badge-soft-'+(totp.enabled?'success':'secondary')}>{totp.enabled?'Enabled':'Off'}</span></div>
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Microsoft Authenticator (2FA Login)</h5><span className={'badge badge-soft-'+(totp.enabled?'success':'secondary')}>{totp.enabled?'Enabled':'Off'}</span></div>
    {totp.enabled?<p className="text-muted mb-0">You can sign in using your email + 6-digit Microsoft Authenticator code.</p>
    :<><small className="text-muted d-block mb-2">Scan in Microsoft Authenticator app, then enter the 6-digit code:</small>
-    {totp.qr&&<div className="d-flex align-items-center gap-3 mb-2 flex-wrap"><img src={totp.qr} alt="Authenticator QR" width={110} height={110} className="border rounded p-1 bg-white"/><div><small className="text-muted d-block">Secret key:</small><code>{totp.secret}</code></div></div>}
-    <div className="d-flex gap-2"><input className="form-control form-control-sm" style={{maxWidth:140}} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={e=>setTotpCode(e.target.value.replace(/\D/g,''))}/><button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={enableTotp}>Verify & Enable</button></div></>}
+    {totp.qr&&<div className="d-flex align-items-center gap-3 mb-2 flex-wrap"><img src={totp.qr} alt="Authenticator QR" width={110} height={110} className="border rounded p-1 bg-white"/><div className="min-width-0"><small className="text-muted d-block">Secret key:</small><code style={{wordBreak:'break-all'}}>{totp.secret}</code></div></div>}
+    <div className="d-flex gap-2 flex-wrap"><input className="form-control form-control-sm" style={{maxWidth:140}} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={e=>setTotpCode(e.target.value.replace(/\D/g,''))}/><button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={enableTotp}>Verify & Enable</button></div></>}
   </div>
   {totp.enabled&&<div className="pt-2 border-top"><Btn i="shield-off" disabled={!!bz} onClick={disableTotp}>Disable Authenticator</Btn></div>}
- </div></div></div>}{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3"><div>
-   <div className="d-flex justify-content-between align-items-center mb-2"><h5 className="mb-0">{r.name}</h5><span className={'badge badge-soft-'+(r.connected?'success':'warning')}>{r.connected?'Connected':'Not connected'}</span></div>
-   {!r.connected&&<small className="text-muted d-block mb-2">Missing in .env: <code>{r.missing.join(', ')}</code></small>}
+ </div></div></div>}{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3"><div>
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">{r.name}</h5><span className={'badge badge-soft-'+(r.connected?'success':'warning')}>{r.connected?'Connected':'Not connected'}</span></div>
+   {!r.connected&&<small className="text-muted d-block mb-2" style={{wordBreak:'break-word'}}>Missing in .env: <code>{r.missing.join(', ')}</code></small>}
    {r.key==='whatsapp'&&<div className="mb-2">
-    <small className="text-muted d-block mb-1">Webhook URL: <code>{origin}/api/webhooks/whatsapp</code> (fields: messages, smb_message_echoes)</small>
+    <small className="text-muted d-block mb-1" style={{wordBreak:'break-all'}}>Webhook URL: <code>{origin}/api/webhooks/whatsapp</code> (fields: messages, smb_message_echoes)</small>
     <div className="form-check d-flex align-items-center gap-2 mb-1" style={{paddingLeft:0}}><input id="au-exowa" type="checkbox" checked={autoWa} disabled={!r.connected} onChange={ev=>toggleAutoWa(ev.target.checked)} style={{width:18,height:18,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:r.connected?'pointer':'not-allowed',opacity:r.connected?1:0.5}}/><label className="form-check-label mb-0" htmlFor="au-exowa" style={{cursor:r.connected?'pointer':'not-allowed'}}>Auto-reply on WhatsApp during business hours too</label></div>
     <div className="form-check d-flex align-items-center gap-2 mb-2" style={{paddingLeft:0}}><input id="au-afterwa" type="checkbox" checked={winCfg.afterHoursWaEnabled} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaEnabled:ev.target.checked}))} style={{width:18,height:18,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:'pointer'}}/><label className="form-check-label mb-0" htmlFor="au-afterwa" style={{cursor:'pointer'}}>After-hours WhatsApp AI chat ({winCfg.callWindowEnd}–{winCfg.callWindowStart} IST)</label></div>
     <div className="row g-2 mb-2">
-     <div className="col-6"><input className="form-control form-control-sm" placeholder="Template name (e.g. hello_world)" value={winCfg.afterHoursWaTemplate} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaTemplate:ev.target.value}))}/></div>
-     <div className="col-3"><input className="form-control form-control-sm" placeholder="Lang (en)" value={winCfg.afterHoursWaLang} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaLang:ev.target.value}))}/></div>
-     <div className="col-3"><button type="button" className="btn btn-sm btn-outline-primary w-100" disabled={!!bz} onClick={saveExotelCfg}>Save</button></div>
+     <div className="col-12 col-sm-6"><input className="form-control form-control-sm" placeholder="Template name (e.g. hello_world)" value={winCfg.afterHoursWaTemplate} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaTemplate:ev.target.value}))}/></div>
+     <div className="col-6 col-sm-3"><input className="form-control form-control-sm" placeholder="Lang (en)" value={winCfg.afterHoursWaLang} onChange={ev=>setWinCfg(w=>({...w,afterHoursWaLang:ev.target.value}))}/></div>
+     <div className="col-6 col-sm-3"><button type="button" className="btn btn-sm btn-outline-primary w-100" style={{border:'1px solid #2563eb',color:'#2563eb'}} disabled={!!bz} onClick={saveExotelCfg}>Save</button></div>
     </div>
    </div>}
    {r.key==='sheet'&&<div className="mb-2">
@@ -79,11 +79,11 @@ export default function Integrations({crm}){
      <div className="col-6"><small className="text-muted d-block">End (IST)</small><input type="time" className="form-control form-control-sm" value={winCfg.callWindowEnd} onChange={ev=>setWinCfg(w=>({...w,callWindowEnd:ev.target.value}))}/></div>
     </div>
     <div className="row g-2 mb-2">
-     {['SALES_1','SALES_2','SALES_3','SALES_4'].map((k,i)=><div key={k} className="col-6"><input className="form-control form-control-sm" placeholder={`${k} (10-digit)`} value={sales[k]} onChange={ev=>setSales(s=>({...s,[k]:ev.target.value}))}/></div>)}
+     {['SALES_1','SALES_2','SALES_3','SALES_4'].map((k,i)=><div key={k} className="col-12 col-sm-6"><input className="form-control form-control-sm" placeholder={`${k} (10-digit)`} value={sales[k]} onChange={ev=>setSales(s=>({...s,[k]:ev.target.value}))}/></div>)}
     </div>
     <div className="d-flex gap-2 flex-wrap align-items-center">
      <button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={saveExotelCfg}>{bz==='save_exo'?'Saving…':'Save Sales Numbers'}</button>
-     <input className="form-control form-control-sm" style={{maxWidth:155}} placeholder="Test call number" value={testNum} onChange={ev=>setTestNum(ev.target.value)}/>
+     <input className="form-control form-control-sm flex-grow-1" style={{minWidth:140,maxWidth:190}} placeholder="Test call number" value={testNum} onChange={ev=>setTestNum(ev.target.value)}/>
      <button type="button" className="btn btn-sm btn-success" disabled={testBz||!r.connected} onClick={runTestCall}><i className="ti ti-phone-call me-1"/>{testBz?'Calling…':'Test Call'}</button>
     </div>
    </div>}

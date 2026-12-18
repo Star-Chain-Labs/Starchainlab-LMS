@@ -238,7 +238,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    setSetModal(null);loadSes();
   }catch(e){toast.error(e.msg||'Failed to update profile');setSetModal(s=>s?{...s,saving:false}:null)}
  };
- const run=useCallback(async(fn)=>{try{await fn();return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
+ const run=useCallback(async(fn)=>{try{await fn();setEr('');return true}catch(e){setEr(e.msg||'Something went wrong');return false}},[]);
  const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}}),[run]);
  const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=(r.chats||[]).map(c=>c.id===selId.current?{...c,unread:0}:c),cols=r.colors||{},grps=r.groups||[],pns=r.pins||[];setChats(cs);setChatColors(cols);setChatGroups(grps);setPins(pns);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols));sessionStorage.setItem('waweb_groups',JSON.stringify(grps));sessionStorage.setItem('waweb_pins',JSON.stringify(pns))}catch{}}),[run]);
  const togglePin=async cid=>{try{const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'pin',chatId:cid}});if(Array.isArray(r.pins)){setPins(r.pins);try{sessionStorage.setItem('waweb_pins',JSON.stringify(r.pins))}catch{}toast.success(r.pins.includes(cid)?'Chat pinned':'Chat unpinned')}}catch(e){toast.error(e.msg||'Failed')}};

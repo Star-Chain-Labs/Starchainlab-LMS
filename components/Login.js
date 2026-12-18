@@ -6,7 +6,7 @@ export default function Login({crm}){
  useEffect(()=>{
   if(typeof window==='undefined')return;
   const ge=new URLSearchParams(window.location.search).get('gmail_err');
-  if(ge)setEr(ge);
+  if(ge){setEr(ge);try{window.history.replaceState(null,'',window.location.pathname)}catch{}}
  },[]);
  const go=async ev=>{
   ev.preventDefault();
