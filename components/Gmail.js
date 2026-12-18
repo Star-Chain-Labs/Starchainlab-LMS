@@ -213,26 +213,38 @@ export default function Gmail({crm,openNav}){
       :!selMail?<div style={{display:'grid',placeItems:'center',height:'100%',minHeight:220,color:'#64748b'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span>Loading email…</span></div></div>
       :<div className="gmail-read-inner">
         <div className="gmail-read-head">
-         <div className="min-width-0" style={{flex:'1 1 240px'}}>
-          <div className="d-flex align-items-center gap-2 mb-1">
-           <button type="button" className="btn btn-sm btn-outline-light text-dark p-1 px-2" onClick={()=>{setSel(null);setSelMail(null)}} title="Back" aria-label="Back"><i className="ti ti-arrow-left"/></button>
-           <h5 className="mb-0 text-truncate">{decodeHtml(selMail.subject)}</h5>
+         <div className="d-flex align-items-center justify-content-between gap-2 w-100 pb-2 border-bottom">
+          <div className="d-flex align-items-center gap-2">
+           <button type="button" className="btn btn-sm border-0 p-1 px-2" style={{color:'#1f2937'}} onClick={()=>{setSel(null);setSelMail(null)}} title="Back" aria-label="Back"><GIcon d="M19 12H5M12 19l-7-7 7-7"/></button>
+           {folder==='TRASH'
+            ?<><button type="button" className="btn btn-sm btn-outline-success" onClick={()=>modify([selMail.id],'untrash')}>Restore</button><button type="button" className="btn btn-sm btn-danger" onClick={()=>modify([selMail.id],'delete')}>Delete Forever</button></>
+            :<button type="button" className="btn btn-sm border-0 p-1 px-2 text-danger" onClick={()=>modify([selMail.id],'trash')} title="Move to Bin" aria-label="Bin"><GIcon d="M3 6h18M8 6V4h8v2m1 0v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6h10z"/></button>}
+           {labels.length>0&&<select className="form-select form-select-sm" style={{width:'auto'}} value="" onChange={e=>{if(e.target.value)modify([selMail.id],'label',{labelId:e.target.value})}}><option value="">+ Label</option>{labels.map(lb=><option key={lb.id} value={lb.id}>{lb.name}</option>)}</select>}
           </div>
-          <small className="text-muted d-block"><b>From:</b> {selMail.from}</small>
-          <small className="text-muted d-block"><b>To:</b> {selMail.to} · {selMail.date}</small>
+          <div className="gmail-read-actions">
+           <button type="button" className="btn btn-sm btn-outline-secondary rounded-pill px-3" style={{color:'#1f2937',borderColor:'#cbd5e1'}} onClick={()=>setComp({to:selMail.from,cc:'',subject:selMail.subject.startsWith('Re:')?selMail.subject:'Re: '+selMail.subject,body:`\n\n--- On ${selMail.date}, ${selMail.from} wrote:\n${selMail.text||''}`,threadId:selMail.threadId,inReplyTo:selMail.messageId})}><i className="ti ti-corner-up-left me-1"/>Reply</button>
+           <button type="button" className="btn btn-sm btn-outline-secondary rounded-pill px-3" style={{color:'#1f2937',borderColor:'#cbd5e1'}} onClick={()=>setComp({to:'',cc:'',subject:'Fwd: '+selMail.subject,body:`\n\n--- Forwarded message ---\nFrom: ${selMail.from}\nDate: ${selMail.date}\n\n${selMail.text||''}`})}><i className="ti ti-corner-up-right me-1"/>Forward</button>
+          </div>
          </div>
-         <div className="gmail-read-actions">
-          <button type="button" className="btn btn-sm btn-primary" onClick={()=>setComp({to:selMail.from,cc:'',subject:selMail.subject.startsWith('Re:')?selMail.subject:'Re: '+selMail.subject,body:`\n\n--- On ${selMail.date}, ${selMail.from} wrote:\n${selMail.text||''}`,threadId:selMail.threadId,inReplyTo:selMail.messageId})}><i className="ti ti-corner-up-left me-1"/>Reply</button>
-          <button type="button" className="btn btn-sm btn-outline-light text-dark" onClick={()=>setComp({to:'',cc:'',subject:'Fwd: '+selMail.subject,body:`\n\n--- Forwarded message ---\nFrom: ${selMail.from}\nDate: ${selMail.date}\n\n${selMail.text||''}`})}><i className="ti ti-corner-up-right me-1"/>Forward</button>
-          {labels.length>0&&<select className="form-select form-select-sm" style={{width:'auto'}} value="" onChange={e=>{if(e.target.value)modify([selMail.id],'label',{labelId:e.target.value})}}><option value="">Label</option>{labels.map(lb=><option key={lb.id} value={lb.id}>{lb.name}</option>)}</select>}
-          {folder==='TRASH'
-           ?<><button type="button" className="btn btn-sm btn-outline-success" onClick={()=>modify([selMail.id],'untrash')}>Restore</button><button type="button" className="btn btn-sm btn-danger" onClick={()=>modify([selMail.id],'delete')}>Delete Forever</button></>
-           :<button type="button" className="btn btn-sm btn-outline-danger" style={{border:'1px solid #dc2626',color:'#dc2626'}} onClick={()=>modify([selMail.id],'trash')} title="Move to Bin"><i className="ti ti-trash"/></button>}
+         <h4 className="mb-1 mt-1" style={{fontSize:20,fontWeight:500,color:'#1f2937'}}>{decodeHtml(selMail.subject)}</h4>
+         <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap w-100">
+          <div className="d-flex align-items-center gap-2 min-width-0">
+           <span className="gmail-avatar-btn" style={{width:38,height:38,fontSize:14,cursor:'default'}}>{senderName(selMail.from).slice(0,2).toUpperCase()}</span>
+           <div className="min-width-0">
+            <div className="fw-semibold text-truncate" style={{color:'#1f2937'}}>{senderName(selMail.from)} <small className="text-muted fw-normal">{selMail.from.match(/<([^>]+)>/)?.[0]||''}</small></div>
+            <small className="text-muted d-block text-truncate">to {selMail.to||'me'}</small>
+           </div>
+          </div>
+          <small className="text-muted flex-shrink-0">{selMail.date}</small>
          </div>
         </div>
         {selMail.files?.length>0&&<div className="d-flex gap-2 flex-wrap mb-3">{selMail.files.map(f=><span key={f.id} className="badge badge-soft-info"><i className="ti ti-paperclip me-1"/>{f.name}</span>)}</div>}
-        {selMail.html?<iframe title="Email content" sandbox="allow-same-origin" className="gmail-iframe" srcDoc={selMail.html}/>
-        :<pre className="mb-0" style={{whiteSpace:'pre-wrap',fontFamily:'inherit',fontSize:14}}>{selMail.text||'(Empty message)'}</pre>}
+        {selMail.html?<iframe title="Email content" sandbox="allow-same-origin" className="gmail-iframe" srcDoc={`<style>html,body{margin:0;padding:4px 0;background:#fff!important}body>table,body>div{max-width:100%!important}</style>${selMail.html}`}/>
+        :<pre className="mb-3" style={{whiteSpace:'pre-wrap',fontFamily:'inherit',fontSize:14}}>{selMail.text||'(Empty message)'}</pre>}
+        <div className="d-flex align-items-center gap-2 pt-3 mt-2 border-top flex-wrap">
+         <button type="button" className="btn btn-sm btn-outline-secondary rounded-pill px-3" style={{color:'#1f2937',borderColor:'#cbd5e1'}} onClick={()=>setComp({to:selMail.from,cc:'',subject:selMail.subject.startsWith('Re:')?selMail.subject:'Re: '+selMail.subject,body:`\n\n--- On ${selMail.date}, ${selMail.from} wrote:\n${selMail.text||''}`,threadId:selMail.threadId,inReplyTo:selMail.messageId})}><i className="ti ti-corner-up-left me-1"/>Reply</button>
+         <button type="button" className="btn btn-sm btn-outline-secondary rounded-pill px-3" style={{color:'#1f2937',borderColor:'#cbd5e1'}} onClick={()=>setComp({to:'',cc:'',subject:'Fwd: '+selMail.subject,body:`\n\n--- Forwarded message ---\nFrom: ${selMail.from}\nDate: ${selMail.date}\n\n${selMail.text||''}`})}><i className="ti ti-corner-up-right me-1"/>Forward</button>
+        </div>
        </div>}
      </div>
     </div>
