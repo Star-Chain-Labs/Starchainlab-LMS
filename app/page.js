@@ -58,7 +58,7 @@ export default function Page(){
    }
   }catch{}
  },[crm.loading,crm.needLogin]);
- if(crm.loading)return <><Toaster/><div className="crm-login"><div className="d-flex flex-column align-items-center gap-3 p-4"><img src="/logo.png" alt="StarChain Labs" className="crm-login-logo"/><div className="spin"/><small className="text-muted fw-medium">Loading…</small></div></div></>;
+ if(crm.loading)return <><Toaster/><div className="crm-login crm-boot" style={{minHeight:'100dvh',width:'100%',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:14,padding:24,textAlign:'center'}}><img src="/logo.png" alt="StarChain Labs" className="crm-login-logo"/><div className="spin"/><small className="text-muted fw-medium">Loading…</small></div></>;
  if(crm.needLogin)return <><Toaster/><Login crm={crm}/></>;
  const adm=crm.isAdmin,menu=NAV.filter(n=>adm||!['users','adreport','integrations'].includes(n[0])).filter(n=>USE_API||!['users','inbox','adreport','integrations','waweb'].includes(n[0]));
  const curPg=menu.some(m=>m[0]===pg)?pg:'dashboard';
