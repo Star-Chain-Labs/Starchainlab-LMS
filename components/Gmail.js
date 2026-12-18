@@ -122,6 +122,8 @@ export default function Gmail({crm,openNav}){
  </div>;
 
  const initials=(st.name||st.email||'G').slice(0,2).toUpperCase();
+ const allPicked=msgs.length>0&&msgs.every(m=>picked.includes(m.id));
+ const toggleAll=()=>setPicked(allPicked?[]:msgs.map(m=>m.id));
 
  return <div className="gmail-shell" onClick={()=>profOpen&&setProfOpen(false)}>
   <header className="gmail-top">
@@ -159,14 +161,14 @@ export default function Gmail({crm,openNav}){
     <div>
      <button type="button" className="gmail-compose" onClick={()=>setComp({to:'',cc:'',subject:'',body:''})}><GIcon d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/><span>Compose</span></button>
      <div className="gmail-folders">
-      {FOLDERS.map(([k,l,d])=>{const cnt=counts[k];return <button key={k} type="button" className={'gmail-folder'+(folder===k?' active':'')} onClick={()=>{setFolder(k);setCurTok('');setTokStack([]);setSel(null);setSelMail(null)}}><GIcon d={d}/><span className="flex-1 text-truncate">{l}</span>{cnt>0&&<small className="ms-auto fw-semibold" style={{fontSize:12,opacity:.85}}>{cnt}</small>}</button>})}
+      {FOLDERS.map(([k,l,d])=>{const cnt=counts[k];return <button key={k} type="button" className={'gmail-folder'+(folder===k?' active':'')} onClick={()=>{setFolder(k);setCurTok('');setTokStack([]);setSel(null);setSelMail(null);setPicked([])}}><GIcon d={d}/><span className="flex-1 text-truncate">{l}</span>{cnt>0&&<small className="ms-auto fw-semibold" style={{fontSize:12,opacity:.85}}>{cnt}</small>}</button>})}
      </div>
      <div className="d-none d-lg-flex align-items-center justify-content-between mt-3 mb-1 px-2">
       <span className="fw-semibold" style={{fontSize:13,color:'#475569'}}>Labels</span>
       <button type="button" className="btn btn-sm border-0 p-1" onClick={()=>setLblModal({name:''})} title="Create new label" aria-label="New label"><GIcon d="M12 5v14M5 12h14"/></button>
      </div>
      <div className="gmail-folders">
-      {labels.map(lb=>{const cnt=lb.unread||lb.total;return <button key={lb.id} type="button" className={'gmail-folder'+(folder===lb.id?' active':'')} onClick={()=>{setFolder(lb.id);setCurTok('');setTokStack([]);setSel(null);setSelMail(null)}}><GIcon d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01"/><span className="flex-1 text-truncate">{lb.name}</span>{cnt>0&&<small className="ms-auto fw-semibold" style={{fontSize:12,opacity:.85}}>{cnt}</small>}</button>})}
+      {labels.map(lb=>{const cnt=lb.unread||lb.total;return <button key={lb.id} type="button" className={'gmail-folder'+(folder===lb.id?' active':'')} onClick={()=>{setFolder(lb.id);setCurTok('');setTokStack([]);setSel(null);setSelMail(null);setPicked([])}}><GIcon d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01"/><span className="flex-1 text-truncate">{lb.name}</span>{cnt>0&&<small className="ms-auto fw-semibold" style={{fontSize:12,opacity:.85}}>{cnt}</small>}</button>})}
       <button type="button" className="gmail-folder d-lg-none" onClick={()=>setLblModal({name:''})}><GIcon d="M12 5v14M5 12h14"/><span>New label</span></button>
      </div>
     </div>
@@ -178,16 +180,22 @@ export default function Gmail({crm,openNav}){
 
    <section className="gmail-main">
     <div className="gmail-bar">
-     <div className="d-flex align-items-center gap-2">
+     <div className="d-flex align-items-center gap-2 flex-wrap">
+      {!sel&&msgs.length>0&&<label className="d-inline-flex align-items-center gap-2 mb-0" style={{cursor:'pointer'}}>
+       <input type="checkbox" className="form-check-input mt-0" checked={allPicked} ref={el=>{if(el)el.indeterminate=picked.length>0&&!allPicked}} onChange={toggleAll} aria-label="Select all"/>
+       {picked.length>0&&<span className="small fw-semibold text-primary">{allPicked?'Deselect All':'Select All'}</span>}
+      </label>}
       <span className="fw-semibold text-dark">{FOLDERS.find(f=>f[0]===folder)?.[1]||labels.find(l=>l.id===folder)?.name||'Inbox'}</span>
-      {picked.length>0&&<span className="badge badge-soft-primary">{picked.length} selected</span>}
+      {!sel&&picked.length>0&&<span className="badge badge-soft-primary">{picked.length} selected</span>}
      </div>
      <div className="d-flex align-items-center gap-1 flex-wrap">
-      {picked.length>0&&<>
-       {labels.length>0&&<select className="form-select form-select-sm" style={{width:'auto'}} value="" onChange={e=>{if(e.target.value)modify(picked,'label',{labelId:e.target.value})}}><option value="">+ Label</option>{labels.map(lb=><option key={lb.id} value={lb.id}>{lb.name}</option>)}</select>}
-       <button type="button" className="btn btn-sm btn-outline-light text-dark" onClick={()=>modify(picked,'read')}>Mark Read</button>
-       <button type="button" className="btn btn-sm btn-outline-light text-dark" onClick={()=>modify(picked,'archive')}>Archive</button>
-       <button type="button" className="btn btn-sm btn-outline-danger" style={{border:'1px solid #dc2626',color:'#dc2626'}} onClick={()=>modify(picked,folder==='TRASH'?'delete':'trash')}>{folder==='TRASH'?'Delete Forever':'Bin'}</button>
+      {!sel&&picked.length>0&&<>
+       {folder!=='TRASH'&&labels.length>0&&<select className="form-select form-select-sm" style={{width:'auto'}} value="" onChange={e=>{if(e.target.value)modify(picked,'label',{labelId:e.target.value})}}><option value="">+ Label</option>{labels.map(lb=><option key={lb.id} value={lb.id}>{lb.name}</option>)}</select>}
+       <button type="button" className="btn btn-sm btn-outline-light text-dark" disabled={bz} onClick={()=>modify(picked,'read')}>Mark Read</button>
+       {folder==='TRASH'
+        ?<button type="button" className="btn btn-sm btn-outline-success" disabled={bz} onClick={()=>modify(picked,'untrash')}>Restore Selected</button>
+        :<button type="button" className="btn btn-sm btn-outline-light text-dark" disabled={bz} onClick={()=>modify(picked,'archive')}>Archive</button>}
+       <button type="button" className="btn btn-sm btn-outline-danger" style={{border:'1px solid #dc2626',color:'#dc2626'}} disabled={bz} onClick={()=>modify(picked,folder==='TRASH'?'delete':'trash')}>{folder==='TRASH'?'Delete Forever':'Bin'}</button>
       </>}
       <button type="button" className="btn btn-sm btn-outline-danger d-lg-none" style={{border:'1px solid #dc2626',color:'#dc2626'}} onClick={()=>setDiscModal(true)}>Disconnect</button>
      </div>
@@ -200,10 +208,10 @@ export default function Gmail({crm,openNav}){
         <input type="checkbox" className="form-check-input flex-shrink-0" checked={chk} onClick={e=>e.stopPropagation()} onChange={()=>setPicked(p=>chk?p.filter(x=>x!==m.id):[...p,m.id])}/>
         <button type="button" className="btn btn-sm border-0 p-0 flex-shrink-0" onClick={e=>{e.stopPropagation();modify([m.id],m.starred?'unstar':'star')}} aria-label="Star"><i className={'ti '+(m.starred?'ti-star-filled text-warning':'ti-star text-muted')}/></button>
         {m.unread&&<span className="gmail-unread-dot" title="Unread"/>}
-        <div className="min-width-0 flex-1 d-flex flex-column flex-md-row align-items-md-center gap-1 gap-md-3">
-         <span className="gmail-sender text-truncate" style={{minWidth:150,maxWidth:220}}>{senderName(m.from)}</span>
-         <span className="text-truncate flex-1"><span className="gmail-subj">{decodeHtml(m.subject)}</span><span className="text-muted fw-normal"> — {decodeHtml(m.snippet)}</span></span>
-         <small className="gmail-date text-muted flex-shrink-0">{when(m.at)}</small>
+        <div className="gmail-row-main">
+         <span className="gmail-sender">{senderName(m.from)}</span>
+         <span className="gmail-row-subj"><span className="gmail-subj">{decodeHtml(m.subject)}</span><span className="text-muted fw-normal"> — {decodeHtml(m.snippet)}</span></span>
+         <small className="gmail-date text-muted">{when(m.at)}</small>
         </div>
        </div>})}
       {(tokStack.length>0||nextTok)&&<div className="p-2 d-flex justify-content-between border-top"><button type="button" className="btn btn-sm btn-outline-light text-dark" disabled={!tokStack.length} onClick={()=>{const prev=tokStack[tokStack.length-1]||'';setTokStack(s=>s.slice(0,-1));setCurTok(prev)}}>Previous</button><button type="button" className="btn btn-sm btn-outline-light text-dark" disabled={!nextTok} onClick={()=>{setTokStack(s=>[...s,curTok]);setCurTok(nextTok)}}>Next</button></div>}
