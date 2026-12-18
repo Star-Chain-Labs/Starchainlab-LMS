@@ -65,14 +65,14 @@ export default function Gmail({crm,openNav}){
 
  const sendCompose=async(draft=false)=>{
   if(!comp)return;
-  setBz(true);
+  setBz(draft?'draft':'send');
   try{
    await crm.api('/gmail/messages',{method:'POST',body:{action:draft?'draft':'send',...comp}});
    toast.success(draft?'Saved to Drafts':'Email sent!');
    setComp(null);
-   await loadList();
-  }catch(e){toast.error(e.msg||'Failed to send')}
-  setBz(false);
+   setBz(false);
+   loadList();
+  }catch(e){toast.error(e.msg||'Failed to send');setBz(false)}
  };
 
  const doDisconnect=async()=>{
@@ -219,8 +219,8 @@ export default function Gmail({crm,openNav}){
    <Field l="Message"><textarea className="form-control" rows={8} placeholder="Write your message..." value={comp.body} onChange={e=>setComp(c=>({...c,body:e.target.value}))}/></Field>
    <div className="d-flex justify-content-end gap-2">
     <Btn onClick={()=>setComp(null)}>Discard</Btn>
-    <Btn disabled={bz} onClick={()=>sendCompose(true)}>Save Draft</Btn>
-    <button type="button" className="btn btn-primary" disabled={bz} onClick={()=>sendCompose(false)}><i className="ti ti-send me-1"/>{bz?'Sending…':'Send'}</button>
+    <Btn disabled={!!bz} onClick={()=>sendCompose(true)}>{bz==='draft'?'Saving…':'Save Draft'}</Btn>
+    <button type="button" className="btn btn-primary" disabled={!!bz} onClick={()=>sendCompose(false)}><i className="ti ti-send me-1"/>{bz==='send'?'Sending…':'Send'}</button>
    </div>
   </Modal>}
  </div>;
