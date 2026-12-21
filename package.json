@@ -6,6 +6,8 @@
     "dev": "next dev -H 0.0.0.0",
     "build": "prisma generate && next build",
     "start": "next start -H 0.0.0.0",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "ws": "node server/voicebot-ws.mjs",
     "test": "node --test tests/whatsapp.test.mjs tests/calls.test.mjs tests/meta-sheet.test.mjs",
     "postinstall": "prisma generate",
@@ -19,7 +21,7 @@
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.6.1",
     "jspdf": "^4.2.1",
-    "next": "^14.2.35",
+    "next": "^15.5.31",
     "nodemailer": "^10.6.6",
     "qrcode": "^1.5.4",
     "react": "18.3.1",
@@ -27,7 +29,9 @@
     "ws": "^8.23.3"
   },
   "devDependencies": {
-    "prisma": "^6.19.0"
+    "@opennextjs/cloudflare": "^1.21.2",
+    "prisma": "^6.19.0",
+    "wrangler": "^4.176.0"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
