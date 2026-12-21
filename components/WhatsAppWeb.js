@@ -284,8 +284,10 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const act=async(action,extra)=>{
   setEr('');setBz(true);
   if(action==='logout'){setSel(null);setChats([]);setMsgs([]);setSes({configured:true,status:'STARTING',qr:''});try{['waweb_ses','waweb_chats','waweb_colors','waweb_groups','waweb_pins'].forEach(k=>sessionStorage.removeItem(k))}catch{}}
-  if(await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}))){await loadSes()}
+  const ok=await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}));
+  if(ok)await loadSes();
   setBz(false);
+  return ok;
  };
  const openChat=c=>{setSel(c);if(c?.unread)setChats(prev=>prev.map(x=>x.id===c.id?{...x,unread:0}:x))};
 
@@ -716,10 +718,10 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        </div>
        {ses.me?.phone&&<small className="text-muted d-block mb-3">Connected: {ses.me?.name||'WhatsApp'} ({fmtPhone(ses.me.phone)})</small>}
        <div className="p-3 rounded bg-light">
-        <div className="form-check form-switch mb-1">
-         <input className="form-check-input" type="checkbox" role="switch" id="waweb-modal-ai" checked={!!ses.ai} disabled={!ses.configured||!!bz} onChange={async ev=>{const v=ev.target.checked;await act('ai',{on:v});toast.success(v?'AI auto-reply enabled':'AI auto-reply disabled')}}/>
-         <label className="form-check-label fw-medium" htmlFor="waweb-modal-ai">AI auto-reply for my leads</label>
-         {ses.aiNight&&!ses.ai&&<span className="badge badge-soft-success ms-2">Auto ON (7 PM – 10 AM IST)</span>}
+        <div className="d-flex align-items-center gap-2 mb-1">
+         <input type="checkbox" id="waweb-modal-ai" checked={!!ses.ai} disabled={!ses.configured||!!bz} onChange={async ev=>{const v=ev.target.checked;setSes(s=>s?{...s,ai:v}:s);const ok=await act('ai',{on:v});if(ok)toast.success(v?'AI auto-reply enabled':'AI auto-reply disabled');else{setSes(s=>s?{...s,ai:!v}:s);toast.error('Failed to update AI auto-reply')}}} style={{width:17,height:17,accentColor:'#16a34a',cursor:'pointer'}}/>
+         <label className="fw-medium mb-0" htmlFor="waweb-modal-ai" style={{cursor:'pointer'}}>AI auto-reply for my leads</label>
+         {ses.aiNight&&!ses.ai&&<span className="badge badge-soft-success ms-auto">Auto ON (7 PM – 10 AM IST)</span>}
         </div>
         <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Between <b>7:00 PM – 10:00 AM IST</b>, Admin AI auto-reply runs automatically even when this switch is OFF. If you reply yourself, AI stops for that lead.</small>
         {ses.ai&&ses.metaError&&<small className="text-danger d-block mt-2">Meta lead fetch failed: {ses.metaError}</small>}
