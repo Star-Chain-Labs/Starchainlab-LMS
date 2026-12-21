@@ -93,9 +93,9 @@ export const GET=route(async({user,url})=>{
   if(unreadDirty)await db.setting.upsert({where:{key:`wa:unread:${user.id}`},update:{value:JSON.stringify(unreadMap)},create:{key:`wa:unread:${user.id}`,value:JSON.stringify(unreadMap)}}).catch(()=>{});
   const aiOn=!!(await aiSince(user.id))||(isAdminRole(user.role)&&isAdminNightIst());
   if(aiOn){
-   const recentIn=chats.filter(c=>!c.lastFromMe&&c.last&&c.at&&Date.now()-c.at<10*60000&&/@(c\.us|lid|s\.whatsapp\.net)$/.test(c.id)).slice(0,2);
-   for(const c of recentIn){
-    void handleIncoming(user.id,{id:`poll_${c.id}_${c.at}`,from:c.id,fromMe:false,body:c.last,timestamp:Math.floor(c.at/1000),_data:{notifyName:c.name}},user.role).catch(()=>{});
+   const recentIn=chats.filter(c=>!c.lastFromMe&&c.last&&c.at&&Date.now()-c.at<5*60000&&/@(c\.us|lid|s\.whatsapp\.net)$/.test(c.id)).slice(0,2);
+   if(recentIn.length){
+    await Promise.allSettled(recentIn.map(c=>handleIncoming(user.id,{id:`poll_${c.id}_${c.at}`,from:c.id,fromMe:false,body:c.last,timestamp:Math.floor(c.at/1000),_data:{notifyName:c.name}},user.role)));
    }
   }
   return{chats,colors,groups,pins};
