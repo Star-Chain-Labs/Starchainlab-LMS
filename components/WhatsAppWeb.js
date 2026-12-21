@@ -251,10 +251,10 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const prefetchMsgs=useCallback(id=>{if(!on||!id)return;const hit=MSG_MEM.get(id);if(hit&&Date.now()-hit.t<15000)return;crm.api('/wa-web/messages?chatId='+encodeURIComponent(id)).then(r=>{MSG_MEM.set(id,{t:Date.now(),msgs:r.messages||[]})}).catch(()=>{})},[on,crm]);
 
  useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:2000);return()=>clearInterval(t)},[loadSes,on]);
- useEffect(()=>{if(!on)return;loadChats();const t=setInterval(loadChats,10000);return()=>clearInterval(t)},[loadChats,on]);
+ useEffect(()=>{if(!on)return;loadChats();const t=setInterval(loadChats,4000);return()=>clearInterval(t)},[loadChats,on]);
  useEffect(()=>{if(!on||!chats.length)return;chats.slice(0,6).forEach((c,i)=>setTimeout(()=>prefetchMsgs(c.id),i*250))},[on,chats.length,prefetchMsgs]);
  useEffect(()=>{if(on&&tab==='contacts'){setContactsLoading(true);run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[])).finally(()=>setContactsLoading(false))}},[on,tab,run]);
- useEffect(()=>{const hit=sel?.id?MSG_MEM.get(sel.id):null;setMsgs(hit?hit.msgs:[]);setMsgsLoading(!hit&&!!sel?.id);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
+ useEffect(()=>{const hit=sel?.id?MSG_MEM.get(sel.id):null;setMsgs(hit?hit.msgs:[]);setMsgsLoading(!hit&&!!sel?.id);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,2500);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
  useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
  useEffect(()=>{
   const u=txt.match(/https?:\/\/[^\s]+/)?.[0]||'';
