@@ -11,7 +11,25 @@ export const GET=route(async({user,url})=>{
   return{scheduled:rows.map(r=>{try{return{key:r.key,...JSON.parse(r.value)}}catch{return null}}).filter(x=>x&&(!cid||x.chatId===cid)).sort((a,b)=>a.sendAt-b.sendAt)};
  }
  const cid=String(url.searchParams.get('chatId')||'');
- const [res]=await Promise.all([listMessages(sessionOf(user.id),cid),clearUnread(user.id,[cid,last10(cid.split('@')[0])])]);
+ const S=sessionOf(user.id);
+ const [res,resolvedPhone]=await Promise.all([listMessages(S,cid),phoneOf(S,cid).catch(()=>''),clearUnread(user.id,[cid,last10(cid.split('@')[0])])]);
+ const p10=last10(resolvedPhone||cid.split('@')[0]);
+ if(p10.length===10&&Array.isArray(res?.messages)){
+  const waCalls=await db.call.findMany({where:{source:'wa_calling',clientNumber:p10},orderBy:{at:'asc'},take:30}).catch(()=>[]);
+  if(waCalls.length){
+   const callItems=waCalls.map(c=>({
+    id:'wacall_'+c.id,
+    type:'wa_call_log',
+    at:(c.startedAt||c.at).getTime(),
+    out:c.direction!=='Inbound',
+    duration:c.duration||0,
+    status:c.status||'ended',
+    note:c.note||'',
+    rec:c.recordingUrl||'',
+   }));
+   res.messages=[...res.messages,...callItems].sort((a,b)=>(a.at||0)-(b.at||0));
+  }
+ }
  return res;
 });
 export const POST=route(async({user,body})=>{

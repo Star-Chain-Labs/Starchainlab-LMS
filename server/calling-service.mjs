@@ -174,16 +174,29 @@ async function getConsentPcm() {
 
 // ---------- Google Drive Upload (/Lead Call Recordings/YYYY-MM/) ----------
 let oauthDriveTok = { v: '', exp: 0 };
-const driveUploadReady = () => !!(env('GOOGLE_OAUTH_CLIENT_ID') && env('GOOGLE_OAUTH_CLIENT_SECRET') && env('GOOGLE_OAUTH_REFRESH_TOKEN'));
+const driveUploadReady = () => !!(env('GOOGLE_OAUTH_CLIENT_ID') && env('GOOGLE_OAUTH_CLIENT_SECRET'));
+async function getDriveRefreshToken() {
+  try {
+    const rows = await prisma.setting.findMany({ where: { key: { startsWith: 'gmail:' } } });
+    for (const row of rows) {
+      if (!row.value) continue;
+      const p = JSON.parse(row.value);
+      if (p?.refresh_token) return p.refresh_token;
+    }
+  } catch {}
+  return env('GOOGLE_OAUTH_REFRESH_TOKEN');
+}
 async function getDriveToken() {
   if (oauthDriveTok.v && oauthDriveTok.exp > Date.now() + 60000) return oauthDriveTok.v;
+  const refreshToken = await getDriveRefreshToken();
+  if (!refreshToken) throw new Error('Google Drive OAuth refresh_token missing — reconnect Google in CRM');
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       client_id: env('GOOGLE_OAUTH_CLIENT_ID'),
       client_secret: env('GOOGLE_OAUTH_CLIENT_SECRET'),
-      refresh_token: env('GOOGLE_OAUTH_REFRESH_TOKEN'),
+      refresh_token: refreshToken,
       grant_type: 'refresh_token',
     }),
   });
