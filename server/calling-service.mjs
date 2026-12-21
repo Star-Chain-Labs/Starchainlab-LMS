@@ -640,7 +640,14 @@ async function startCallingSession() {
             engine.initVoipStack(selfPnJid, toBareJid(selfPnJid), selfLidJid);
             await engine.waitForVoipStackReady();
             try { engine.updateNetworkMedium(2, 0); } catch {}
-            sock.ws.on('CB:call', node => signaling?.processIncomingCall(node, engine, activeCall?.callId ?? ''));
+            sock.ws.on('CB:call', node => {
+              signaling?.processIncomingCall(node, engine, activeCall?.callId ?? '');
+              const childTag = Array.isArray(node?.content) ? node.content[0]?.tag : '';
+              const callIdAttr = Array.isArray(node?.content) ? node.content[0]?.attrs?.['call-id'] : '';
+              if (activeCall && (childTag === 'terminate' || childTag === 'reject') && (!callIdAttr || callIdAttr === activeCall.callId)) {
+                finalizeActiveCall('remote_end');
+              }
+            });
             sock.ws.on('CB:receipt', node => {
               if (isCallReceiptNode(node)) signaling?.processIncomingReceipt(node, engine, activeCall?.callId ?? '');
             });
