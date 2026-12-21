@@ -5,7 +5,7 @@ import {getSetting} from '@/lib/server/services';
 import {bad} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
 const base=url=>{const a=(process.env.APP_URL||'').trim().replace(/\/+$/,'');return a.startsWith('https://')&&!a.includes('localhost')?a:url.origin};
-export const GET=route(async({user})=>({...await sessionState(sessionOf(user.id)),ai:!!await aiSince(user.id),aiNight:isAdminRole(user.role)&&isAdminNightIst(),metaError:await getSetting('waweb:metaError','')}));
+export const GET=route(async({user})=>{const me=await getSetting('waweb:metaError','');return{...await sessionState(sessionOf(user.id)),ai:!!await aiSince(user.id),aiNight:isAdminRole(user.role)&&isAdminNightIst(),metaError:/pages_manage_ads|leads_retrieval|\(#100\)/i.test(me)?'':me}});
 export const POST=route(async({user,body,url})=>{
  const S=sessionOf(user.id);
  if(body.action==='start')return startSession(S,base(url));
