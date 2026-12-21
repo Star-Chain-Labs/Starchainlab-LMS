@@ -4,6 +4,7 @@ import {day,last10} from '../lib/store';
 import {toast} from '../lib/toast';
 import {Avatar,Modal,Field,Btn} from './ui';
 import WhatsAppIcon from './WhatsAppIcon';
+import {CallingSetupCard,WaCallModal,useCallingStatus} from './WaCalling';
 
 const timeStr=a=>a?new Date(a).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}).toLowerCase():'';
 const dayKey=a=>{const d=new Date(a);return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`};
@@ -186,16 +187,18 @@ function WaAvatar({name,pic,ring}){
 }
 
 export default function WhatsAppWeb({crm,filter,openNav}){
- const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[chatColors,setChatColors]=useState(()=>{try{const r=sessionStorage.getItem('waweb_colors');return r?JSON.parse(r):{}}catch{return {}}}),[chatGroups,setChatGroups]=useState(()=>{try{const r=sessionStorage.getItem('waweb_groups');return r?JSON.parse(r):[]}catch{return []}}),[pins,setPins]=useState(()=>{try{const r=sessionStorage.getItem('waweb_pins');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),
+ const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[chatColors,setChatColors]=useState(()=>{try{const r=sessionStorage.getItem('waweb_colors');return r?JSON.parse(r):{}}catch{return {}}}),[chatGroups,setChatGroups]=useState(()=>{try{const r=sessionStorage.getItem('waweb_groups');return r?JSON.parse(r):[]}catch{return []}}),[pins,setPins]=useState(()=>{try{const r=sessionStorage.getItem('waweb_pins');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),[contactsLoading,setContactsLoading]=useState(false),
   [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [files,setFiles]=useState([]),[fIdx,setFIdx]=useState(0),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
   [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
   [zoomImg,setZoomImg]=useState(null),[picModal,setPicModal]=useState(null),[profModal,setProfModal]=useState(null),[setModal,setSetModal]=useState(null),[draftOg,setDraftOg]=useState(null),[skipUrl,setSkipUrl]=useState(''),
   [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
+  [waCall,setWaCall]=useState(null),
   [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null);
  const on=ses?.status==='WORKING';
+ const {status:callingSt}=useCallingStatus(on);
  selId.current=sel?.id;
 
  useEffect(()=>{if(filter?.waTab)setTab(filter.waTab)},[filter?.waTab]);
@@ -247,7 +250,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
 
  useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:2000);return()=>clearInterval(t)},[loadSes,on]);
  useEffect(()=>{if(!on)return;loadChats();const t=setInterval(loadChats,10000);return()=>clearInterval(t)},[loadChats,on]);
- useEffect(()=>{if(on&&tab==='contacts')run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[]))},[on,tab,run]);
+ useEffect(()=>{if(on&&tab==='contacts'){setContactsLoading(true);run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[])).finally(()=>setContactsLoading(false))}},[on,tab,run]);
  useEffect(()=>{setMsgs([]);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
  useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
  useEffect(()=>{
@@ -451,15 +454,24 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const inLeadsChats=chats.filter(c=>!!findLead(c)).length;
  const newMsgChats=chats.filter(c=>c.at&&Date.now()-c.at<864e5).length;
  const nonLeadChats=chats.filter(c=>!findLead(c)).length;
+ const inGroup=(g,c)=>{if(!g||!c)return false;const p=last10(phoneOf(c.id));return(Array.isArray(g.chatIds)&&g.chatIds.includes(c.id))||(p.length===10&&Array.isArray(g.members)&&g.members.includes(p))};
  const activeGrp=chatGroups.find(g=>g.id===tab);
- const base=activeGrp?chats.filter(c=>activeGrp.members?.includes(last10(phoneOf(c.id))))
-  :tab==='contacts'?contacts
+ const allContacts=(()=>{
+  const byP=new Map();
+  for(const c of contacts){const p=last10(phoneOf(c.id));if(p.length===10)byP.set(p,c)}
+  for(const l of (crm.leads||[])){const p=last10(l.phone);if(p.length===10){const ex=byP.get(p);if(!ex)byP.set(p,{id:`91${p}@c.us`,name:l.name||p,pic:'',tag:'Lead'});else if(isNumName(ex.name)&&l.name)byP.set(p,{...ex,name:l.name,tag:'Lead'})}}
+  return [...byP.values()].sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+ })();
+ const chatPhones=new Set(chats.map(c=>last10(phoneOf(c.id))).filter(p=>p.length===10));
+ const extraContacts=ql?allContacts.filter(c=>{const p=last10(phoneOf(c.id));return p.length===10&&!chatPhones.has(p)}):[];
+ const base=activeGrp?chats.filter(c=>inGroup(activeGrp,c))
+  :tab==='contacts'?allContacts
   :tab==='unread'?chats.filter(c=>c.unread>0)
   :tab==='hot'?chats.filter(c=>isHotMsg(c.last))
-  :tab==='leads'?chats.filter(c=>!!findLead(c))
+  :tab==='leads'?(ql?[...chats.filter(c=>!!findLead(c)),...extraContacts.filter(c=>!!findLead(c))]:chats.filter(c=>!!findLead(c)))
   :tab==='new'?chats.filter(c=>c.at&&Date.now()-c.at<864e5)
   :tab==='other'?chats.filter(c=>!findLead(c))
-  :chats;
+  :(ql?[...chats,...extraContacts]:chats);
  const list=base.filter(c=>{if(!ql)return true;const ld=findLead(c);return [c.name,dispName(c,ld),ld?.name,c.id,phoneOf(c.id),fmtPhone(phoneOf(c.id))].filter(Boolean).join(' ').toLowerCase().includes(ql)}).sort((a,b)=>(pins.includes(b.id)?1:0)-(pins.includes(a.id)?1:0));
  const selLead=sel?findLead(sel):null;
 
@@ -497,7 +509,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       </div>
       <div className="wa-search-box mb-2"><i className="ti ti-search"/><input placeholder="Search or start a new chat" value={q} onChange={e=>setQ(e.target.value)}/></div>
       <div className="wa-pills">
-       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],...chatGroups.map(g=>{const n=chats.filter(c=>g.members?.includes(last10(phoneOf(c.id)))).length;return [g.id,<><span className="wa-pill-dot" style={{background:g.color||'#64748b'}}/>{g.name}{n?` (${n})`:''}</>]}),['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
+       {[['chats','All'],['unread',unreadChats?`Unread (${unreadChats})`:'Unread'],['hot',hotChats?`Hot (${hotChats})`:'Hot'],['leads',`Leads (${inLeadsChats})`],...chatGroups.map(g=>{const n=chats.filter(c=>inGroup(g,c)).length;return [g.id,<><span className="wa-pill-dot" style={{background:g.color||'#64748b'}}/>{g.name}{n?` (${n})`:''}</>]}),['new',newMsgChats?`Today (${newMsgChats})`:'Today'],['other',`Not in Leads (${nonLeadChats})`],['contacts','Contacts']].map(([k,l])=><button key={k} type="button" className={'wa-pill'+(tab===k?' active':'')} onClick={()=>setTab(k)}>{l}</button>)}
        <button type="button" className="wa-pill" title="New list" aria-label="New list" onClick={()=>setGrpModal({step:1,name:'',members:[],q:'',color:'#2563eb'})}>+</button>
       </div>
      </div>
@@ -505,9 +517,11 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
         <span onClick={e=>{e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}><WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{dispName(c,ld)}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{pins.includes(c.id)&&<i className="ti ti-pinned text-success" style={{fontSize:13}} title="Pinned"/>}{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</span></div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
        </div>})}
-      {!list.length&&(activeGrp
+      {!list.length&&(tab==='contacts'&&contactsLoading
+       ?<div className="p-4 text-center"><div className="spin mx-auto mb-2"/><div className="wa-web-sub">Loading contacts…</div></div>
+       :activeGrp
        ?<div className="p-4 text-center"><div className="fs-15 fw-medium mb-2">&ldquo;{activeGrp.name}&rdquo; chats</div><button type="button" className="btn btn-sm btn-link text-success fw-semibold p-0" onClick={()=>setGrpModal({step:2,name:activeGrp.name,members:activeGrp.members||[],q:'',color:activeGrp.color||''})}>Add to list</button></div>
-       :<div className="p-4 wa-web-sub text-center">No chats yet.</div>)}
+       :<div className="p-4 wa-web-sub text-center"><div>No chats yet.</div>{last10(ql).length===10&&<button type="button" className="btn btn-sm btn-outline-success mt-2" onClick={()=>{const p=last10(ql);openChat({id:`91${p}@c.us`,name:p,last:'',at:Date.now(),unread:0})}}>+ Start chat with {p}</button>}</div>)}
      </div>
     </div>
     <div className="wa-resizer d-none d-lg-flex" role="separator" aria-orientation="vertical" title="Drag to resize • Double-click to reset" onPointerDown={startResize} onDoubleClick={()=>{setListW(340);try{localStorage.setItem('waweb_list_w','340')}catch{}}}><span className="wa-resizer-grip"/></div>
@@ -530,6 +544,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
         {selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
+        {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>setWaCall({lead:selLead||{name:dispName(sel,selLead)},phone:last10(phoneOf(sel.id))})} title="WhatsApp Voice Call (Recorded)" aria-label="WhatsApp Voice Call"><i className="ti ti-phone-calling me-1"/>WA Call</button>}
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button>
        </div>
@@ -712,8 +727,12 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       </div>
      </div>
     </div>
+    <div className="col-12">
+     <CallingSetupCard wahaConnected={on}/>
+    </div>
    </div>
   </Modal>}
+  {waCall&&<WaCallModal lead={waCall.lead} phone={waCall.phone} onClose={()=>setWaCall(null)}/>}
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
    <button type="button" className="wa-ctx-item" onClick={()=>{togglePin(ctx.chat.id);setCtx(null)}}><i className="ti ti-pinned"/>{pins.includes(ctx.chat.id)?'Unpin Chat':'Pin Chat'}</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>

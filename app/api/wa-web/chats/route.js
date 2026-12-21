@@ -1,5 +1,5 @@
 import {route} from '@/lib/server/auth';
-import {sessionOf,listChats,listContacts,contactProfile} from '@/lib/server/waha';
+import {sessionOf,listChats,listContacts,listLabels,contactProfile} from '@/lib/server/waha';
 import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
@@ -12,27 +12,40 @@ const getContactsCached=async S=>{
  CONTACTS_CACHE.set(S,{t:Date.now(),v});
  return v;
 };
+const LABELS_CACHE=new Map();
+const getLabelsCached=async S=>{
+ const hit=LABELS_CACHE.get(S);
+ if(hit&&Date.now()-hit.t<20000)return hit.v;
+ const v=await listLabels(S).catch(()=>[]);
+ LABELS_CACHE.set(S,{t:Date.now(),v});
+ return v;
+};
 const isNumOnly=s=>!s||/^\+?\d[\d\s-]{6,}$/.test(String(s).trim());
 export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id),type=url.searchParams.get('type');
  if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
  if(type!=='contacts'){
-  const [res,trashed,colorRow,groupRow,pinRow,unreadRow,cRes,leads]=await Promise.all([
+  const [res,trashed,colorRow,groupRow,pinRow,unreadRow,seenRow,cRes,waLabels,leads]=await Promise.all([
    listChats(S),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
    db.setting.findUnique({where:{key:`wa:colors:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:groups:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:pins:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:unread:${user.id}`},select:{value:true}}),
+   db.setting.findUnique({where:{key:`wa:seen:${user.id}`},select:{value:true}}),
    getContactsCached(S),
+   getLabelsCached(S),
    db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
-  let colors={},groups=[],pins=[],unreadMap={};
+  let colors={},groups=[],pins=[],unreadMap={},seenMap={};
   try{colors=JSON.parse(colorRow?.value||'{}')||{}}catch{}
   try{groups=JSON.parse(groupRow?.value||'[]');if(!Array.isArray(groups))groups=[]}catch{groups=[]}
   try{pins=JSON.parse(pinRow?.value||'[]');if(!Array.isArray(pins))pins=[]}catch{pins=[]}
   try{unreadMap=JSON.parse(unreadRow?.value||'{}')||{}}catch{}
+  try{seenMap=JSON.parse(seenRow?.value||'{}')||{}}catch{}
+  const hasSeen=Object.keys(seenMap).length>0;
+  let unreadDirty=false,seenDirty=false;
   const COL_NAME={'#dc2626':'Most Important','#f59e0b':'Important','#2563eb':'Follow-up','#16a34a':'Good / VIP','#64748b':'Waste','#ef4444':'Pending payment','#a855f7':'Paid','#84cc16':'Order complete','#f472b6':'Important','#2dd4bf':'Follow up'};
   for(const [k,col] of Object.entries(colors)){
    const d=last10(k);
@@ -43,26 +56,50 @@ export const GET=route(async({user,url})=>{
    if(ex)ex.members=[...new Set([...(ex.members||[]),d])];
    else groups.push({id:'grp_col_'+col.slice(1),name:nm,color:col,members:[d]});
   }
+  for(const lb of waLabels){
+   const lbChatIds=[...new Set((lb.chatIds||[]).filter(Boolean))];
+   const lbMembers=[...new Set(lbChatIds.map(id=>last10(String(id).split('@')[0])).filter(p=>p.length===10))];
+   if(lb.color){
+    for(const cid of lbChatIds){if(!colors[cid])colors[cid]=lb.color}
+    for(const d of lbMembers){if(!colors[d])colors[d]=lb.color}
+   }
+   const ex=groups.find(g=>String(g.name||'').trim().toLowerCase()===lb.name.toLowerCase());
+   if(ex){
+    ex.members=[...new Set([...(ex.members||[]),...lbMembers])];
+    ex.chatIds=[...new Set([...(ex.chatIds||[]),...lbChatIds])];
+    if(!ex.color&&lb.color)ex.color=lb.color;
+   }else{
+    groups.push({id:'wa_lbl_'+lb.id,name:lb.name,color:lb.color||'#64748b',members:lbMembers,chatIds:lbChatIds,fromPhone:true});
+   }
+  }
   const nameByPhone=new Map();
   for(const l of leads){const p=last10(l.phone);if(p.length===10&&!isNumOnly(l.name))nameByPhone.set(p,l.name)}
   for(const c of cRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10&&!isNumOnly(c.name))nameByPhone.set(p,c.name)}
   const gNames=new Set([...groups.map(g=>String(g.name||'').trim().toLowerCase()),'waste','important','most important','follow-up','good / vip']);
   const chats=(res.chats||[]).filter(c=>!hidden.has(c.id)&&!(/@g\.us$/.test(c.id)&&!c.last&&gNames.has(String(c.name||'').trim().toLowerCase()))).map(c=>{
    const p=last10(String(c.id).split('@')[0]);
+   const prevAt=Number(seenMap[c.id])||0;
+   if(c.at&&c.at>prevAt){
+    if(hasSeen&&!c.lastFromMe){unreadMap[c.id]=(Number(unreadMap[c.id])||0)+1;unreadDirty=true}
+    seenMap[c.id]=c.at;seenDirty=true;
+   }
+   if(c.lastFromMe&&unreadMap[c.id]){delete unreadMap[c.id];unreadDirty=true}
    const u=Math.max(Number(c.unread)||0,Number(unreadMap[c.id]||(p.length===10?unreadMap[p]:0))||0);
    const found=isNumOnly(c.name)&&p.length===10?nameByPhone.get(p):'';
    return{...c,unread:u,...(found?{name:found}:{})};
   });
+  if(seenDirty)await db.setting.upsert({where:{key:`wa:seen:${user.id}`},update:{value:JSON.stringify(seenMap)},create:{key:`wa:seen:${user.id}`,value:JSON.stringify(seenMap)}}).catch(()=>{});
+  if(unreadDirty)await db.setting.upsert({where:{key:`wa:unread:${user.id}`},update:{value:JSON.stringify(unreadMap)},create:{key:`wa:unread:${user.id}`,value:JSON.stringify(unreadMap)}}).catch(()=>{});
   return{chats,colors,groups,pins};
  }
  const [wRes,users,leads]=await Promise.all([
-  listContacts(S).catch(()=>({contacts:[]})),
+  getContactsCached(S),
   db.user.findMany({where:{active:true},select:{name:true,phone:true}}),
   db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
  ]);
  const byPhone=new Map();
  for(const c of wRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10)byPhone.set(p,c)}
- for(const l of leads){const p=last10(l.phone);if(p.length===10&&!byPhone.has(p))byPhone.set(p,{id:`91${p}@c.us`,name:l.name||p,pic:'',tag:'Lead'})}
+ for(const l of leads){const p=last10(l.phone);if(p.length===10){const ex=byPhone.get(p);if(!ex)byPhone.set(p,{id:`91${p}@c.us`,name:l.name||p,pic:'',tag:'Lead'});else if(isNumOnly(ex.name)&&l.name)byPhone.set(p,{...ex,name:l.name,tag:'Lead'})}}
  for(const u of users){const p=last10(u.phone);if(p.length===10){const ex=byPhone.get(p);byPhone.set(p,{id:ex?.id||`91${p}@c.us`,name:ex?.name||`${u.name} (Team)`,pic:ex?.pic||'',tag:'Team'})}}
  return{contacts:[...byPhone.values()].sort((a,b)=>a.name.localeCompare(b.name))};
 });

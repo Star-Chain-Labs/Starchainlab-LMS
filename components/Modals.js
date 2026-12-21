@@ -32,7 +32,10 @@ export async function sendDocAuto({doc,lead,email,crm}){
  if(doc?.status==='Draft')crm.setDoc?.(doc.id,{status:'Sent'});
  const wa=waDocUrl({doc:sentDoc,lead:targetLead});
  if(wa&&typeof window!=='undefined')window.open(wa,'_blank','noopener,noreferrer');
- if(USE_API&&mail)return crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{to:mail}});
+ if(USE_API&&mail){
+  await crm.flush?.();
+  return crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{to:mail}});
+ }
  return {ok:true,to:mail};
 }
 export function EstimateModal({lead,leads,crm,onClose}){

@@ -147,3 +147,24 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
 - `npm run db:push` — Push Prisma schema & indexes to MongoDB
 - `npm run db:seed` — Seed initial admin/sales users & numbers
 - `npm test` — Run unit tests (`tests/whatsapp.test.mjs`, `tests/calls.test.mjs`, `tests/meta-sheet.test.mjs`)
+- `npm run calling` — Start the isolated WhatsApp Voice Calling service (`server/calling-service.mjs`)
+
+---
+
+## WhatsApp Voice Calling (`baileys-caller`)
+
+WhatsApp Voice Calling runs as an **isolated Node.js service** (`server/calling-service.mjs`) with its own Baileys linked-device session (`./data/calling-auth`), completely separate from WAHA messaging.
+
+1. **Run the calling service alongside Next.js:**
+   ```bash
+   npm run calling
+   ```
+2. **Environment variables** (see `.env.example`):
+   - `CALLING_SERVICE_PORT` (default `8090`), `CALLING_SERVICE_URL` (`http://127.0.0.1:8090`), `CALLING_PUBLIC_WS_URL` (`ws://localhost:8090/ws/calling`), `CALLING_SERVICE_SECRET`
+   - `CALLING_AUTH_DIR` (`./data/calling-auth`), `CALLING_RECORDINGS_DIR` (`./data/calling-recordings`)
+   - `CALLING_RATE_LIMIT_PER_MIN` (`5`), `CALLING_SAME_NUMBER_COOLDOWN_MS` (`60000`)
+   - `CALLING_CONSENT_ENABLED` (`true`), `CALLING_CONSENT_TEXT` (`"This call may be recorded for quality purposes."`)
+   - Google Drive uploads reuse `GOOGLE_DRIVE_FOLDER_ID`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and `GOOGLE_OAUTH_REFRESH_TOKEN`, saving stereo MP3s to `/Lead Call Recordings/YYYY-MM/`.
+3. **Link & Call:**
+   - Ensure WAHA is connected first, then open **WhatsApp Web → Settings (gear icon) → Calling setup**, click **Connect Calling**, and scan the second QR with a **dedicated calling WhatsApp number** (unofficial VoIP carries ban risk).
+   - Once status shows **Calling live**, use **WA Call** on leads or in WhatsApp Web.

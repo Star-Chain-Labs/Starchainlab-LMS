@@ -165,6 +165,12 @@ model Call {
   at            DateTime
   recordingUrl  String    @default("") @map("recording_url")
   driveFileId   String    @default("") @map("drive_file_id")
+  source        String    @default("callyzer") // callyzer | exotel | wa_calling
+  status        String    @default("") // calling | ringing | connected | ended | failed
+  endReason     String    @default("") @map("end_reason")
+  startedAt     DateTime? @map("started_at")
+  answeredAt    DateTime? @map("answered_at")
+  endedAt       DateTime? @map("ended_at")
   note          String    @default("")
   transcript    String    @default("")
   summaryDraft  String    @default("") @map("summary_draft")

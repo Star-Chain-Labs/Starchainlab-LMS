@@ -1,0 +1,285 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { Modal } from './ui';
+import { toast } from '../lib/toast';
+
+export function useCallingStatus(active = true) {
+  const [st, setSt] = useState({ state: 'not_connected', connectedNumber: '', qr: '', lastError: '', activeCall: null });
+
+  const refresh = async () => {
+    try {
+      const r = await fetch('/api/calling/session/status', { credentials: 'include', cache: 'no-store' });
+      if (r.ok) {
+        const j = await r.json();
+        setSt(j);
+        return j;
+      }
+    } catch {}
+    return null;
+  };
+
+  useEffect(() => {
+    if (!active) return;
+    refresh();
+    const t = setInterval(refresh, 8000);
+    return () => clearInterval(t);
+  }, [active]);
+
+  return { status: st, setStatus: setSt, refresh };
+}
+
+export function CallingSetupCard({ wahaConnected }) {
+  const [st, setSt] = useState({ state: 'not_connected', connectedNumber: '', qr: '', lastError: '' });
+  const [bz, setBz] = useState(false);
+
+  useEffect(() => {
+    if (!wahaConnected) return;
+    let es = null;
+    try {
+      es = new EventSource('/api/calling/session/qr/stream', { withCredentials: true });
+      es.onmessage = ev => {
+        try {
+          const d = JSON.parse(ev.data);
+          if (d && d.state) setSt(d);
+        } catch {}
+      };
+    } catch {}
+    fetch('/api/calling/session/status', { credentials: 'include', cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.state) setSt(d); })
+      .catch(() => {});
+    return () => { try { es?.close(); } catch {} };
+  }, [wahaConnected]);
+
+  if (!wahaConnected) {
+    return (
+      <div className="p-3 border rounded bg-light">
+        <div className="d-flex justify-content-between align-items-center mb-1">
+          <h6 className="mb-0 fw-semibold">Calling setup</h6>
+          <span className="badge badge-soft-secondary">WAHA required</span>
+        </div>
+        <small className="text-muted d-block">Connect WhatsApp Web (WAHA) first to enable WhatsApp Calling setup.</small>
+      </div>
+    );
+  }
+
+  const callAction = async (path, okMsg) => {
+    setBz(true);
+    try {
+      const r = await fetch(path, { method: 'POST', credentials: 'include' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error || 'Request failed');
+      if (okMsg) toast.success(okMsg);
+      const s = await fetch('/api/calling/session/status', { credentials: 'include', cache: 'no-store' }).then(x => x.json()).catch(() => null);
+      if (s?.state) setSt(s);
+    } catch (e) {
+      toast.error(e.message || 'Calling action failed');
+    }
+    setBz(false);
+  };
+
+  const badge = st.state === 'connected'
+    ? <span className="badge badge-soft-success">Calling live</span>
+    : st.state === 'waiting_qr'
+      ? <span className="badge badge-soft-warning">Waiting for QR scan</span>
+      : st.state === 'disconnected'
+        ? <span className="badge badge-soft-danger">Disconnected</span>
+        : <span className="badge badge-soft-secondary">Not connected</span>;
+
+  return (
+    <div className="p-3 border rounded">
+      <div className="d-flex justify-content-between align-items-center mb-2">
+        <h6 className="mb-0 fw-semibold">Calling setup (Separate Device)</h6>
+        {badge}
+      </div>
+      {st.state === 'connected' && (
+        <div className="mb-2">
+          <small className="text-success fw-semibold d-block">Connected number: +{st.connectedNumber || 'Linked'}</small>
+          <small className="text-muted d-block">WhatsApp Call button is now enabled on leads. All calls are recorded &amp; uploaded to Google Drive.</small>
+        </div>
+      )}
+      {st.state === 'waiting_qr' && (
+        <div className="text-center my-2">
+          {st.qr
+            ? <img src={st.qr} alt="WhatsApp Calling QR" width={200} height={200} style={{ background: '#fff', padding: 6, borderRadius: 8, border: '1px solid #e2e8f0' }} />
+            : <div className="py-3"><div className="spin mx-auto mb-1" /><small className="text-muted">Generating calling QR…</small></div>}
+          <small className="text-muted d-block mt-1">Scan this second QR with WhatsApp → Linked Devices on your calling phone.</small>
+        </div>
+      )}
+      {st.lastError && st.state !== 'connected' && (
+        <small className="text-danger d-block mb-2">{st.lastError}</small>
+      )}
+      <div className="d-flex gap-2 flex-wrap pt-2 border-top">
+        {st.state === 'not_connected' && (
+          <button type="button" className="btn btn-sm btn-primary" disabled={bz} onClick={() => callAction('/api/calling/session/start', 'Starting calling session…')}>
+            <i className="ti ti-qrcode me-1" />{bz ? 'Starting…' : 'Connect Calling'}
+          </button>
+        )}
+        {st.state === 'disconnected' && (
+          <button type="button" className="btn btn-sm btn-primary" disabled={bz} onClick={() => callAction('/api/calling/session/start', 'Reconnecting calling…')}>
+            <i className="ti ti-refresh me-1" />{bz ? 'Reconnecting…' : 'Reconnect'}
+          </button>
+        )}
+        {(st.state === 'connected' || st.state === 'waiting_qr' || st.state === 'disconnected') && (
+          <button type="button" className="btn btn-sm btn-outline-danger" disabled={bz} onClick={() => callAction('/api/calling/session/logout', 'Calling session logged out')}>
+            <i className="ti ti-logout me-1" />Logout
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function WaCallModal({ lead, phone, onClose, onEnded }) {
+  const [callState, setCallState] = useState('starting');
+  const [callId, setCallId] = useState('');
+  const [err, setErr] = useState('');
+  const [muted, setMuted] = useState(false);
+  const [sec, setSec] = useState(0);
+  const mutedRef = useRef(false);
+  const wsRef = useRef(null);
+  const ctxRef = useRef(null);
+  const streamRef = useRef(null);
+  const nextPlayAtRef = useRef(0);
+
+  mutedRef.current = muted;
+
+  useEffect(() => {
+    if (callState !== 'connected') return;
+    const t = setInterval(() => setSec(s => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [callState]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const cleanup = () => {
+      try { wsRef.current?.close(); } catch {}
+      try { streamRef.current?.getTracks().forEach(t => t.stop()); } catch {}
+      try { ctxRef.current?.close(); } catch {}
+    };
+
+    (async () => {
+      try {
+        const r = await fetch('/api/calling/call', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ leadId: lead?.id || '', phone }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j?.error || 'Failed to place WhatsApp call');
+        if (cancelled) return;
+        setCallId(j.callId);
+        setCallState(j.status || 'calling');
+
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioCtx({ sampleRate: 16000 });
+        ctxRef.current = audioCtx;
+        nextPlayAtRef.current = audioCtx.currentTime;
+
+        const ws = new WebSocket(j.wsUrl);
+        ws.binaryType = 'arraybuffer';
+        wsRef.current = ws;
+
+        ws.onmessage = ev => {
+          if (typeof ev.data === 'string') {
+            try {
+              const msg = JSON.parse(ev.data);
+              if (msg.type === 'call_state') {
+                setCallState(msg.state);
+                if (msg.state === 'ended') {
+                  cleanup();
+                  onEnded?.();
+                }
+              }
+            } catch {}
+            return;
+          }
+          const i16 = new Int16Array(ev.data);
+          if (!i16.length || !ctxRef.current) return;
+          const f32 = new Float32Array(i16.length);
+          for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+          const buf = audioCtx.createBuffer(1, f32.length, 16000);
+          buf.copyToChannel(f32, 0);
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioCtx.destination);
+          const startAt = Math.max(audioCtx.currentTime, nextPlayAtRef.current);
+          src.start(startAt);
+          nextPlayAtRef.current = startAt + buf.duration;
+        };
+
+        if (navigator.mediaDevices?.getUserMedia) {
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+          if (cancelled) { micStream.getTracks().forEach(t => t.stop()); return; }
+          streamRef.current = micStream;
+          const source = audioCtx.createMediaStreamSource(micStream);
+          const proc = audioCtx.createScriptProcessor(512, 1, 1);
+          proc.onaudioprocess = e => {
+            if (mutedRef.current || ws.readyState !== WebSocket.OPEN) return;
+            const input = e.inputBuffer.getChannelData(0);
+            const i16 = new Int16Array(input.length);
+            for (let i = 0; i < input.length; i++) {
+              const s = Math.max(-1, Math.min(1, input[i]));
+              i16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+            }
+            ws.send(i16.buffer);
+          };
+          source.connect(proc);
+          proc.connect(audioCtx.destination);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setErr(e.message || 'Call failed');
+          setCallState('ended');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
+  }, [lead?.id, phone]);
+
+  const hangup = async () => {
+    try {
+      await fetch('/api/calling/hangup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ callId }),
+      });
+    } catch {}
+    onEnded?.();
+    onClose();
+  };
+
+  const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+  const ss = String(sec % 60).padStart(2, '0');
+
+  return (
+    <Modal title={`WhatsApp Call — ${lead?.name || phone}`} onClose={hangup}>
+      <div className="text-center py-3">
+        <div className="mb-2">
+          <span className={`badge badge-soft-${callState === 'connected' ? 'success' : callState === 'ended' ? 'secondary' : 'warning'} fs-13`}>
+            {callState === 'starting' ? 'Connecting…' : callState === 'calling' ? 'Dialing…' : callState === 'ringing' ? 'Ringing…' : callState === 'connected' ? `Connected · ${mm}:${ss}` : 'Ended'}
+          </span>
+        </div>
+        <div className="fw-semibold fs-16 mb-1">{lead?.name || phone}</div>
+        <div className="text-muted small mb-3">{phone}</div>
+        {err && <div className="alert alert-danger py-2 fs-13 mb-3">{err}</div>}
+        <div className="d-flex justify-content-center gap-2">
+          {callState !== 'ended' && (
+            <button type="button" className={`btn btn-sm ${muted ? 'btn-warning' : 'btn-outline-secondary'}`} onClick={() => setMuted(m => !m)}>
+              <i className={`ti ti-microphone${muted ? '-off' : ''} me-1`} />{muted ? 'Unmute' : 'Mute'}
+            </button>
+          )}
+          <button type="button" className="btn btn-sm btn-danger" onClick={hangup}>
+            <i className="ti ti-phone-off me-1" />{callState === 'ended' ? 'Close' : 'Hang Up'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

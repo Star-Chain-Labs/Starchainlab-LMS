@@ -21,5 +21,5 @@ export const POST = route(async ({ user, params, body }) => {
   const sendDoc = doc.status === 'Draft'
     ? await db.document.update({ where: { id: doc.id }, data: { status: 'Sent', u: BigInt(Date.now()) } })
     : doc;
-  return sendInvoiceMail({ to, doc: sendDoc, lead: doc.lead, owner: doc.lead?.owner });
+  return sendInvoiceMail({ to, doc: sendDoc, lead: doc.lead, owner: doc.lead?.owner, senderUid: user.id });
 });

@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 0.0.0.0",
+    "dev": "node scripts/dev.mjs",
     "build": "prisma generate && next build",
     "start": "next start -H 0.0.0.0",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "ws": "node server/voicebot-ws.mjs",
+    "calling": "node server/calling-service.mjs",
     "test": "node --test tests/whatsapp.test.mjs tests/calls.test.mjs tests/meta-sheet.test.mjs",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
@@ -18,14 +19,18 @@
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
+    "@whiskeysockets/baileys": "^7.2.4",
+    "baileys-caller": "github:SheIITear/baileys-caller",
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.6.1",
+    "ffmpeg-static": "^5.3.0",
     "jspdf": "^4.2.1",
     "next": "^15.5.31",
     "nodemailer": "^10.6.6",
     "qrcode": "^1.5.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "wavefile": "^11.0.0",
     "ws": "^8.23.3"
   },
   "devDependencies": {
