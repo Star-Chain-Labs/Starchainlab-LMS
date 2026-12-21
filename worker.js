@@ -1,4 +1,4 @@
-const ORIGIN = 'https://starchain-lms.onrender.com';
+const ORIGIN = 'https://starchain-lms-94bf.onrender.com';
 
 export default {
   async fetch(request, env) {
