@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Modal } from './ui';
 import { toast } from '../lib/toast';
 
@@ -292,14 +293,14 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
   if (minimized && callState !== 'ended') {
     const pic = lead?.pic || '';
     const init = String(lead?.name || phone || '?').trim().charAt(0).toUpperCase();
-    return (
+    const bubble = (
       <button
         type="button"
         onClick={() => setMinimized(false)}
         title={`Expand WhatsApp Call — ${lead?.name || phone} (${mm}:${ss})`}
         aria-label="Expand WhatsApp Call"
-        className="position-fixed bottom-0 end-0 m-4 p-0 border border-2 border-success rounded-circle shadow-lg bg-white d-flex align-items-center justify-content-center"
-        style={{ width: 60, height: 60, zIndex: 1060, cursor: 'pointer' }}
+        className="p-0 border border-3 border-success rounded-circle shadow-lg bg-white d-flex align-items-center justify-content-center"
+        style={{ position: 'fixed', bottom: 92, right: 28, width: 62, height: 62, zIndex: 9999, cursor: 'pointer' }}
       >
         {pic ? (
           <img src={pic} alt={lead?.name || phone} className="w-100 h-100 rounded-circle object-fit-cover" />
@@ -308,12 +309,13 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
         )}
         <span
           className="position-absolute bottom-0 end-0 rounded-circle bg-success text-white d-flex align-items-center justify-content-center border border-2 border-white"
-          style={{ width: 22, height: 22 }}
+          style={{ width: 24, height: 24 }}
         >
           <i className="ti ti-phone-calling fs-12" />
         </span>
       </button>
     );
+    return typeof document !== 'undefined' ? createPortal(bubble, document.body) : bubble;
   }
 
   return (
