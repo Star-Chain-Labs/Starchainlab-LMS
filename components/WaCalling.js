@@ -290,27 +290,29 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
   const ss = String(sec % 60).padStart(2, '0');
 
   if (minimized && callState !== 'ended') {
+    const pic = lead?.pic || '';
+    const init = String(lead?.name || phone || '?').trim().charAt(0).toUpperCase();
     return (
-      <div
-        className="position-fixed bottom-0 end-0 m-3 p-2 px-3 bg-white border rounded-3 shadow-lg d-flex align-items-center gap-3"
-        style={{ zIndex: 1060 }}
+      <button
+        type="button"
+        onClick={() => setMinimized(false)}
+        title={`Expand WhatsApp Call — ${lead?.name || phone} (${mm}:${ss})`}
+        aria-label="Expand WhatsApp Call"
+        className="position-fixed bottom-0 end-0 m-4 p-0 border border-2 border-success rounded-circle shadow-lg bg-white d-flex align-items-center justify-content-center"
+        style={{ width: 60, height: 60, zIndex: 1060, cursor: 'pointer' }}
       >
-        <div>
-          <div className="fw-semibold fs-13">{lead?.name || phone}</div>
-          <div className="d-flex align-items-center gap-2 small">
-            <span className={`badge badge-soft-${callState === 'connected' ? 'success' : 'warning'}`}>
-              {callState === 'connected' ? `Connected · ${mm}:${ss}` : callState === 'ringing' ? 'Ringing…' : 'Connecting…'}
-            </span>
-            {callState === 'connected' && <span className="badge badge-soft-danger">● Recording</span>}
-          </div>
-        </div>
-        <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setMinimized(false)} title="Expand call">
-          <i className="ti ti-arrows-maximize" />
-        </button>
-        <button type="button" className="btn btn-sm btn-danger" onClick={hangup} title="Hang Up">
-          <i className="ti ti-phone-off" />
-        </button>
-      </div>
+        {pic ? (
+          <img src={pic} alt={lead?.name || phone} className="w-100 h-100 rounded-circle object-fit-cover" />
+        ) : (
+          <span className="fw-bold fs-20 text-success">{init}</span>
+        )}
+        <span
+          className="position-absolute bottom-0 end-0 rounded-circle bg-success text-white d-flex align-items-center justify-content-center border border-2 border-white"
+          style={{ width: 22, height: 22 }}
+        >
+          <i className="ti ti-phone-calling fs-12" />
+        </span>
+      </button>
     );
   }
 

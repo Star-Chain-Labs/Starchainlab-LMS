@@ -562,7 +562,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
         {selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
-        {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>setWaCall({lead:selLead||{name:dispName(sel,selLead)},phone:last10(phoneOf(sel.id))})} title="WhatsApp Voice Call (Recorded)" aria-label="WhatsApp Voice Call"><i className="ti ti-phone-calling me-1"/>WA Call</button>}
+        {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>setWaCall({lead:{...(selLead||{}),name:dispName(sel,selLead),pic:sel.pic||''},phone:last10(phoneOf(sel.id))})} title="WhatsApp Voice Call (Recorded)" aria-label="WhatsApp Voice Call"><i className="ti ti-phone-calling me-1"/>WA Call</button>}
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button>
        </div>
