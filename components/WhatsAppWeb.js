@@ -32,6 +32,7 @@ const Tick=({ack=1})=>ack>=2
 const fmtBytes=b=>!b?'':b<1024?b+' B':b<1048576?Math.round(b/1024)+' kB':(b/1048576).toFixed(1)+' MB';
 const fileExt=name=>{const m=String(name||'').match(/\.([a-z0-9]{1,5})$/i);return m?m[1].toUpperCase():'FILE'};
 const OG_MEM=new Map();
+const MSG_MEM=new Map();
 
 function WaLinkPreview({url,crm}){
  const [og,setOg]=useState(()=>OG_MEM.get(url)||null);
@@ -246,12 +247,13 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=(r.chats||[]).map(c=>c.id===selId.current?{...c,unread:0}:c),cols=r.colors||{},grps=r.groups||[],pns=r.pins||[];setChats(cs);setChatColors(cols);setChatGroups(grps);setPins(pns);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols));sessionStorage.setItem('waweb_groups',JSON.stringify(grps));sessionStorage.setItem('waweb_pins',JSON.stringify(pns))}catch{}}),[run]);
  const togglePin=async cid=>{try{const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'pin',chatId:cid}});if(Array.isArray(r.pins)){setPins(r.pins);try{sessionStorage.setItem('waweb_pins',JSON.stringify(r.pins))}catch{}toast.success(r.pins.includes(cid)?'Chat pinned':'Chat unpinned')}}catch(e){toast.error(e.msg||'Failed')}};
  const ringOf=c=>c?(chatColors[c.id]||chatColors[last10(phoneOf(c.id))]||''):'';
- const loadMsgs=useCallback(()=>run(async()=>{const id=selId.current;if(!id)return;const r=await crm.api('/wa-web/messages?chatId='+encodeURIComponent(id));if(selId.current===id)setMsgs(r.messages||[])}),[run]);
+ const loadMsgs=useCallback(()=>run(async()=>{const id=selId.current;if(!id)return;const r=await crm.api('/wa-web/messages?chatId='+encodeURIComponent(id));const list=r.messages||[];MSG_MEM.set(id,{t:Date.now(),msgs:list});if(selId.current===id)setMsgs(list)}),[run]);
+ const prefetchMsgs=useCallback(id=>{if(!on||!id)return;const hit=MSG_MEM.get(id);if(hit&&Date.now()-hit.t<10000)return;crm.api('/wa-web/messages?chatId='+encodeURIComponent(id)).then(r=>{MSG_MEM.set(id,{t:Date.now(),msgs:r.messages||[]})}).catch(()=>{})},[on,crm]);
 
  useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:2000);return()=>clearInterval(t)},[loadSes,on]);
  useEffect(()=>{if(!on)return;loadChats();const t=setInterval(loadChats,10000);return()=>clearInterval(t)},[loadChats,on]);
  useEffect(()=>{if(on&&tab==='contacts'){setContactsLoading(true);run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[])).finally(()=>setContactsLoading(false))}},[on,tab,run]);
- useEffect(()=>{setMsgs([]);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
+ useEffect(()=>{const hit=sel?.id?MSG_MEM.get(sel.id):null;setMsgs(hit?hit.msgs:[]);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,5000);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
  useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
  useEffect(()=>{
   const u=txt.match(/https?:\/\/[^\s]+/)?.[0]||'';
@@ -514,7 +516,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       </div>
      </div>
      <div className="wa-scroll">
-      {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
+      {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onMouseEnter={()=>prefetchMsgs(c.id)} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>{prefetchMsgs(c.id);startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))}} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
         <span onClick={e=>{e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}><WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{dispName(c,ld)}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{pins.includes(c.id)&&<i className="ti ti-pinned text-success" style={{fontSize:13}} title="Pinned"/>}{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</span></div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span>{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</div></div>
        </div>})}
       {!list.length&&(tab==='contacts'&&contactsLoading

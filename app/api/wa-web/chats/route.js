@@ -101,7 +101,7 @@ export const GET=route(async({user,url})=>{
  for(const c of wRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10)byPhone.set(p,c)}
  for(const l of leads){const p=last10(l.phone);if(p.length===10){const ex=byPhone.get(p);if(!ex)byPhone.set(p,{id:`91${p}@c.us`,name:l.name||p,pic:'',tag:'Lead'});else if(isNumOnly(ex.name)&&l.name)byPhone.set(p,{...ex,name:l.name,tag:'Lead'})}}
  for(const u of users){const p=last10(u.phone);if(p.length===10){const ex=byPhone.get(p);byPhone.set(p,{id:ex?.id||`91${p}@c.us`,name:ex?.name||`${u.name} (Team)`,pic:ex?.pic||'',tag:'Team'})}}
- return{contacts:[...byPhone.values()].sort((a,b)=>a.name.localeCompare(b.name))};
+ return{contacts:[...byPhone.values()].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')))};
 });
 export const POST=route(async({user,body})=>{
  if(body.action==='pin'){
