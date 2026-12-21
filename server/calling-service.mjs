@@ -25,7 +25,8 @@ if (ffmpegPath) {
 }
 
 const env = k => String(process.env[k] || '').trim();
-const PORT = Number(env('CALLING_SERVICE_PORT') || 8090);
+const PORT = Number(env('CALLING_SERVICE_PORT') || env('PORT') || 8090);
+const HOST = env('CALLING_SERVICE_HOST') || (env('PORT') && !env('CALLING_SERVICE_PORT') ? '0.0.0.0' : '127.0.0.1');
 const SECRET = env('CALLING_SERVICE_SECRET') || env('AUTH_SECRET') || 'dev-calling-secret';
 const AUTH_DIR = path.resolve(env('CALLING_AUTH_DIR') || './data/calling-auth');
 const REC_DIR = path.resolve(env('CALLING_RECORDINGS_DIR') || './data/calling-recordings');
@@ -885,6 +886,6 @@ process.on('uncaughtException', err => {
   if (activeCall) finalizeActiveCall('process_error');
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  log(`Calling service listening on http://127.0.0.1:${PORT} (authDir: ${AUTH_DIR})`);
+server.listen(PORT, HOST, () => {
+  log(`Calling service listening on http://${HOST}:${PORT} (authDir: ${AUTH_DIR})`);
 });
