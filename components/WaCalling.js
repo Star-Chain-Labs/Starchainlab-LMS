@@ -135,6 +135,11 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
   const [callId, setCallId] = useState('');
   const [err, setErr] = useState('');
   const [muted, setMuted] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [note, setNote] = useState('');
+  const [follow, setFollow] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [sec, setSec] = useState(0);
   const mutedRef = useRef(false);
   const wsRef = useRef(null);
@@ -197,6 +202,7 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
                 setCallState(msg.state);
                 if (msg.state === 'ended') {
                   cleanup();
+                  setMinimized(false);
                   onEnded?.();
                 }
               }
@@ -256,34 +262,117 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
         body: JSON.stringify({ callId }),
       });
     } catch {}
+    setCallState('ended');
+    setMinimized(false);
     onEnded?.();
-    onClose();
+  };
+
+  const saveSummary = async (e) => {
+    e?.preventDefault?.();
+    if (!note.trim() && !follow) { onClose(); return; }
+    setSaving(true);
+    try {
+      await fetch('/api/calling/note', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ callId, leadId: lead?.id || '', note: note.trim(), follow }),
+      });
+      setSaved(true);
+      onEnded?.();
+      setTimeout(() => onClose(), 400);
+    } catch {
+      setSaving(false);
+    }
   };
 
   const mm = String(Math.floor(sec / 60)).padStart(2, '0');
   const ss = String(sec % 60).padStart(2, '0');
 
+  if (minimized && callState !== 'ended') {
+    return (
+      <div
+        className="position-fixed bottom-0 end-0 m-3 p-2 px-3 bg-white border rounded-3 shadow-lg d-flex align-items-center gap-3"
+        style={{ zIndex: 1060 }}
+      >
+        <div>
+          <div className="fw-semibold fs-13">{lead?.name || phone}</div>
+          <div className="d-flex align-items-center gap-2 small">
+            <span className={`badge badge-soft-${callState === 'connected' ? 'success' : 'warning'}`}>
+              {callState === 'connected' ? `Connected · ${mm}:${ss}` : callState === 'ringing' ? 'Ringing…' : 'Connecting…'}
+            </span>
+            {callState === 'connected' && <span className="badge badge-soft-danger">● Recording</span>}
+          </div>
+        </div>
+        <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setMinimized(false)} title="Expand call">
+          <i className="ti ti-arrows-maximize" />
+        </button>
+        <button type="button" className="btn btn-sm btn-danger" onClick={hangup} title="Hang Up">
+          <i className="ti ti-phone-off" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <Modal title={`WhatsApp Call — ${lead?.name || phone}`} onClose={hangup}>
-      <div className="text-center py-3">
-        <div className="mb-2">
+    <Modal title={`WhatsApp Call — ${lead?.name || phone}`} onClose={callState === 'ended' ? onClose : () => setMinimized(true)}>
+      <div className="text-center py-2">
+        <div className="mb-2 d-flex justify-content-center align-items-center gap-2 flex-wrap">
           <span className={`badge badge-soft-${callState === 'connected' ? 'success' : callState === 'ended' ? 'secondary' : 'warning'} fs-13`}>
-            {callState === 'starting' ? 'Connecting…' : callState === 'calling' ? 'Dialing…' : callState === 'ringing' ? 'Ringing…' : callState === 'connected' ? `Connected · ${mm}:${ss}` : 'Ended'}
+            {callState === 'starting' ? 'Connecting…' : callState === 'calling' ? 'Dialing…' : callState === 'ringing' ? 'Ringing…' : callState === 'connected' ? `Connected · ${mm}:${ss}` : `Ended${sec ? ` · ${mm}:${ss}` : ''}`}
           </span>
+          {callState === 'connected' && (
+            <span className="badge badge-soft-danger fs-12">● Silent Recording</span>
+          )}
         </div>
         <div className="fw-semibold fs-16 mb-1">{lead?.name || phone}</div>
         <div className="text-muted small mb-3">{phone}</div>
         {err && <div className="alert alert-danger py-2 fs-13 mb-3">{err}</div>}
-        <div className="d-flex justify-content-center gap-2">
-          {callState !== 'ended' && (
+        {callState !== 'ended' ? (
+          <div className="d-flex justify-content-center gap-2">
             <button type="button" className={`btn btn-sm ${muted ? 'btn-warning' : 'btn-outline-secondary'}`} onClick={() => setMuted(m => !m)}>
               <i className={`ti ti-microphone${muted ? '-off' : ''} me-1`} />{muted ? 'Unmute' : 'Mute'}
             </button>
-          )}
-          <button type="button" className="btn btn-sm btn-danger" onClick={hangup}>
-            <i className="ti ti-phone-off me-1" />{callState === 'ended' ? 'Close' : 'Hang Up'}
-          </button>
-        </div>
+            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setMinimized(true)}>
+              <i className="ti ti-minus me-1" />Minimize
+            </button>
+            <button type="button" className="btn btn-sm btn-danger" onClick={hangup}>
+              <i className="ti ti-phone-off me-1" />Hang Up
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={saveSummary} className="text-start border-top pt-3 mt-2">
+            <div className="mb-2">
+              <label className="form-label small fw-semibold mb-1">Kya baat huyi (Call Summary / Note)</label>
+              <textarea
+                className="form-control form-control-sm"
+                rows={3}
+                placeholder="Call summary, client requirement, ya outcome likhein…"
+                value={note}
+                onChange={e => setNote(e.target.value)}
+              />
+            </div>
+            {lead?.id && (
+              <div className="mb-3">
+                <label className="form-label small fw-semibold mb-1">Next Follow-up</label>
+                <input
+                  type="datetime-local"
+                  className="form-control form-control-sm"
+                  value={follow}
+                  onChange={e => setFollow(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="d-flex justify-content-end gap-2">
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onClose} disabled={saving}>
+                Skip
+              </button>
+              <button type="submit" className="btn btn-sm btn-primary" disabled={saving}>
+                {saved ? 'Saved!' : saving ? 'Saving…' : 'Save & Close'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </Modal>
   );

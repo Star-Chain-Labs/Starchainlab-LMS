@@ -415,10 +415,11 @@ async function persistAndUploadRecording(callCtx) {
     log(`Recorder finalize error (${callId}): ${e.message}`);
   }
 
+  const localRecUrl = recInfo?.mp3Name ? `/api/calling/recording/${encodeURIComponent(recInfo.mp3Name)}` : '';
   try {
     await prisma.call.update({
       where: { id: dbId },
-      data: { status, endReason: endReason || 'ended', answeredAt, endedAt, duration, u: BigInt(Date.now()) },
+      data: { status, endReason: endReason || 'ended', answeredAt, endedAt, duration, ...(localRecUrl ? { recordingUrl: localRecUrl } : {}), u: BigInt(Date.now()) },
     });
     if (leadId) {
       const durStr = `${Math.floor(duration / 60)}m ${duration % 60}s`;
@@ -428,7 +429,7 @@ async function persistAndUploadRecording(callCtx) {
           leadId,
           type: 'call',
           text: `WhatsApp Call (${status}, ${durStr}${endReason ? ` — ${endReason}` : ''})`,
-          recordingUrl: '',
+          recordingUrl: localRecUrl,
           source: 'wa_calling',
           byName: 'WhatsApp Calling',
           at: startedAt,
@@ -836,6 +837,34 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'No matching active call' });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/calling/recording/')) {
+      const rawName = decodeURIComponent(url.pathname.slice('/calling/recording/'.length));
+      const safeName = path.basename(rawName);
+      if (!safeName || !safeName.endsWith('.mp3')) return json(res, 400, { error: 'Invalid recording file' });
+      const fp = path.join(REC_DIR, safeName);
+      if (!fs.existsSync(fp)) return json(res, 404, { error: 'Recording not found' });
+      const stat = fs.statSync(fp);
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': stat.size, 'Cache-Control': 'private, max-age=3600' });
+      fs.createReadStream(fp).pipe(res);
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/calling/note') {
+      const body = await readBody(req);
+      const callId = String(body.callId || '').trim();
+      const note = String(body.note || '').trim();
+      if (!callId || !note) return json(res, 400, { error: 'callId and note required' });
+      const callRow = await prisma.call.findFirst({ where: { callyzerId: `wac_${callId}` } });
+      if (!callRow) return json(res, 404, { error: 'Call not found' });
+      await prisma.call.update({
+        where: { id: callRow.id },
+        data: { note, summary: note, u: BigInt(Date.now()) },
+      });
+      await prisma.activity.update({
+        where: { id: `wa_call_${callId}` },
+        data: { text: `WhatsApp Call: ${note}`, u: BigInt(Date.now()) },
+      }).catch(() => {});
+      return json(res, 200, { ok: true, id: callRow.id });
     }
     if (req.method === 'GET' && url.pathname === '/calling/calls') {
       const leadId = String(url.searchParams.get('leadId') || '').trim();
