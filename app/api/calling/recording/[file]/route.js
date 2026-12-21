@@ -1,10 +1,10 @@
 import { callingSecret, callingUrl } from '@/lib/server/calling';
-import { getUser } from '@/lib/server/auth';
+import { currentUser } from '@/lib/server/auth';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(req, ctx) {
-  const user = await getUser(req);
+  const user = await currentUser(req);
   if (!user) return new Response('Unauthorized', { status: 401 });
   const { file } = await ctx.params;
   const r = await fetch(`${callingUrl()}/calling/recording/${encodeURIComponent(file || '')}`, {

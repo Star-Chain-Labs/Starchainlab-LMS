@@ -171,6 +171,8 @@ export default function Leads({ crm, openLead, filter }) {
     [o, setO] = useState(filter?.owner || ""),
     [st, setSt] = useState(filter?.stage || ""),
     [adF, setAdF] = useState(""),
+    [crF, setCrF] = useState(""),
+    [sortBy, setSortBy] = useState("newest"),
     [nw, setNw] = useState(false),
     [ed, setEd] = useState(null),
     [delL, setDelL] = useState(null),
@@ -218,14 +220,35 @@ export default function Leads({ crm, openLead, filter }) {
   }, [crm.ads]);
   const rows = useMemo(() => {
     const ql = dq.trim().toLowerCase();
-    return crm.leads.filter(
-      (l) =>
-        (!o || l.owner === o) &&
-        (!st || l.stage === st) &&
-        (!adF || (adById.get(l.adId)?.adset || adById.get(l.adId)?.ad || "") === adF) &&
-        (!ql || (l.name + " " + l.phone + " " + (l.email || "")).toLowerCase().includes(ql)),
-    );
-  }, [crm.leads, o, st, adF, adById, dq]);
+    const nowMs = Date.now();
+    const todayStr = day();
+    const yestStr = new Date(nowMs - 86400000).toISOString().slice(0, 10);
+    const monthPrefix = todayStr.slice(0, 7);
+    const list = crm.leads.filter((l) => {
+      if (o && l.owner !== o) return false;
+      if (st && l.stage !== st) return false;
+      if (adF && (adById.get(l.adId)?.adset || adById.get(l.adId)?.ad || "") !== adF) return false;
+      if (ql && !(l.name + " " + l.phone + " " + (l.email || "")).toLowerCase().includes(ql)) return false;
+      if (crF) {
+        const cMs = l.createdAt ? Date.parse(l.createdAt) : 0;
+        const cDay = cMs ? new Date(cMs + 19800000).toISOString().slice(0, 10) : "";
+        if (crF === "today" && cDay !== todayStr) return false;
+        if (crF === "yesterday" && cDay !== yestStr) return false;
+        if (crF === "7d" && (!cMs || nowMs - cMs > 7 * 86400000)) return false;
+        if (crF === "30d" && (!cMs || nowMs - cMs > 30 * 86400000)) return false;
+        if (crF === "month" && !cDay.startsWith(monthPrefix)) return false;
+      }
+      return true;
+    });
+    const ts = (l) => (l.createdAt ? Date.parse(l.createdAt) : 0) || 0;
+    return [...list].sort((a, b) => {
+      if (sortBy === "oldest") return ts(a) - ts(b);
+      if (sortBy === "follow") return (a.follow || "9999-99-99").localeCompare(b.follow || "9999-99-99");
+      if (sortBy === "value_desc") return (+b.value || 0) - (+a.value || 0);
+      if (sortBy === "name") return (a.name || "").localeCompare(b.name || "");
+      return ts(b) - ts(a);
+    });
+  }, [crm.leads, o, st, adF, crF, sortBy, adById, dq]);
   const pg = usePagination(rows, 20);
   const selSet = useMemo(() => new Set(selIds), [selIds]);
   const selectedLeads = useMemo(() => crm.leads.filter((l) => selSet.has(l.id)), [crm.leads, selSet]);
@@ -252,7 +275,7 @@ export default function Leads({ crm, openLead, filter }) {
           i="package-export"
           onClick={() =>
             csv("leads.csv", [
-              ["Name", "Phone", "Owner", "Stage", "Value", "Follow-up"],
+              ["Name", "Phone", "Owner", "Stage", "Value", "Follow-up", "Created"],
               ...rows.map((l) => [
                 l.name,
                 l.phone,
@@ -260,6 +283,7 @@ export default function Leads({ crm, openLead, filter }) {
                 l.stage,
                 l.value,
                 l.follow,
+                l.createdAt ? new Date(l.createdAt).toLocaleString("en-IN") : "",
               ]),
             ])
           }
@@ -310,6 +334,31 @@ export default function Leads({ crm, openLead, filter }) {
             <option key={x} value={x}>{x}</option>
           ))}
         </select>
+        <select
+          className="form-select w-auto"
+          aria-label="Created filter"
+          value={crF}
+          onChange={(e) => setCrF(e.target.value)}
+        >
+          <option value="">Created: All time</option>
+          <option value="today">Created: Today</option>
+          <option value="yesterday">Created: Yesterday</option>
+          <option value="7d">Created: Last 7 days</option>
+          <option value="30d">Created: Last 30 days</option>
+          <option value="month">Created: This month</option>
+        </select>
+        <select
+          className="form-select w-auto"
+          aria-label="Sort leads"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+        >
+          <option value="newest">Sort: Newest first</option>
+          <option value="oldest">Sort: Oldest first</option>
+          <option value="follow">Sort: Follow-up date</option>
+          <option value="value_desc">Sort: Value (High → Low)</option>
+          <option value="name">Sort: Name (A → Z)</option>
+        </select>
         {pg.pagedItems.length > 0 && (
           <button type="button" className="btn btn-sm btn-outline-light" onClick={toggleAllPaged}>
             {allPagedSelected ? "Unselect Page" : "Select Page"}
@@ -324,7 +373,7 @@ export default function Leads({ crm, openLead, filter }) {
       {rows.length ? (
         <>
           <DataTable
-            head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payments", "Follow-up", "Action"]}
+            head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payments", "Follow-up", "Created", "Action"]}
           >
             {pg.pagedItems.map((l) => {
               const pi = payByLead.get(l.id);
@@ -421,6 +470,16 @@ export default function Leads({ crm, openLead, filter }) {
                 }
               >
                 {l.follow || "-"}
+              </Td>
+              <Td>
+                {l.createdAt ? (
+                  <div className="small">
+                    <div>{new Date(l.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" })}</div>
+                    <div className="text-muted">{new Date(l.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</div>
+                  </div>
+                ) : (
+                  <span className="text-muted">-</span>
+                )}
               </Td>
               <Td>
                 <div className="d-flex align-items-center gap-2">

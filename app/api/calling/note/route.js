@@ -15,7 +15,10 @@ export const POST = route(async ({ user, body }) => {
     out = await callingFetch('/calling/note', { method: 'POST', body: { callId, note } });
   }
   if (leadId && follow) {
-    await updateLead(user, leadId, { follow });
+    const res = await updateLead(user, leadId, { follow: follow.slice(0, 10) });
+    if (follow.includes('T') && res?.lead) {
+      import('@/lib/server/gmail').then(m => m.syncFollowupCalendar(user.id, { ...res.lead, follow }, note).catch(() => {})).catch(() => {});
+    }
   }
   return out;
 });
