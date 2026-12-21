@@ -27,7 +27,9 @@ if (ffmpegPath) {
 const env = k => String(process.env[k] || '').trim();
 const PORT = Number(env('CALLING_SERVICE_PORT') || env('PORT') || 8090);
 const HOST = env('CALLING_SERVICE_HOST') || (env('PORT') && !env('CALLING_SERVICE_PORT') ? '0.0.0.0' : '127.0.0.1');
-const SECRET = env('CALLING_SERVICE_SECRET') || env('AUTH_SECRET') || 'dev-calling-secret';
+// AUTH_SECRET khud kabhi browser tak nahi jata, usse alag key banti hai
+const SECRET = env('CALLING_SERVICE_SECRET') || createHmac('sha256', env('AUTH_SECRET') || 'dev-calling-secret').update('calling').digest('hex');
+const wsTicket = callId => createHmac('sha256', SECRET).update(String(callId)).digest('hex');
 const AUTH_DIR = path.resolve(env('CALLING_AUTH_DIR') || './data/calling-auth');
 const REC_DIR = path.resolve(env('CALLING_RECORDINGS_DIR') || './data/calling-recordings');
 const TMP_DIR = path.join(REC_DIR, 'tmp');
@@ -359,21 +361,20 @@ let captureChannels = 1;
 let captureFramesPerChunk = 320;
 let uplinkTimer = null;
 let uplinkQueue = []; // Float32Array chunks of length 320
+let uplinkRest = new Float32Array(0); // adhoora frame agle chunk ke saath judta hai
 
 function enqueueUplinkPcm(f32) {
   if (!f32?.length) return;
   const step = captureFramesPerChunk * captureChannels;
-  for (let i = 0; i < f32.length; i += step) {
-    const slice = f32.subarray(i, i + step);
-    if (slice.length === step) {
-      uplinkQueue.push(new Float32Array(slice));
-    } else {
-      const padded = new Float32Array(step);
-      padded.set(slice);
-      uplinkQueue.push(padded);
-    }
-    if (uplinkQueue.length > 250) uplinkQueue.shift(); // cap ~5s buffer
+  // Browser 512 samples bhejta hai, engine 320 leta hai: zero padding se awaaz katti thi
+  const all = new Float32Array(uplinkRest.length + f32.length);
+  all.set(uplinkRest); all.set(f32, uplinkRest.length);
+  let i = 0;
+  for (; i + step <= all.length; i += step) {
+    uplinkQueue.push(all.slice(i, i + step));
+    if (uplinkQueue.length > 500) uplinkQueue.shift();
   }
+  uplinkRest = all.slice(i);
 }
 
 function startUplinkLoop() {
@@ -395,6 +396,7 @@ function startUplinkLoop() {
 function stopUplinkLoop() {
   if (uplinkTimer) { clearTimeout(uplinkTimer); uplinkTimer = null; }
   uplinkQueue = [];
+  uplinkRest = new Float32Array(0);
   if (engine && capturePtr) {
     try { engine.free(capturePtr); } catch {}
     capturePtr = 0;
@@ -488,8 +490,32 @@ function finalizeActiveCall(reason = 'ended') {
   void persistAndUploadRecording(ctx);
 }
 
+function teardownVoip() {
+  try { relay?.closeAll?.(); } catch {}
+  try { engine?.destroy?.(); } catch {}
+  engine = null; relay = null; signaling = null; capturePtr = 0;
+}
+
+let reconnectTimer = null;
+let reconnectDelay = 2000;
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  log(`Reconnecting in ${reconnectDelay / 1000}s`);
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; void startCallingSession(); }, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, 120000);
+}
+
+const clearAuth = () => {
+  try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
+  fs.mkdirSync(AUTH_DIR, { recursive: true });
+};
+const savedLogin = () => {
+  try { return !!JSON.parse(fs.readFileSync(path.join(AUTH_DIR, 'creds.json'), 'utf8')).me?.id; } catch { return false; }
+};
+
 async function startCallingSession() {
   if (sessionState === 'connected' || connectInProgress) return;
+  teardownVoip();
   connectInProgress = true;
   setSessionState('waiting_qr', { qr: '', lastError: '' });
 
@@ -524,6 +550,7 @@ async function startCallingSession() {
         if (update.connection === 'open') {
           opened = true;
           connectInProgress = false;
+          reconnectDelay = 2000;
           const num = last10(sock.authState.creds.me?.id?.split('@')[0] || '');
           try {
             signaling = new SignalingBridge({ sock });
@@ -619,10 +646,15 @@ async function startCallingSession() {
           } else {
             connectInProgress = false;
             if (activeCall) finalizeActiveCall('disconnect');
+            teardownVoip();
+            if (loggedOut) clearAuth(); // purani creds rahin to naya QR kabhi nahi aata
+            const replaced = statusCode === DisconnectReason?.connectionReplaced;
             setSessionState(loggedOut ? 'not_connected' : 'disconnected', {
               qr: '',
-              lastError: loggedOut ? 'Logged out from WhatsApp' : (update.lastDisconnect?.error?.message || 'Connection closed'),
+              connectedNumber: '',
+              lastError: loggedOut ? 'Logged out from WhatsApp. Dobara Connect karke QR scan karein.' : replaced ? 'Yahi calling session kahin aur chal raha hai (doosra server band karein)' : (update.lastDisconnect?.error?.message || 'Connection closed'),
             });
+            if (!loggedOut && !replaced && savedLogin()) scheduleReconnect();
           }
         }
       });
@@ -639,11 +671,10 @@ async function logoutCallingSession() {
   if (activeCall) finalizeActiveCall('logout');
   try { await sock?.logout?.(); } catch {}
   try { sock?.end?.(); } catch {}
-  try { relay?.closeAll?.(); } catch {}
-  try { engine?.destroy?.(); } catch {}
-  sock = null; engine = null; relay = null; signaling = null; connectInProgress = false;
-  try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
-  fs.mkdirSync(AUTH_DIR, { recursive: true });
+  clearTimeout(reconnectTimer); reconnectTimer = null;
+  teardownVoip();
+  sock = null; connectInProgress = false;
+  clearAuth();
   setSessionState('not_connected', { connectedNumber: '', qr: '', lastError: '' });
 }
 
@@ -756,8 +787,7 @@ const json = (res, code, data) => {
 
 const isAuthorized = (req, url) => {
   const hdr = String(req.headers['x-calling-secret'] || '');
-  const qTok = String(url.searchParams.get('token') || '');
-  return hdr === SECRET || qTok === SECRET;
+  return hdr === SECRET;
 };
 
 const server = http.createServer(async (req, res) => {
@@ -845,7 +875,7 @@ wss.on('connection', (ws, req) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   const callId = String(url.searchParams.get('callId') || '');
   const token = String(url.searchParams.get('token') || '');
-  if (token !== SECRET || !callId || !activeCall || activeCall.callId !== callId) {
+  if (token !== wsTicket(callId) || !callId || !activeCall || activeCall.callId !== callId) {
     ws.close(1008, 'Unauthorized or invalid callId');
     return;
   }
@@ -886,6 +916,8 @@ process.on('uncaughtException', err => {
   if (activeCall) finalizeActiveCall('process_error');
 });
 
+server.on('error', e => { log(e.code === 'EADDRINUSE' ? `Port ${PORT} busy hai: purana calling process band karein` : e.message); process.exit(1); });
 server.listen(PORT, HOST, () => {
+  if (savedLogin()) void startCallingSession(); // restart ke baad QR dobara nahi
   log(`Calling service listening on http://${HOST}:${PORT} (authDir: ${AUTH_DIR})`);
 });

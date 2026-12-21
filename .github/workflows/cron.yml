@@ -8,7 +8,7 @@ jobs:
   run-cron:
     runs-on: ubuntu-latest
     env:
-      APP_URL: ${{ secrets.APP_URL }}
+      APP_URL: ${{ vars.APP_URL }}
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
       - name: Trigger CRM /api/cron

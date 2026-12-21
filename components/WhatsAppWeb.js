@@ -1,5 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {waCache} from '../lib/waCache';
 import {day,last10} from '../lib/store';
 import {toast} from '../lib/toast';
 import {Avatar,Modal,Field,Btn} from './ui';
@@ -32,7 +34,7 @@ const Tick=({ack=1})=>ack>=2
 const fmtBytes=b=>!b?'':b<1024?b+' B':b<1048576?Math.round(b/1024)+' kB':(b/1048576).toFixed(1)+' MB';
 const fileExt=name=>{const m=String(name||'').match(/\.([a-z0-9]{1,5})$/i);return m?m[1].toUpperCase():'FILE'};
 const OG_MEM=new Map();
-const MSG_MEM=new Map();
+const EMPTY=[],NONE={};
 
 function WaLinkPreview({url,crm}){
  const [og,setOg]=useState(()=>OG_MEM.get(url)||null);
@@ -188,17 +190,27 @@ function WaAvatar({name,pic,ring}){
 }
 
 export default function WhatsAppWeb({crm,filter,openNav}){
- const [ses,setSes]=useState(()=>{try{const r=sessionStorage.getItem('waweb_ses');return r?JSON.parse(r):null}catch{return null}}),[tab,setTab]=useState(filter?.waTab||'chats'),[chats,setChats]=useState(()=>{try{const r=sessionStorage.getItem('waweb_chats');return r?JSON.parse(r):[]}catch{return []}}),[chatColors,setChatColors]=useState(()=>{try{const r=sessionStorage.getItem('waweb_colors');return r?JSON.parse(r):{}}catch{return {}}}),[chatGroups,setChatGroups]=useState(()=>{try{const r=sessionStorage.getItem('waweb_groups');return r?JSON.parse(r):[]}catch{return []}}),[pins,setPins]=useState(()=>{try{const r=sessionStorage.getItem('waweb_pins');return r?JSON.parse(r):[]}catch{return []}}),[contacts,setContacts]=useState([]),[contactsLoading,setContactsLoading]=useState(false),[chatsSyncing,setChatsSyncing]=useState(false),
-  [sel,setSel]=useState(null),[msgs,setMsgs]=useState([]),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
+ const sesQ=useQuery({queryKey:['wa','ses'],queryFn:()=>crm.api('/wa-web/session'),refetchInterval:x=>x.state.data?.status==='WORKING'?20000:3000},waCache);
+ const ses=sesQ.data||null,on=ses?.status==='WORKING';
+ const setSes=useCallback(v=>waCache.setQueryData(['wa','ses'],v),[]);
+ const chatsQ=useQuery({queryKey:['wa','chats'],queryFn:()=>crm.api('/wa-web/chats'),enabled:on,refetchInterval:5000},waCache);
+ const chats=chatsQ.data?.chats||EMPTY,chatColors=chatsQ.data?.colors||NONE,chatGroups=chatsQ.data?.groups||EMPTY,pins=chatsQ.data?.pins||EMPTY,chatsSyncing=on&&chatsQ.isPending;
+ const patch=useCallback((k,v)=>waCache.setQueryData(['wa','chats'],d=>({...d,[k]:typeof v==='function'?v(d?.[k]||[]):v})),[]);
+ const setChats=useCallback(v=>patch('chats',v),[patch]),setChatColors=useCallback(v=>patch('colors',v),[patch]),setChatGroups=useCallback(v=>patch('groups',v),[patch]),setPins=useCallback(v=>patch('pins',v),[patch]);
+ const [tab,setTab]=useState(filter?.waTab||'chats'),[contacts,setContacts]=useState([]),[contactsLoading,setContactsLoading]=useState(false),
+  [sel,setSel]=useState(null),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [files,setFiles]=useState([]),[fIdx,setFIdx]=useState(0),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
-  [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),[msgsLoading,setMsgsLoading]=useState(false),
+  [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
   [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
   [zoomImg,setZoomImg]=useState(null),[picModal,setPicModal]=useState(null),[profModal,setProfModal]=useState(null),[setModal,setSetModal]=useState(null),[draftOg,setDraftOg]=useState(null),[skipUrl,setSkipUrl]=useState(''),
   [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
   [waCall,setWaCall]=useState(null),
   [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null),prevPhone=useRef('');
- const on=ses?.status==='WORKING';
+
+ const msgsQ=useQuery({queryKey:['wa','msgs',sel?.id],queryFn:()=>crm.api('/wa-web/messages?chatId='+encodeURIComponent(sel.id)).then(r=>r.messages||[]),enabled:on&&!!sel?.id,refetchInterval:3000,staleTime:0},waCache);
+ const msgs=msgsQ.data||EMPTY,msgsLoading=!!sel?.id&&on&&msgsQ.isPending;
+ const setMsgs=useCallback(v=>waCache.setQueryData(['wa','msgs',selId.current],d=>typeof v==='function'?v(d||[]):v),[]);
  const {status:callingSt}=useCallingStatus(on);
  selId.current=sel?.id;
 
@@ -243,19 +255,18 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   }catch(e){toast.error(e.msg||'Failed to update profile');setSetModal(s=>s?{...s,saving:false}:null)}
  };
  const run=useCallback(async(fn,silent=false)=>{try{await fn();setEr('');return true}catch(e){if(!silent)setEr(e.msg||'Something went wrong');return false}},[]);
- const loadSes=useCallback(()=>run(async()=>{const s=await crm.api('/wa-web/session');const curP=s?.me?.phone||'';if(s?.status!=='WORKING'||(prevPhone.current&&curP&&prevPhone.current!==curP)){MSG_MEM.clear();if(prevPhone.current&&curP&&prevPhone.current!==curP){setSel(null);setChats([]);setMsgs([]);setContacts([]);try{['waweb_chats','waweb_colors','waweb_groups','waweb_pins'].forEach(k=>sessionStorage.removeItem(k))}catch{}}}if(curP)prevPhone.current=curP;setSes(s);try{sessionStorage.setItem('waweb_ses',JSON.stringify(s))}catch{}},true),[run]);
- const loadChats=useCallback(()=>run(async()=>{const r=await crm.api('/wa-web/chats');const cs=(r.chats||[]).map(c=>c.id===selId.current?{...c,unread:0}:c),cols=r.colors||{},grps=r.groups||[],pns=r.pins||[];setChats(cs);setChatColors(cols);setChatGroups(grps);setPins(pns);setChatsSyncing(false);try{sessionStorage.setItem('waweb_chats',JSON.stringify(cs));sessionStorage.setItem('waweb_colors',JSON.stringify(cols));sessionStorage.setItem('waweb_groups',JSON.stringify(grps));sessionStorage.setItem('waweb_pins',JSON.stringify(pns))}catch{}},chats.length>0),[run,chats.length]);
- const togglePin=async cid=>{try{const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'pin',chatId:cid}});if(Array.isArray(r.pins)){setPins(r.pins);try{sessionStorage.setItem('waweb_pins',JSON.stringify(r.pins))}catch{}toast.success(r.pins.includes(cid)?'Chat pinned':'Chat unpinned')}}catch(e){toast.error(e.msg||'Failed')}};
+ const loadSes=useCallback(()=>sesQ.refetch(),[sesQ.refetch]);
+ useEffect(()=>{const curP=ses?.me?.phone||'';if(!curP)return;if(prevPhone.current&&prevPhone.current!==curP){waCache.removeQueries({queryKey:['wa','chats']});waCache.removeQueries({queryKey:['wa','msgs']});setSel(null);setContacts([])}prevPhone.current=curP},[ses?.me?.phone]);
+ useEffect(()=>{if(sel?.id&&chats.some(c=>c.id===sel.id&&c.unread))setChats(p=>p.map(c=>c.id===sel.id?{...c,unread:0}:c))},[chats,sel?.id,setChats]);
+ const togglePin=async cid=>{try{const r=await crm.api('/wa-web/chats',{method:'POST',body:{action:'pin',chatId:cid}});if(Array.isArray(r.pins)){setPins(r.pins);toast.success(r.pins.includes(cid)?'Chat pinned':'Chat unpinned')}}catch(e){toast.error(e.msg||'Failed')}};
  const ringOf=c=>c?(chatColors[c.id]||chatColors[last10(phoneOf(c.id))]||''):'';
- const loadMsgs=useCallback(()=>run(async()=>{const id=selId.current;if(!id)return;const r=await crm.api('/wa-web/messages?chatId='+encodeURIComponent(id));const list=r.messages||[];MSG_MEM.set(id,{t:Date.now(),msgs:list});if(selId.current===id){setMsgs(list);setMsgsLoading(false)}}),[run]);
- const prefetchMsgs=useCallback(id=>{if(!on||!id)return;const hit=MSG_MEM.get(id);if(hit&&Date.now()-hit.t<15000)return;crm.api('/wa-web/messages?chatId='+encodeURIComponent(id)).then(r=>{MSG_MEM.set(id,{t:Date.now(),msgs:r.messages||[]})}).catch(()=>{})},[on,crm]);
-
- useEffect(()=>{loadSes();const t=setInterval(loadSes,on?20000:2000);return()=>clearInterval(t)},[loadSes,on]);
- useEffect(()=>{if(!on)return;if(!chats.length)setChatsSyncing(true);loadChats();const t1=setTimeout(loadChats,1500),t2=setTimeout(loadChats,3500),t=setInterval(loadChats,4000);return()=>{clearTimeout(t1);clearTimeout(t2);clearInterval(t)}},[loadChats,on]);
- useEffect(()=>{if(!on||!chats.length)return;chats.slice(0,6).forEach((c,i)=>setTimeout(()=>prefetchMsgs(c.id),i*250))},[on,chats.length,prefetchMsgs]);
+ const fetchMsgs=useCallback(id=>crm.api('/wa-web/messages?chatId='+encodeURIComponent(id)).then(r=>r.messages||[]),[crm]);
+ const loadMsgs=useCallback(()=>msgsQ.refetch(),[msgsQ.refetch]);
+ const prefetchMsgs=useCallback(id=>{if(on&&id)waCache.prefetchQuery({queryKey:['wa','msgs',id],queryFn:()=>fetchMsgs(id),staleTime:15000})},[on,fetchMsgs]);
+ useEffect(()=>{if(on)chats.slice(0,4).forEach(c=>prefetchMsgs(c.id))},[on,chats.length,prefetchMsgs]);
  useEffect(()=>{if(on&&tab==='contacts'){setContactsLoading(true);run(async()=>setContacts((await crm.api('/wa-web/chats?type=contacts')).contacts||[])).finally(()=>setContactsLoading(false))}},[on,tab,run]);
- useEffect(()=>{const hit=sel?.id?MSG_MEM.get(sel.id):null;setMsgs(hit?hit.msgs:[]);setMsgsLoading(!hit&&!!sel?.id);setFiles([]);setReplyTo(null);setSelMode(false);setPicked([]);if(!on||!sel?.id)return;loadMsgs();const t=setInterval(loadMsgs,2500);return()=>clearInterval(t)},[sel?.id,on,loadMsgs]);
- useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[msgs.length]);
+ useEffect(()=>{setFiles([]);setReplyTo(null);setSelMode(false);setPicked([])},[sel?.id]);
+ useEffect(()=>{end.current?.scrollIntoView?.({block:'nearest'})},[sel?.id,msgs.length]);
  useEffect(()=>{
   const u=txt.match(/https?:\/\/[^\s]+/)?.[0]||'';
   if(!u||u===skipUrl){setDraftOg(null);return}
@@ -283,7 +294,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
 
  const act=async(action,extra)=>{
   setEr('');setBz(true);
-  if(action==='logout'){MSG_MEM.clear();prevPhone.current='';setSel(null);setChats([]);setMsgs([]);setContacts([]);setSes({configured:true,status:'STARTING',qr:''});try{['waweb_ses','waweb_chats','waweb_colors','waweb_groups','waweb_pins'].forEach(k=>sessionStorage.removeItem(k))}catch{}}
+  if(action==='logout'){prevPhone.current='';setSel(null);setContacts([]);waCache.removeQueries({queryKey:['wa','chats']});waCache.removeQueries({queryKey:['wa','msgs']});setSes({configured:true,status:'STARTING',qr:''})}
   const ok=await run(()=>crm.api('/wa-web/session',{method:'POST',body:{action,...extra}}));
   if(ok)await loadSes();
   setBz(false);
@@ -528,7 +539,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        ?<div className="p-4 text-center"><div className="spin mx-auto mb-2"/><div className="wa-web-sub">Syncing chats from your phone…</div></div>
        :activeGrp
        ?<div className="p-4 text-center"><div className="fs-15 fw-medium mb-2">&ldquo;{activeGrp.name}&rdquo; chats</div><button type="button" className="btn btn-sm btn-link text-success fw-semibold p-0" onClick={()=>setGrpModal({step:2,name:activeGrp.name,members:activeGrp.members||[],q:'',color:activeGrp.color||''})}>Add to list</button></div>
-       :<div className="p-4 wa-web-sub text-center"><div>No chats yet.</div>{last10(ql).length===10&&<button type="button" className="btn btn-sm btn-outline-success mt-2" onClick={()=>{const p=last10(ql);openChat({id:`91${p}@c.us`,name:p,last:'',at:Date.now(),unread:0})}}>+ Start chat with {p}</button>}</div>)}
+       :<div className="p-4 wa-web-sub text-center"><div>No chats yet.</div>{last10(ql).length===10&&<button type="button" className="btn btn-sm btn-outline-success mt-2" onClick={()=>{const p=last10(ql);openChat({id:`91${p}@c.us`,name:p,last:'',at:Date.now(),unread:0})}}>+ Start chat with {last10(ql)}</button>}</div>)}
      </div>
     </div>
     <div className="wa-resizer d-none d-lg-flex" role="separator" aria-orientation="vertical" title="Drag to resize • Double-click to reset" onPointerDown={startResize} onDoubleClick={()=>{setListW(340);try{localStorage.setItem('waweb_list_w','340')}catch{}}}><span className="wa-resizer-grip"/></div>

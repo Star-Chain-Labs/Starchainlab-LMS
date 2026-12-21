@@ -152,6 +152,7 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
 
   useEffect(() => {
     let cancelled = false;
+    let audioCtx = null;
     const cleanup = () => {
       try { wsRef.current?.close(); } catch {}
       try { streamRef.current?.getTracks().forEach(t => t.stop()); } catch {}
@@ -160,6 +161,12 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
 
     (async () => {
       try {
+        // Call lagne se pehle mic, warna lead ko khamoshi sunai deti hai
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Mic ke liye CRM ko localhost ya https par kholein');
+        const micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+          .catch(() => { throw new Error('Browser me mic permission Allow karein'); });
+        if (cancelled) { micStream.getTracks().forEach(t => t.stop()); return; }
+        streamRef.current = micStream;
         const r = await fetch('/api/calling/call', {
           method: 'POST',
           credentials: 'include',
@@ -173,7 +180,8 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
         setCallState(j.status || 'calling');
 
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const audioCtx = new AudioCtx({ sampleRate: 16000 });
+        audioCtx = new AudioCtx({ sampleRate: 16000 });
+        audioCtx.resume?.().catch(() => {});
         ctxRef.current = audioCtx;
         nextPlayAtRef.current = audioCtx.currentTime;
 
@@ -209,10 +217,7 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
           nextPlayAtRef.current = startAt + buf.duration;
         };
 
-        if (navigator.mediaDevices?.getUserMedia) {
-          const micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-          if (cancelled) { micStream.getTracks().forEach(t => t.stop()); return; }
-          streamRef.current = micStream;
+        {
           const source = audioCtx.createMediaStreamSource(micStream);
           const proc = audioCtx.createScriptProcessor(512, 1, 1);
           proc.onaudioprocess = e => {

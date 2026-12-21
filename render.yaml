@@ -16,7 +16,7 @@ services:
         generateValue: true
       - key: WHATSAPP_DEFAULT_ENGINE
         value: NOWEB
-      - key: WHATSAPP_SESSIONS_MONGO_URL   # login yahan save hota hai (CRM se ALAG Atlas cluster)
+      - key: WHATSAPP_SESSIONS_MONGO_URL   # ZAROORI: khali raha to har restart/sleep par logout. Login yahan save hota hai (CRM se ALAG Atlas cluster)
         sync: false
       - key: WHATSAPP_RESTART_ALL_SESSIONS
         value: "True"

@@ -1,3 +1,4 @@
+import {after} from 'next/server';
 import {route} from '@/lib/server/auth';
 import {sessionOf,listChats,listContacts,listLabels,contactProfile} from '@/lib/server/waha';
 import {aiSince,handleIncoming,isAdminRole,isAdminNightIst} from '@/lib/server/wa-ai';
@@ -5,22 +6,15 @@ import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
-const CONTACTS_CACHE=new Map();
-const getContactsCached=async S=>{
- const hit=CONTACTS_CACHE.get(S);
- if(hit&&Date.now()-hit.t<60000)return hit.v;
- const v=await listContacts(S).catch(()=>({contacts:[]}));
- CONTACTS_CACHE.set(S,{t:Date.now(),v});
- return v;
+// Stale-while-revalidate: chat list contacts/labels ka wait nahi karti
+const SWR=new Map();
+const swr=(key,ttl,load,empty,wait=false)=>{
+ const e=SWR.get(key)||{t:0,v:empty};SWR.set(key,e);
+ if(Date.now()-e.t>ttl&&!e.p)e.p=load().then(v=>{e.v=v;e.t=Date.now()}).catch(()=>{}).finally(()=>{e.p=null});
+ return wait&&!e.t&&e.p?e.p.then(()=>e.v):e.v;
 };
-const LABELS_CACHE=new Map();
-const getLabelsCached=async S=>{
- const hit=LABELS_CACHE.get(S);
- if(hit&&Date.now()-hit.t<20000)return hit.v;
- const v=await listLabels(S).catch(()=>[]);
- LABELS_CACHE.set(S,{t:Date.now(),v});
- return v;
-};
+const getContactsCached=(S,wait)=>swr('c:'+S,120000,()=>listContacts(S),{contacts:[]},wait);
+const getLabelsCached=S=>swr('l:'+S,60000,()=>listLabels(S),[]);
 const isNumOnly=s=>!s||/^\+?\d[\d\s-]{6,}$/.test(String(s).trim());
 export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id),type=url.searchParams.get('type');
@@ -95,13 +89,13 @@ export const GET=route(async({user,url})=>{
   if(aiOn){
    const recentIn=chats.filter(c=>!c.lastFromMe&&c.last&&c.at&&Date.now()-c.at<5*60000&&/@(c\.us|lid|s\.whatsapp\.net)$/.test(c.id)).slice(0,2);
    if(recentIn.length){
-    await Promise.allSettled(recentIn.map(c=>handleIncoming(user.id,{id:`poll_${c.id}_${c.at}`,from:c.id,fromMe:false,body:c.last,timestamp:Math.floor(c.at/1000),_data:{notifyName:c.name}},user.role)));
+    after(()=>Promise.allSettled(recentIn.map(c=>handleIncoming(user.id,{id:`poll_${c.id}_${c.at}`,from:c.id,fromMe:false,body:c.last,timestamp:Math.floor(c.at/1000),_data:{notifyName:c.name}},user.role))));
    }
   }
   return{chats,colors,groups,pins};
  }
  const [wRes,users,leads]=await Promise.all([
-  getContactsCached(S),
+  getContactsCached(S,true),
   db.user.findMany({where:{active:true},select:{name:true,phone:true}}),
   db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
  ]);

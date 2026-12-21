@@ -1,5 +1,5 @@
 import { route } from '@/lib/server/auth';
-import { callingFetch, callingPublicWsUrl, callingSecret } from '@/lib/server/calling';
+import { callingFetch, callingPublicWsUrl, callingTicket } from '@/lib/server/calling';
 import { db } from '@/lib/server/db';
 import { scope } from '@/lib/server/services';
 import { ApiError, last10 } from '@/lib/server/util';
@@ -16,6 +16,6 @@ export const POST = route(async ({ user, body }) => {
   }
   if (phone.length !== 10) throw new ApiError(400, 'Valid 10-digit phone number is required');
   const res = await callingFetch('/calling/call', { method: 'POST', body: { leadId, phone } });
-  const wsUrl = `${callingPublicWsUrl()}?callId=${encodeURIComponent(res.callId)}&token=${encodeURIComponent(callingSecret())}`;
+  const wsUrl = `${callingPublicWsUrl()}?callId=${encodeURIComponent(res.callId)}&token=${callingTicket(res.callId)}`;
   return { ...res, wsUrl };
 });

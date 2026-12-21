@@ -1,26 +1,45 @@
+// Ek hi command: npm run dev = CRM + calling service + har minute ke auto kaam
 import { spawn } from 'node:child_process';
+import 'dotenv/config';
 
-const procs = [];
-const start = (cmd, args) => {
-  const p = spawn(cmd, args, { stdio: 'inherit', shell: process.platform === 'win32' });
-  procs.push(p);
-  return p;
+const win = process.platform === 'win32';
+const run = (cmd, args) => spawn(cmd, args, { stdio: 'inherit', shell: win });
+let stopping = false, calling, fails = 0;
+
+const startCalling = () => {
+  const t = Date.now();
+  calling = run('node', ['server/calling-service.mjs']);
+  calling.on('exit', () => {
+    fails = Date.now() - t > 60000 ? 1 : fails + 1;
+    if (!stopping && fails <= 5) setTimeout(startCalling, 3000 * fails);
+  });
 };
+startCalling();
+const next = run('npx', ['next', 'dev', '-H', '0.0.0.0']);
 
-start('node', ['server/calling-service.mjs']);
-const nextProc = start('npx', ['next', 'dev', '-H', '0.0.0.0']);
-
-const stopAll = () => {
-  for (const p of procs) {
-    try { p.kill('SIGTERM'); } catch {}
-  }
-  process.exit(0);
+// AUTO_TASKS=false se band kar sakte ho (jab live server par cron pehle se chal raha ho)
+const secret = (process.env.CRON_SECRET || '').trim();
+const base = 'http://localhost:' + (process.env.PORT || 3000);
+const busy = new Set();
+const hit = async path => {
+  if (busy.has(path)) return;
+  busy.add(path);
+  try {
+    const r = await fetch(base + path, { headers: { Authorization: 'Bearer ' + secret }, signal: AbortSignal.timeout(300000) });
+    if (!r.ok) console.log(`[auto] ${path} -> ${r.status}`);
+  } catch {} finally { busy.delete(path); }
 };
-process.on('SIGINT', stopAll);
-process.on('SIGTERM', stopAll);
-nextProc.on('exit', code => {
-  for (const p of procs) {
-    if (p !== nextProc) try { p.kill('SIGTERM'); } catch {}
-  }
-  process.exit(code ?? 0);
-});
+if (secret && process.env.AUTO_TASKS !== 'false') {
+  const tick = () => { hit('/api/wa-web/tick'); hit('/api/cron'); };
+  setTimeout(tick, 15000);
+  setInterval(tick, 60000);
+}
+
+const stop = code => {
+  stopping = true;
+  for (const p of [calling, next]) try { p.kill('SIGTERM'); } catch {}
+  setTimeout(() => process.exit(code), 1200);
+};
+process.on('SIGINT', () => stop(0));
+process.on('SIGTERM', () => stop(0));
+next.on('exit', code => stop(code ?? 0));

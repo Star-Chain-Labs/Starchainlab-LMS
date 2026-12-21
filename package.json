@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
+    "@tanstack/react-query": "^5.108.9",
     "@whiskeysockets/baileys": "^7.2.4",
     "baileys-caller": "github:SheIITear/baileys-caller",
     "bcryptjs": "^2.4.3",
