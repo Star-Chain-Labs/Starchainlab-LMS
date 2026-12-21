@@ -551,7 +551,7 @@ async function startCallingSession() {
           opened = true;
           connectInProgress = false;
           reconnectDelay = 2000;
-          const num = last10(sock.authState.creds.me?.id?.split('@')[0] || '');
+          const num = last10(toBareJid(sock.authState.creds.me?.id || '').split('@')[0] || '');
           try {
             signaling = new SignalingBridge({ sock });
             await signaling.init();
