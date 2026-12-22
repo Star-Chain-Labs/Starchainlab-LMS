@@ -1,0 +1,66 @@
+services:
+  crm:
+    build: .
+    container_name: starchain-crm
+    restart: unless-stopped
+    command: ["npm", "start"]
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      WAHA_URL: "http://waha:3000"
+      CALLING_SERVICE_URL: "http://calling:8090"
+      AUTO_TASKS: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - waha
+      - calling
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  calling:
+    build: .
+    container_name: starchain-calling
+    restart: unless-stopped
+    command: ["npm", "run", "calling"]
+    env_file:
+      - .env
+    environment:
+      CALLING_SERVICE_PORT: "8090"
+      CALLING_SERVICE_HOST: "0.0.0.0"
+      CALLING_AUTH_DIR: "/app/data/calling-auth"
+      CALLING_RECORDINGS_DIR: "/app/data/calling-recordings"
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:8090:8090"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: starchain-waha
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      WHATSAPP_API_PORT: "3000"
+      WHATSAPP_DEFAULT_ENGINE: "NOWEB"
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
