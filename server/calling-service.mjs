@@ -647,7 +647,15 @@ async function startCallingSession() {
             sock.ev.on('call', async calls => {
               for (const c of calls || []) {
                 const cid = String(c?.id || '').trim();
-                const p10 = last10(toBareJid(String(c?.from || '')).split('@')[0]);
+                const rawFrom = String(c?.from || c?.chatId || '').trim();
+                let resolvedJid = rawFrom;
+                if (rawFrom.endsWith('@lid')) {
+                  try {
+                    const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(toBareJid(rawFrom));
+                    if (pn) resolvedJid = pn;
+                  } catch {}
+                }
+                const p10 = last10(toBareJid(resolvedJid).split('@')[0]);
                 if (!cid || p10.length !== 10) continue;
                 try {
                   if (c.status === 'offer') {
