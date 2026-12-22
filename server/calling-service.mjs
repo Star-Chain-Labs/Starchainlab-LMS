@@ -419,7 +419,7 @@ function stopUplinkLoop() {
 async function persistAndUploadRecording(callCtx) {
   const { dbId, callId, leadId, phone, startedAt, answeredAt, endedAt, endReason, recorder } = callCtx;
   const duration = answeredAt && endedAt ? Math.max(0, Math.round((endedAt.getTime() - answeredAt.getTime()) / 1000)) : 0;
-  const status = answeredAt ? 'ended' : (endReason === 'rejected' || endReason === 'failed' ? 'failed' : 'ended');
+  const status = answeredAt ? 'Connected' : (endReason === 'failed' ? 'Failed' : 'Not Answered');
 
   let recInfo = null;
   try {

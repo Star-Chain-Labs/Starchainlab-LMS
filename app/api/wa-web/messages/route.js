@@ -23,7 +23,8 @@ export const GET=route(async({user,url})=>{
     at:(c.startedAt||c.at).getTime(),
     out:c.direction!=='Inbound',
     duration:c.duration||0,
-    status:c.status||'ended',
+    answered:!!(c.answeredAt||(c.duration||0)>0),
+    status:c.status||((c.answeredAt||(c.duration||0)>0)?'Connected':'Not Answered'),
     note:c.note||'',
     rec:c.recordingUrl||'',
    }));

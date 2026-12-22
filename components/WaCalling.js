@@ -133,6 +133,7 @@ export function CallingSetupCard({ wahaConnected }) {
 
 export function WaCallModal({ lead, phone, onClose, onEnded }) {
   const [callState, setCallState] = useState('starting');
+  const [wasConnected, setWasConnected] = useState(false);
   const [callId, setCallId] = useState('');
   const [err, setErr] = useState('');
   const [muted, setMuted] = useState(false);
@@ -201,6 +202,7 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
               const msg = JSON.parse(ev.data);
               if (msg.type === 'call_state') {
                 setCallState(msg.state);
+                if (msg.state === 'connected') setWasConnected(true);
                 if (msg.state === 'ended') {
                   cleanup();
                   setMinimized(false);
@@ -322,8 +324,8 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
     <Modal title={`WhatsApp Call — ${lead?.name || phone}`} onClose={callState === 'ended' ? onClose : () => setMinimized(true)}>
       <div className="text-center py-2">
         <div className="mb-2 d-flex justify-content-center align-items-center gap-2 flex-wrap">
-          <span className={`badge badge-soft-${callState === 'connected' ? 'success' : callState === 'ended' ? 'secondary' : 'warning'} fs-13`}>
-            {callState === 'starting' ? 'Connecting…' : callState === 'calling' ? 'Dialing…' : callState === 'ringing' ? 'Ringing…' : callState === 'connected' ? `Connected · ${mm}:${ss}` : `Ended${sec ? ` · ${mm}:${ss}` : ''}`}
+          <span className={`badge badge-soft-${callState === 'connected' ? 'success' : callState === 'ended' ? (wasConnected ? 'secondary' : 'danger') : 'warning'} fs-13`}>
+            {callState === 'starting' ? 'Connecting…' : callState === 'calling' ? 'Dialing…' : callState === 'ringing' ? 'Ringing…' : callState === 'connected' ? `Connected · ${mm}:${ss}` : (wasConnected ? `Connected · ${mm}:${ss}` : 'Not Answered')}
           </span>
           {callState === 'connected' && (
             <span className="badge badge-soft-danger fs-12">● Silent Recording</span>
