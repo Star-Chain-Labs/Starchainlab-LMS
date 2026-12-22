@@ -8,10 +8,10 @@ import DocPreview from './DocPreview';
 import {WaCallModal,useCallingStatus} from './WaCalling';
 const IC={chat:['message-circle-2','info'],call:['phone-check','success'],note:['note','warning'],stage:['route','primary']};
 export default function LeadDetail({crm,id,back,go}){
- const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false);
+ const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false);
  const {status:callingSt}=useCallingStatus(USE_API);
- const loadCalls=()=>{if(!USE_API||!id)return;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>setCalls(r.calls||[])).catch(()=>{})};
- useEffect(()=>{loadCalls()},[id]);
+ const loadCalls=()=>{if(!USE_API||!id)return;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>setCalls(r.calls||[])).catch(()=>{});crm.api('/leads/'+encodeURIComponent(id)).then(r=>setCalRem(r?.calendarReminder||null)).catch(()=>{})};
+ useEffect(()=>{loadCalls();const t=setTimeout(loadCalls,1500);return()=>clearTimeout(t)},[id,l?.follow]);
  if(!l)return <div className="card"><Empty t="Lead not found."><button className="btn btn-primary" onClick={back}>Back</button></Empty></div>;
  const tl=crm.acts.filter(a=>a.leadId===id).sort((a,b)=>a.at<b.at?1:-1),docs=(crm.inv||[]).filter(d=>d.leadId===id).sort((a,b)=>a.at<b.at?1:-1),pays=(crm.payments||[]).filter(p=>p.leadId===id).sort((a,b)=>a.at<b.at?1:-1),byAct=new Map(calls.map(c=>[c.actId,c]));
  return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
@@ -20,7 +20,7 @@ export default function LeadDetail({crm,id,back,go}){
   <p className="mb-2 d-flex align-items-center gap-2"><i className="ti ti-phone"/><span>{fmtPhone(l.phone)}</span><a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow px-2 py-1" aria-label={`Call ${l.name}`} title="Call"><i className="ti ti-phone-call text-success"/></a></p>
   <p className="mb-2"><i className="ti ti-mail me-2"/>{l.email||<a href="#" onClick={e=>{e.preventDefault();setEd(true)}}>+ Add email</a>}</p>
   <p className="mb-2"><i className="ti ti-message-circle-2 me-2"/>Number: {LINES[l.line]||'-'}</p><p className="mb-2"><i className="ti ti-users me-2"/>Owner: {l.owner}</p><p className="mb-2"><i className="ti ti-report-money me-2"/>{inr(l.value)}</p>
-  <p className="mb-2"><i className="ti ti-calendar-due me-2"/>Next follow-up: <b>{isOpen(l)?(l.follow||'Not set'):'-'}</b></p>
+  <p className="mb-2"><i className="ti ti-calendar-due me-2"/>Next follow-up: <b>{isOpen(l)?(l.follow||'Not set'):'-'}</b>{calRem?.eventId&&<span className="badge badge-soft-success ms-2"><i className="ti ti-calendar-check me-1"/>Calendar Reminder Saved{calRem.follow?` (${calRem.follow})`:''}</span>}{calRem?.htmlLink&&<a href={calRem.htmlLink} target="_blank" rel="noopener noreferrer" className="ms-2 small">Open</a>}</p>
   {l.createdAt&&<p className="mb-2"><i className="ti ti-clock me-2"/>Created: <b>{new Date(l.createdAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</b></p>}
   {(l.aiCallOutcome||l.transferredTo)&&<p className="mb-2 fs-13"><i className="ti ti-sparkles me-2"/>AI Call: <b>{l.aiCallOutcome||l.aiCallStatus}</b>{l.transferredTo?` → ${l.transferredTo}`:''}</p>}
   <div className="form-check d-flex align-items-center gap-2 mb-3" style={{paddingLeft:0}}><input id="opt-out" type="checkbox" checked={!!l.optedOut} onChange={e=>crm.updateLead(l.id,{optedOut:e.target.checked})} style={{width:17,height:17,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:'pointer'}}/><label className="form-check-label mb-0 text-danger fw-medium" htmlFor="opt-out" style={{cursor:'pointer'}}>Opted out (Do Not Call)</label></div>
