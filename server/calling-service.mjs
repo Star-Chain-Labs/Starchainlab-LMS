@@ -644,16 +644,20 @@ async function startCallingSession() {
             engine.initVoipStack(selfPnJid, toBareJid(selfPnJid), selfLidJid);
             await engine.waitForVoipStackReady();
             try { engine.updateNetworkMedium(2, 0); } catch {}
+            const callLidPnMap = new Map();
             sock.ev.on('call', async calls => {
               for (const c of calls || []) {
                 const cid = String(c?.id || '').trim();
                 const rawFrom = String(c?.from || c?.chatId || '').trim();
                 let resolvedJid = rawFrom;
                 if (rawFrom.endsWith('@lid')) {
-                  try {
-                    const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(toBareJid(rawFrom));
-                    if (pn) resolvedJid = pn;
-                  } catch {}
+                  resolvedJid = callLidPnMap.get(cid) || callLidPnMap.get(toBareJid(rawFrom)) || rawFrom;
+                  if (resolvedJid.endsWith('@lid')) {
+                    try {
+                      const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(toBareJid(rawFrom));
+                      if (pn) resolvedJid = pn;
+                    } catch {}
+                  }
                 }
                 const p10 = last10(toBareJid(resolvedJid).split('@')[0]);
                 if (!cid || p10.length !== 10) continue;
@@ -705,6 +709,16 @@ async function startCallingSession() {
               }
             });
             sock.ws.on('CB:call', node => {
+              try {
+                const ch = Array.isArray(node?.content) ? node.content[0] : null;
+                const cid = String(ch?.attrs?.['call-id'] || '').trim();
+                const cpn = String(ch?.attrs?.['caller_pn'] || ch?.attrs?.['call-creator'] || '').trim();
+                const fromAttr = String(node?.attrs?.from || '').trim();
+                if (cid && cpn && !cpn.endsWith('@lid')) {
+                  callLidPnMap.set(cid, cpn);
+                  if (fromAttr) callLidPnMap.set(toBareJid(fromAttr), cpn);
+                }
+              } catch {}
               signaling?.processIncomingCall(node, engine, activeCall?.callId ?? '');
               const childTag = Array.isArray(node?.content) ? node.content[0]?.tag : '';
               const callIdAttr = Array.isArray(node?.content) ? node.content[0]?.attrs?.['call-id'] : '';

@@ -92,6 +92,30 @@ export const GET=route(async({user,url})=>{
     after(()=>Promise.allSettled(recentIn.map(c=>handleIncoming(user.id,{id:`poll_${c.id}_${c.at}`,from:c.id,fromMe:false,body:c.last,timestamp:Math.floor(c.at/1000),_data:{notifyName:c.name}},user.role))));
    }
   }
+  const recentCalls=await db.call.findMany({where:{source:'wa_calling',at:{gte:new Date(Date.now()-7*864e5)}},orderBy:{at:'desc'},take:50,include:{lead:{select:{name:true}}}}).catch(()=>[]);
+  const callByPhone=new Map();
+  for(const cl of recentCalls){const p=last10(cl.clientNumber);if(p.length===10&&!callByPhone.has(p))callByPhone.set(p,cl)}
+  const seenPhones=new Set();
+  chats=chats.map(c=>{
+   const p=last10(String(c.id).split('@')[0]);
+   if(p.length===10)seenPhones.add(p);
+   const cl=p.length===10?callByPhone.get(p):null;
+   if(cl){
+    const cat=(cl.startedAt||cl.at).getTime();
+    if(cat>(c.at||0)){
+     return{...c,at:cat,last:`📞 ${cl.direction==='Inbound'?'Incoming':'Outgoing'} Call · ${cl.status||''}`,lastFromMe:cl.direction!=='Inbound',...(cl.direction==='Inbound'&&!c.unread?{unread:1}:{})};
+    }
+   }
+   return c;
+  });
+  for(const [p,cl] of callByPhone.entries()){
+   if(seenPhones.has(p))continue;
+   const cid=`91${p}@c.us`;
+   if(hidden.has(cid))continue;
+   const cat=(cl.startedAt||cl.at).getTime();
+   chats.push({id:cid,name:cl.lead?.name||nameByPhone.get(p)||`+91 ${p}`,pic:'',last:`📞 ${cl.direction==='Inbound'?'Incoming':'Outgoing'} Call · ${cl.status||''}`,at:cat,unread:cl.direction==='Inbound'?1:0,lastFromMe:cl.direction!=='Inbound'});
+  }
+  chats.sort((a,b)=>(b.at||0)-(a.at||0));
   return{chats,colors,groups,pins};
  }
  const [wRes,users,leads]=await Promise.all([
