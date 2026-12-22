@@ -644,6 +644,58 @@ async function startCallingSession() {
             engine.initVoipStack(selfPnJid, toBareJid(selfPnJid), selfLidJid);
             await engine.waitForVoipStackReady();
             try { engine.updateNetworkMedium(2, 0); } catch {}
+            sock.ev.on('call', async calls => {
+              for (const c of calls || []) {
+                const cid = String(c?.id || '').trim();
+                const p10 = last10(toBareJid(String(c?.from || '')).split('@')[0]);
+                if (!cid || p10.length !== 10) continue;
+                try {
+                  if (c.status === 'offer') {
+                    const lead = await prisma.lead.findUnique({ where: { phone: p10 }, select: { id: true, name: true, ownerId: true } }).catch(() => null);
+                    const nowDt = new Date();
+                    await prisma.call.upsert({
+                      where: { callyzerId: `wac_${cid}` },
+                      update: { status: 'Ringing', u: BigInt(Date.now()) },
+                      create: {
+                        callyzerId: `wac_${cid}`,
+                        leadId: lead?.id || null,
+                        empNumber: connectedNumber,
+                        clientNumber: p10,
+                        direction: 'Inbound',
+                        duration: 0,
+                        at: nowDt,
+                        startedAt: nowDt,
+                        source: 'wa_calling',
+                        status: 'Ringing',
+                        u: BigInt(Date.now()),
+                      },
+                    });
+                    const targetUser = lead?.ownerId
+                      ? { id: lead.ownerId }
+                      : await prisma.user.findFirst({ where: { role: 'admin', active: true }, select: { id: true } }).catch(() => null);
+                    if (targetUser?.id) {
+                      await prisma.notification.create({
+                        data: {
+                          key: `wa_incall:${cid}`,
+                          userId: targetUser.id,
+                          kind: 'wa_call',
+                          leadId: lead?.id || null,
+                          text: `Incoming WhatsApp Call from ${lead?.name || p10}`,
+                        },
+                      }).catch(() => {});
+                    }
+                    log(`Incoming WhatsApp call (${cid}) from ${p10}`);
+                  } else if (c.status === 'terminate' || c.status === 'timeout' || c.status === 'reject') {
+                    await prisma.call.updateMany({
+                      where: { callyzerId: `wac_${cid}`, direction: 'Inbound' },
+                      data: { status: 'Missed', endedAt: new Date(), u: BigInt(Date.now()) },
+                    }).catch(() => {});
+                  }
+                } catch (e) {
+                  log(`Incoming call log error (${cid}): ${e.message}`);
+                }
+              }
+            });
             sock.ws.on('CB:call', node => {
               signaling?.processIncomingCall(node, engine, activeCall?.callId ?? '');
               const childTag = Array.isArray(node?.content) ? node.content[0]?.tag : '';
