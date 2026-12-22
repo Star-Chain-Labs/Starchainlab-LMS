@@ -76,9 +76,9 @@ export const GET=route(async({user,url})=>{
    const prevAt=Number(seenMap[c.id])||0;
    if(c.at&&c.at>prevAt){
     if(hasSeen&&!c.lastFromMe){unreadMap[c.id]=(Number(unreadMap[c.id])||0)+1;unreadDirty=true}
+    else if(c.lastFromMe&&unreadMap[c.id]){delete unreadMap[c.id];unreadDirty=true}
     seenMap[c.id]=c.at;seenDirty=true;
    }
-   if(c.lastFromMe&&unreadMap[c.id]){delete unreadMap[c.id];unreadDirty=true}
    const u=Math.max(Number(c.unread)||0,Number(unreadMap[c.id]||(p.length===10?unreadMap[p]:0))||0);
    const found=isNumOnly(c.name)&&p.length===10?nameByPhone.get(p):'';
    return{...c,unread:u,...(found?{name:found}:{})};
@@ -137,6 +137,17 @@ export const POST=route(async({user,body})=>{
   pins=pins.includes(cid)?pins.filter(x=>x!==cid):[cid,...pins];
   await db.setting.upsert({where:{key:pk},update:{value:JSON.stringify(pins)},create:{key:pk,value:JSON.stringify(pins)}});
   return{ok:true,pins};
+ }
+ if(body.action==='unread'){
+  const cid=String(body.chatId||'');if(!cid)return{ok:false,unread:0};
+  const p=last10(cid.split('@')[0]),uk=`wa:unread:${user.id}`;
+  const row=await db.setting.findUnique({where:{key:uk},select:{value:true}});
+  let map={};try{map=JSON.parse(row?.value||'{}')||{}}catch{}
+  const mark=body.unread!==false;
+  if(mark){map[cid]=Math.max(1,Number(map[cid])||1)}
+  else{delete map[cid];if(p.length===10)delete map[p]}
+  await db.setting.upsert({where:{key:uk},update:{value:JSON.stringify(map)},create:{key:uk,value:JSON.stringify(map)}});
+  return{ok:true,unread:mark?map[cid]:0};
  }
  const col=typeof body.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(body.color)?body.color:'';
  const members=[...new Set((Array.isArray(body.participants)?body.participants:[]).map(p=>last10(p)).filter(p=>p.length===10))];
