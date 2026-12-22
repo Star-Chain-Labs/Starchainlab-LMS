@@ -427,6 +427,10 @@ async function persistAndUploadRecording(callCtx) {
   } catch (e) {
     log(`Recorder finalize error (${callId}): ${e.message}`);
   }
+  if (!answeredAt || duration <= 0) {
+    if (recInfo?.mp3Path) { try { fs.unlinkSync(recInfo.mp3Path); } catch {} }
+    recInfo = null;
+  }
 
   const localRecUrl = recInfo?.mp3Name ? `/api/calling/recording/${encodeURIComponent(recInfo.mp3Name)}` : '';
   try {
