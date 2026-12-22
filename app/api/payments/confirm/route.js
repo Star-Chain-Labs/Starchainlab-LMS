@@ -11,7 +11,7 @@ export async function GET(req) {
   if (!id) return NextResponse.json({ error: 'Document ID required' }, { status: 400 });
   const doc = await db.document.findUnique({
     where: { id },
-    include: { lead: { select: { id: true, name: true } }, payments: { orderBy: { at: 'desc' } } },
+    include: { lead: { select: { id: true, name: true, email: true } }, payments: { orderBy: { at: 'desc' } } },
   });
   if (!doc) return NextResponse.json({ error: 'Document not found' }, { status: 404 });
   const isDone = doc.status === 'Paid' || doc.status === 'Converted';
@@ -25,6 +25,7 @@ export async function GET(req) {
     status: doc.status,
     at: doc.at.toISOString(),
     leadName: doc.lead?.name || 'Client',
+    leadEmail: doc.lead?.email || '',
   });
 }
 
@@ -34,6 +35,8 @@ export async function POST(req) {
   const id = String(body.documentId || '').trim();
   const utr = String(body.utr || '').replace(/\s+/g, '').trim();
   const payerName = String(body.payerName || '').trim().slice(0, 80);
+  const payerEmail = String(body.email || '').trim().toLowerCase().slice(0, 120);
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payerEmail) ? payerEmail : '';
   const amountIn = Math.round(Number(body.amount || 0));
 
   if (!id) return NextResponse.json({ error: 'Document ID is required' }, { status: 400 });
@@ -74,7 +77,9 @@ export async function POST(req) {
       await tx.document.update({ where: { id: doc.id }, data: { status: 'Paid', paidAt: new Date(), u: t } });
     }
     if (fullyPaid) {
-      await tx.lead.update({ where: { id: doc.leadId }, data: { stage: 'Won', follow: '', u: t } });
+      await tx.lead.update({ where: { id: doc.leadId }, data: { stage: 'Won', follow: '', ...(validEmail ? { email: validEmail } : {}), u: t } });
+    } else if (validEmail) {
+      await tx.lead.update({ where: { id: doc.leadId }, data: { email: validEmail, u: t } });
     }
 
     const payment = await tx.payment.create({

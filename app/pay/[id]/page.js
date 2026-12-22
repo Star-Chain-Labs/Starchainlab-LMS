@@ -8,6 +8,7 @@ export default function PayPage({ params }) {
   const [qr, setQr] = useState('');
   const [utr, setUtr] = useState('');
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
@@ -20,6 +21,7 @@ export default function PayPage({ params }) {
         if (!ok) { setErr(j?.error || 'Document not found'); return; }
         setDoc(j);
         setName(j.leadName || '');
+        setEmail(j.leadEmail || '');
         if (j.left > 0) {
           const u = await upiQrDataUrl({ doc: { id: j.id, type: j.type, amount: j.left }, lead: { name: j.leadName }, width: 220 });
           setQr(u);
@@ -36,7 +38,7 @@ export default function PayPage({ params }) {
       const r = await fetch('/api/payments/confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ documentId: id, utr, payerName: name, amount: doc?.left || doc?.amount }),
+        body: JSON.stringify({ documentId: id, utr, payerName: name, email, amount: doc?.left || doc?.amount }),
       });
       const j = await r.json();
       if (!r.ok) { setErr(j?.error || 'Failed to confirm payment'); setBusy(false); return; }
@@ -94,6 +96,9 @@ export default function PayPage({ params }) {
                     <div className="fw-semibold fs-13 mb-2">Already paid? Enter UTR / Ref No. to get instant Invoice:</div>
                     <div className="mb-2">
                       <input type="text" className="form-control form-control-sm" placeholder="Your Name" value={name} onChange={e => setName(e.target.value)} required />
+                    </div>
+                    <div className="mb-2">
+                      <input type="email" className="form-control form-control-sm" placeholder="Your Email (for Invoice PDF)" value={email} onChange={e => setEmail(e.target.value)} required />
                     </div>
                     <div className="mb-2">
                       <input type="text" className="form-control form-control-sm" placeholder="12-digit UPI UTR / Transaction Ref No." value={utr} onChange={e => setUtr(e.target.value)} required />
