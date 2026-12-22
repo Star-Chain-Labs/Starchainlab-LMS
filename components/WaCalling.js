@@ -350,6 +350,13 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
           <form onSubmit={saveSummary} className="text-start border-top pt-3 mt-2">
             <div className="mb-2">
               <label className="form-label small fw-semibold mb-1">Kya baat huyi (Call Summary / Note)</label>
+              <div className="d-flex flex-wrap gap-1 mb-2">
+                {['Call nahi uthaya (Not Answered)', 'Busy — baad me call karna hai', 'Interested — details bhej di'].map(opt => (
+                  <button key={opt} type="button" className={`btn btn-xs ${note === opt ? 'btn-primary' : 'btn-outline-secondary'}`} style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => setNote(opt)}>
+                    {opt}
+                  </button>
+                ))}
+              </div>
               <textarea
                 className="form-control form-control-sm"
                 rows={3}
