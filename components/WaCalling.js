@@ -279,7 +279,7 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ callId, leadId: lead?.id || '', note: note.trim(), follow }),
+        body: JSON.stringify({ callId, leadId: lead?.id || '', phone, name: lead?.name || '', note: note.trim(), follow }),
       });
       setSaved(true);
       onEnded?.();
@@ -358,17 +358,15 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
                 onChange={e => setNote(e.target.value)}
               />
             </div>
-            {lead?.id && (
-              <div className="mb-3">
-                <label className="form-label small fw-semibold mb-1">Next Follow-up</label>
-                <input
-                  type="datetime-local"
-                  className="form-control form-control-sm"
-                  value={follow}
-                  onChange={e => setFollow(e.target.value)}
-                />
-              </div>
-            )}
+            <div className="mb-3">
+              <label className="form-label small fw-semibold mb-1">Next Follow-up</label>
+              <input
+                type="datetime-local"
+                className="form-control form-control-sm"
+                value={follow}
+                onChange={e => setFollow(e.target.value)}
+              />
+            </div>
             <div className="d-flex justify-content-end gap-2">
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onClose} disabled={saving}>
                 Skip
