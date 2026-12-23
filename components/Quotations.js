@@ -196,12 +196,12 @@ function SearchableLeadSelect({ leads, value, onChange }) {
             {!filtered.length ? (
               <div className="p-3 text-center text-muted small">No matching leads found</div>
             ) : (
-              <table className="table table-sm table-hover mb-0" style={{ tableLayout: 'fixed', width: '100%', fontSize: 12 }}>
+              <table className="table table-sm table-hover mb-0" style={{ tableLayout: 'fixed', borderCollapse: 'collapse', width: '100%', fontSize: 12 }}>
                 <thead style={{ position: 'sticky', top: 0, background: '#f1f5f9', zIndex: 1 }}>
-                  <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
-                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '40%' }}>Lead Name</th>
-                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '26%', borderLeft: '1px solid #e2e8f0' }}>Phone</th>
-                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '34%', borderLeft: '1px solid #e2e8f0' }}>Email</th>
+                  <tr>
+                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '40%', borderBottom: '1px solid #cbd5e1' }}>Lead Name</th>
+                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '26%', borderLeft: '1px solid #cbd5e1', borderBottom: '1px solid #cbd5e1' }}>Phone</th>
+                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '34%', borderLeft: '1px solid #cbd5e1', borderBottom: '1px solid #cbd5e1' }}>Email</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -212,16 +212,16 @@ function SearchableLeadSelect({ leads, value, onChange }) {
                         key={l.id}
                         onClick={() => { onChange(l.id); setOpen(false); setSearch(''); }}
                         className={active ? 'table-primary' : ''}
-                        style={{ cursor: 'pointer', borderBottom: '1px solid #e2e8f0' }}
+                        style={{ cursor: 'pointer' }}
                       >
-                        <td className="py-2 px-2 fw-semibold text-truncate" title={l.name || 'Unnamed Lead'}>
+                        <td className="py-2 px-2 fw-semibold text-truncate" style={{ borderBottom: '1px solid #e2e8f0' }} title={l.name || 'Unnamed Lead'}>
                           {active && <i className="ti ti-check text-primary me-1" />}
                           {l.name || 'Unnamed Lead'}
                         </td>
-                        <td className="py-2 px-2 text-muted text-truncate" style={{ borderLeft: '1px solid #f1f5f9' }} title={l.phone || ''}>
+                        <td className="py-2 px-2 text-muted text-truncate" style={{ borderLeft: '1px solid #cbd5e1', borderBottom: '1px solid #e2e8f0' }} title={l.phone || ''}>
                           {l.phone || '—'}
                         </td>
-                        <td className="py-2 px-2 text-muted text-truncate" style={{ borderLeft: '1px solid #f1f5f9' }} title={l.email || ''}>
+                        <td className="py-2 px-2 text-muted text-truncate" style={{ borderLeft: '1px solid #cbd5e1', borderBottom: '1px solid #e2e8f0' }} title={l.email || ''}>
                           {l.email || '—'}
                         </td>
                       </tr>
