@@ -12,7 +12,7 @@ import { TableRow } from '@tiptap/extension-table-row';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 
-export function QuotationToolbar({ editor }) {
+export function QuotationToolbar({ editor, extra = null }) {
   if (!editor) return null;
   const btn = (active, onClick, label, title) => (
     <button
@@ -27,6 +27,8 @@ export function QuotationToolbar({ editor }) {
   );
   return (
     <div className="d-flex align-items-center gap-1 flex-wrap pt-2 mt-2 border-top">
+      {extra}
+      {extra && <span className="vr mx-1" />}
       {btn(false, () => editor.chain().focus().undo().run(), '↶', 'Undo')}
       {btn(false, () => editor.chain().focus().redo().run(), '↷', 'Redo')}
       <span className="vr mx-1" />

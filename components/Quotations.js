@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { crmCache } from '../lib/waCache';
 import { inr } from '../lib/store';
 import { useDebounce, usePagination } from '../lib/hooks';
-import { downloadQuotationPdf, paginateQuotationBlocks } from '../lib/quotation-pdf';
+import { downloadQuotationPdf } from '../lib/quotation-pdf';
 import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBar, Pri, Td, Tr } from './ui';
@@ -222,36 +222,8 @@ function SearchableLeadSelect({ leads, value, onChange }) {
   );
 }
 
-function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previewMode, title, amount, leadName }) {
+function LetterheadSheet({ html, onEditorChange, onEditorReady }) {
   const [editPages, setEditPages] = useState(1);
-
-  if (previewMode) {
-    const pages = paginateQuotationBlocks({ title, amount, leadName, html, plainText });
-    return (
-      <div className="p-2 p-md-4 rounded-3" style={{ background: '#1e293b', display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {pages.map((blocks, pi) => (
-          <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={pages.length}>
-            <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', fontFamily: "'Helvetica Neue',Helvetica,Arial,sans-serif", fontSize: 13, lineHeight: 1.48, color: '#222222', zIndex: 1 }}>
-              {pi === 0 && title && <h1 className="fw-bold mb-1" style={{ color: '#5c4d9a', fontSize: 23 }}>{title}</h1>}
-              {pi === 0 && (leadName || Number(amount) > 0) && (
-                <div className="small fw-semibold mb-3" style={{ color: '#475569' }}>
-                  {[leadName ? `Prepared For: ${leadName}` : '', Number(amount) > 0 ? `Quotation Value: ₹${Number(amount).toLocaleString('en-IN')}` : ''].filter(Boolean).join('  |  ')}
-                </div>
-              )}
-              {blocks.map((b, bi) => {
-                if (b.kind === 'h1') return <h2 key={bi} className="fw-bold mt-3 mb-2" style={{ color: '#5c4d9a', fontSize: 18 }}>{b.text}</h2>;
-                if (b.kind === 'h2') return <h3 key={bi} className="fw-bold mt-2 mb-1" style={{ color: '#222222', fontSize: 14 }}>{b.text}</h3>;
-                if (b.kind === 'li') return <div key={bi} className="d-flex gap-2 ps-2 mb-1"><span>•</span><span>{b.text}</span></div>;
-                if (b.kind === 'oli') return <div key={bi} className="d-flex gap-2 ps-2 mb-1"><span>{b.num || 1}.</span><span>{b.text}</span></div>;
-                if (b.kind === 'row') return <div key={bi} className={`d-grid gap-2 py-1 ${b.isHeader ? 'fw-bold border-bottom' : ''}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cells.length)}, minmax(0, 1fr))` }}>{b.cells.map((c, ci) => <span key={ci}>{c}</span>)}</div>;
-                return <p key={bi} className="mb-2">{b.text}</p>;
-              })}
-            </div>
-          </LetterheadPageShell>
-        ))}
-      </div>
-    );
-  }
 
   return (
     <div className="p-2 p-md-4 rounded-3" style={{ background: '#1e293b', overflowX: 'auto' }}>
@@ -287,7 +259,6 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
   const [plainText, setPlainText] = useState('');
   const [busy, setBusy] = useState('');
   const [edInstance, setEdInstance] = useState(null);
-  const [previewMode, setPreviewMode] = useState(false);
   const [sendModal, setSendModal] = useState(null);
   const [q, setQ] = useState('');
   const [stFlt, setStFlt] = useState('');
@@ -456,25 +427,21 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
               </div>
             </div>
 
-            <div className="d-flex align-items-center gap-2 flex-wrap pt-2 border-top">
-              <button type="button" className="btn btn-sm btn-outline-primary py-0 px-2" disabled={!!busy} onClick={aiFormat} title="Clean & structure pasted text with AI for A4 pages"><i className="ti ti-sparkles me-1" />{busy === 'aifmt' ? 'Formatting…' : 'AI Format'}</button>
-              <button type="button" className={`btn btn-sm py-0 px-2 ${previewMode ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setPreviewMode(p => !p)}>
-                {previewMode ? 'Back to Edit' : `Page-by-Page Preview (${paginateQuotationBlocks({ title, amount: Number(amount) || 0, leadName: selectedLead?.name || '', html, plainText }).length} Pages)`}
-              </button>
-            </div>
-            {!previewMode && <QuotationToolbar editor={edInstance} />}
+            <QuotationToolbar
+              editor={edInstance}
+              extra={
+                <button type="button" className="btn btn-sm btn-outline-primary py-0 px-2" style={{ minHeight: 28, fontSize: 12 }} disabled={!!busy} onClick={aiFormat} title="Clean & structure pasted text with AI for A4 pages">
+                  <i className="ti ti-sparkles me-1" />{busy === 'aifmt' ? 'Formatting…' : 'AI Format'}
+                </button>
+              }
+            />
           </div>
         </div>
 
         <LetterheadSheet
           html={html}
-          plainText={plainText}
           onEditorChange={(h, t) => { setHtml(h); setPlainText(t); }}
           onEditorReady={setEdInstance}
-          previewMode={previewMode}
-          title={title}
-          amount={amount}
-          leadName={selectedLead?.name || ''}
         />
         {sendModal && (
           <QuotationSendModal
