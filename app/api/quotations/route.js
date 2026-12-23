@@ -91,8 +91,10 @@ export const POST = route(async ({ user, body }) => {
     create: { key, value: JSON.stringify(qObj) },
   });
 
+  const safeLead = lead ? { id: lead.id, name: lead.name, phone: lead.phone, email: lead.email } : null;
+
   if (action === 'save') {
-    return { ok: true, quotation: { ...qObj, lead } };
+    return { ok: true, quotation: { ...qObj, lead: safeLead } };
   }
 
   if (action === 'send') {
@@ -209,7 +211,7 @@ export const POST = route(async ({ user, body }) => {
       },
     }).catch(() => {});
 
-    return { ok: true, quotation: { ...qObj, lead }, waSent, emailed, emailedTo, warnings: errors };
+    return { ok: true, quotation: { ...qObj, lead: safeLead }, waSent, emailed, emailedTo, warnings: errors };
   }
 
   throw bad('Unknown quotation action');
