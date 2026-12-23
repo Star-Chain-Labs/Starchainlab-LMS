@@ -28,8 +28,8 @@ export const GET=route(async({user,url})=>{
    db.setting.findUnique({where:{key:`wa:pins:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:unread:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:seen:${user.id}`},select:{value:true}}),
-   getContactsCached(S).catch(()=>({contacts:[]})),
-   getLabelsCached(S).catch(()=>[]),
+   Promise.resolve().then(()=>getContactsCached(S)).catch(()=>({contacts:[]})),
+   Promise.resolve().then(()=>getLabelsCached(S)).catch(()=>[]),
    db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
