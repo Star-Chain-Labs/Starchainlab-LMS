@@ -31,7 +31,10 @@ export async function sendDocAuto({doc,lead,email,crm}){
  const sentDoc=doc?.status==='Draft'?{...doc,status:'Sent'}:doc;
  if(doc?.status==='Draft')crm.setDoc?.(doc.id,{status:'Sent'});
  const wa=waDocUrl({doc:sentDoc,lead:targetLead});
- if(wa&&typeof window!=='undefined')window.open(wa,'_blank','noopener,noreferrer');
+ if(wa&&typeof window!=='undefined'){
+  const m=wa.match(/text=([^&]+)/);
+  window.dispatchEvent(new CustomEvent('crm-open-wa',{detail:{phone:targetLead?.phone||'',name:targetLead?.name||'',text:m?decodeURIComponent(m[1]):''}}));
+ }
  if(USE_API&&mail){
   await crm.flush?.();
   return crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{to:mail}});
