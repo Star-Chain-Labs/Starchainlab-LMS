@@ -360,13 +360,12 @@ export default function Leads({ crm, openLead, filter }) {
           <option value="name">Sort: Name (A → Z)</option>
         </select>
         {pg.pagedItems.length > 0 && (
-          <button type="button" className="btn btn-sm btn-outline-light" onClick={toggleAllPaged}>
-            {allPagedSelected ? "Unselect Page" : "Select Page"}
-          </button>
-        )}
-        {selIds.length > 0 && (
-          <button type="button" className="btn btn-sm btn-outline-light" onClick={() => setSelIds([])}>
-            Clear ({selIds.length})
+          <button
+            type="button"
+            className={"btn btn-sm " + (selIds.length > 0 ? "btn-outline-danger" : "btn-outline-light")}
+            onClick={() => (selIds.length > 0 ? setSelIds([]) : toggleAllPaged())}
+          >
+            {selIds.length > 0 ? `Clear (${selIds.length})` : "Select Page"}
           </button>
         )}
         </div>
