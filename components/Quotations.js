@@ -21,7 +21,7 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
   return (
     <div
       className="mx-auto bg-white shadow position-relative"
-      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: 820, minHeight: 1080, borderRadius: 4, overflow: 'hidden', border: '1px solid #cbd5e1' }}
+      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: '100%', maxWidth: 820, height: 1080, minHeight: 1080, borderRadius: 4, overflow: 'hidden', border: '1px solid #cbd5e1' }}
     >
       {/* Top StarChain Labs Letterhead Header (1:1 match to reference PDF) */}
       <div className="position-relative" style={{ width: '100%', padding: '30px 52px 10px', flexShrink: 0 }}>
@@ -118,10 +118,12 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
 }
 
 function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previewMode, title, amount, leadName }) {
+  const [editPages, setEditPages] = useState(1);
+
   if (previewMode) {
     const pages = paginateQuotationBlocks({ title, amount, leadName, html, plainText });
     return (
-      <div className="p-2 p-md-4 rounded-3 d-flex flex-column gap-4" style={{ background: '#e2e8f0' }}>
+      <div className="p-2 p-md-4 rounded-3 d-flex flex-column" style={{ background: '#1e293b', gap: 20 }}>
         {pages.map((blocks, pi) => (
           <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={pages.length}>
             <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', fontSize: 14.5, lineHeight: 1.65, color: '#1e293b', zIndex: 1 }}>
@@ -147,12 +149,19 @@ function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previ
   }
 
   return (
-    <div className="p-2 p-md-4 rounded-3" style={{ background: '#e2e8f0' }}>
-      <LetterheadPageShell pageNum={1} totalPages={0}>
-        <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', zIndex: 1 }}>
-          <QuotationEditor value={html} onChange={onEditorChange} onReady={onEditorReady} hideToolbar />
+    <div className="p-2 p-md-4 rounded-3" style={{ background: '#1e293b', overflowX: 'auto' }}>
+      <div className="mx-auto position-relative" style={{ maxWidth: 820 }}>
+        <div className="d-flex flex-column" style={{ gap: 20 }}>
+          {Array.from({ length: editPages }, (_, pi) => (
+            <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={editPages}>
+              <div style={{ flex: '1 1 auto' }} />
+            </LetterheadPageShell>
+          ))}
         </div>
-      </LetterheadPageShell>
+        <div style={{ position: 'absolute', top: 112, left: 54, right: 54, zIndex: 2 }}>
+          <QuotationEditor value={html} onChange={onEditorChange} onReady={onEditorReady} onPageCount={setEditPages} hideToolbar />
+        </div>
+      </div>
     </div>
   );
 }

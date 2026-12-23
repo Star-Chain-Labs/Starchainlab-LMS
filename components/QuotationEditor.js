@@ -50,8 +50,49 @@ export function QuotationToolbar({ editor }) {
   );
 }
 
-export default function QuotationEditor({ value, onChange, onReady, hideToolbar = false }) {
+export default function QuotationEditor({ value, onChange, onReady, onPageCount, hideToolbar = false }) {
   const [pageCount, setPageCount] = useState(1);
+
+  const layoutPages = (ed) => {
+    const dom = ed?.view?.dom;
+    if (!dom) return;
+    const STRIDE = 1100; // 1080px A4 page + 20px gap
+    const FIRST_END = 848; // 1080 - 112 (header) - 120 (footer)
+    const nodes = [...dom.children];
+    for (const el of nodes) {
+      el.style.marginTop = '';
+      if (el.tagName === 'UL' || el.tagName === 'OL') {
+        for (const li of el.children) li.style.marginTop = '';
+      }
+    }
+    const baseTop = dom.getBoundingClientRect().top;
+    let curPage = 0;
+    let maxBottom = 0;
+    const pushIfOverflow = (el) => {
+      const r = el.getBoundingClientRect();
+      const relTop = r.top - baseTop;
+      const relBot = r.bottom - baseTop;
+      const limit = curPage * STRIDE + FIRST_END;
+      if (relBot > limit && relTop > curPage * STRIDE + 20) {
+        curPage += 1;
+        const nextStart = curPage * STRIDE;
+        const extra = Math.max(0, Math.round(nextStart - relTop));
+        if (extra > 0) el.style.marginTop = `${extra}px`;
+      }
+      const afterR = el.getBoundingClientRect();
+      maxBottom = Math.max(maxBottom, afterR.bottom - baseTop);
+    };
+    for (const el of nodes) {
+      if ((el.tagName === 'UL' || el.tagName === 'OL') && el.children.length > 1) {
+        for (const li of el.children) pushIfOverflow(li);
+      } else {
+        pushIfOverflow(el);
+      }
+    }
+    const nextPages = Math.max(1, Math.ceil((maxBottom + 112) / STRIDE));
+    setPageCount(nextPages);
+    onPageCount?.(nextPages);
+  };
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -68,61 +109,33 @@ export default function QuotationEditor({ value, onChange, onReady, hideToolbar 
     editorProps: {
       attributes: {
         class: 'sc-quot-prose',
-        style: 'outline:none;min-height:840px;font-size:14.5px;line-height:1.65;color:#1e293b;word-break:break-word;',
+        style: 'outline:none;min-height:820px;font-size:14.5px;line-height:1.65;color:#1e293b;word-break:break-word;',
       },
     },
     onUpdate: ({ editor: ed }) => {
       onChange?.(ed.getHTML(), ed.getText());
-      const el = ed.view?.dom;
-      if (el) setPageCount(Math.max(1, Math.ceil(el.scrollHeight / 860)));
+      requestAnimationFrame(() => layoutPages(ed));
     },
   });
 
   useEffect(() => {
     if (!editor) return;
     onReady?.(editor);
-    const el = editor.view?.dom;
-    if (el) setPageCount(Math.max(1, Math.ceil(el.scrollHeight / 860)));
+    requestAnimationFrame(() => layoutPages(editor));
   }, [editor]);
 
   useEffect(() => {
     if (!editor) return;
     if (typeof value === 'string' && value !== editor.getHTML()) {
       editor.commands.setContent(value || '', false);
-      setTimeout(() => {
-        const el = editor.view?.dom;
-        if (el) setPageCount(Math.max(1, Math.ceil(el.scrollHeight / 860)));
-      }, 30);
+      setTimeout(() => layoutPages(editor), 40);
     }
   }, [value, editor]);
 
   return (
     <div>
       {!hideToolbar && <QuotationToolbar editor={editor} />}
-
-      <div className="position-relative">
-        <EditorContent editor={editor} />
-        {pageCount > 1 && Array.from({ length: pageCount - 1 }, (_, i) => (
-          <div
-            key={i}
-            style={{
-              position: 'absolute',
-              left: -54,
-              right: -54,
-              top: (i + 1) * 860,
-              pointerEvents: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              zIndex: 5,
-            }}
-          >
-            <div style={{ flex: 1, borderTop: '2px dashed #94a3b8' }} />
-            <span className="badge bg-primary text-white shadow-sm" style={{ fontSize: 10 }}>Page {i + 2} Starts</span>
-            <div style={{ flex: 1, borderTop: '2px dashed #94a3b8' }} />
-          </div>
-        ))}
-      </div>
+      <EditorContent editor={editor} />
 
       <style jsx global>{`
         .sc-quot-prose h1 { color: #5c4d9a; font-size: 1.45rem; font-weight: 700; margin: 0 0 10px; }
