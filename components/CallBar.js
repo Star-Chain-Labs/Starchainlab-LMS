@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { day, isOpen } from '../lib/store';
 import { toast } from '../lib/toast';
-import { Lnk, fmtPhone } from './ui';
+import { Lnk, fmtPhone, FollowInput } from './ui';
 
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -161,7 +161,7 @@ export default function CallBar({ crm, openLead }) {
               {open ? (
                 <div className="d-flex align-items-center gap-2">
                   <small className="text-muted">Follow-up:</small>
-                  <input className="form-control form-control-sm" style={{ width: 'auto' }} type="date" min={day()} value={follow} onChange={e => setFollow(e.target.value)} />
+                  <FollowInput small min={day()} value={follow} onChange={setFollow} />
                 </div>
               ) : <span />}
               <button type="button" className="btn btn-primary btn-sm" onClick={save}>

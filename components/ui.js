@@ -11,6 +11,14 @@ export function Modal({title,onClose,wide,children}){
  return <div className="crm-ov" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="card crm-md mb-0" style={wide?{maxWidth:'min(1020px, 95vw)',width:'100%'}:undefined} role="dialog" aria-label={title}><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">{title}</h5><button className="btn btn-icon btn-sm btn-outline-light" onClick={onClose} aria-label="Close"><i className="ti ti-x"/></button></div><div className="card-body">{children}</div></div></div>}
 export const Empty=({t,children})=><div className="text-center text-muted p-4"><i className="ti ti-box fs-24 d-block mb-2"/><p className="mb-2">{t}</p>{children}</div>;
 export const Field=({l,children})=><div className="mb-3"><label className="form-label">{l}</label>{children}</div>;
+export function FollowInput({value,onChange,min,small=false}){
+ const s=String(value||'').trim().replace(' ','T'),d=s.slice(0,10),tm=s.includes('T')?s.split('T')[1].slice(0,5):'';
+ const cls='form-control'+(small?' form-control-sm':'');
+ return <div className="d-flex gap-2 align-items-center flex-wrap">
+  <input className={cls} style={{flex:'1 1 135px',minWidth:125}} type="date" min={min} value={d} onChange={e=>{const nd=e.target.value;onChange(nd?(tm?`${nd}T${tm}`:nd):'')}}/>
+  <input className={cls} style={{width:small?108:124}} type="time" value={tm} disabled={!d} title="Follow-up time (IST)" aria-label="Follow-up time" onChange={e=>{const nt=e.target.value;onChange(d?(nt?`${d}T${nt}`:d):'')}}/>
+ </div>;
+}
 export const PageHead=({title,count,children})=><div className="d-flex align-items-center justify-content-between gap-2 mb-4 flex-wrap"><div><h4 className="mb-1">{title}{count!=null&&<span className="badge badge-soft-primary ms-2">{count}</span>}</h4><nav aria-label="breadcrumb"><ol className="breadcrumb mb-0 p-0"><li className="breadcrumb-item">Home</li><li className="breadcrumb-item active">{title}</li></ol></nav></div><div className="gap-2 d-flex align-items-center flex-wrap">{children}</div></div>;
 export const Btn=({i,children,...p})=><button className="btn btn-outline-light shadow" {...p}>{i&&<i className={'ti ti-'+i+' me-1'}/>}{children}</button>;
 export const Pri=({i='square-rounded-plus-filled',children,...p})=><button className="btn btn-primary" {...p}><i className={'ti ti-'+i+' me-1'}/>{children}</button>;

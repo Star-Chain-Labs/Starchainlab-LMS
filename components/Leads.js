@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen } from "../lib/store";
+import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen, followDay, fmtFollow } from "../lib/store";
 import { useDebounce, usePagination } from "../lib/hooks";
 import { preloadLeadDetail } from "../lib/preload";
 import { toast } from "../lib/toast";
@@ -9,6 +9,7 @@ import {
   Badge,
   Empty,
   Field,
+  FollowInput,
   PageHead,
   Btn,
   Pri,
@@ -151,12 +152,10 @@ export function LeadForm({ crm, lead, onClose }) {
         />
       </Field>
       <Field l="Next follow-up">
-        <input
-          className="form-control"
-          type="date"
+        <FollowInput
           min={day()}
           value={f.follow}
-          onChange={s("follow")}
+          onChange={(v) => setF((p) => ({ ...p, follow: v }))}
         />
       </Field>
       {e && <p className="text-danger fw-medium">{e}</p>}
@@ -464,12 +463,12 @@ export default function Leads({ crm, openLead, filter }) {
                 </Td>
               <Td
                 className={
-                  isOpen(l) && l.follow && l.follow < t
+                  isOpen(l) && l.follow && followDay(l.follow) < t
                     ? "text-danger fw-medium"
                     : ""
                 }
               >
-                {l.follow || "-"}
+                {fmtFollow(l.follow) || "-"}
               </Td>
               <Td>
                 {l.createdAt ? (

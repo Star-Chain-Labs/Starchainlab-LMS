@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {STAGES,OWNERS,inr,day,last10} from '../lib/store';
+import {STAGES,OWNERS,inr,day,last10,followDay,fmtFollow} from '../lib/store';
 import {StageModal,EstimateModal} from './Modals';
 import {PageHead,Avatar,STG,Lnk,fmtPhone} from './ui';
 export default function Pipeline({crm,openLead,go}){
@@ -14,7 +14,7 @@ export default function Pipeline({crm,openLead,go}){
     <p className="text-default d-flex align-items-center mb-2"><i className="ti ti-report-money text-dark me-1"/>{inr(l.value)}</p>
     <p className="text-default d-flex align-items-center justify-content-between mb-2"><span><i className="ti ti-phone text-dark me-1"/>{fmtPhone(l.phone)}</span><a href={`tel:+91${last10(l.phone)}`} onClick={e=>{e.stopPropagation();crm.startCall?.(l)}} className="btn btn-sm btn-outline-light shadow px-2 py-1" aria-label={`Call ${l.name}`} title="Call"><i className="ti ti-phone-call text-success"/></a></p>
     <p className="text-default d-flex align-items-center mb-2"><i className="ti ti-users text-dark me-1"/>{l.owner}</p>
-    {l.follow&&<p className={'d-flex align-items-center mb-2 '+(l.follow<t&&s!=='Won'&&s!=='Lost'?'text-danger':'text-default')}><i className="ti ti-calendar-due me-1"/>{l.follow}</p>}
+    {l.follow&&<p className={'d-flex align-items-center mb-2 '+(followDay(l.follow)<t&&s!=='Won'&&s!=='Lost'?'text-danger':'text-default')}><i className="ti ti-calendar-due me-1"/>{fmtFollow(l.follow)}</p>}
     <div className="border-top pt-3 d-flex align-items-center gap-2" onClick={e=>e.stopPropagation()}><select className="form-select form-select-sm" style={{flex:1,minWidth:0}} aria-label="Change stage" value={l.stage} onChange={e=>setMv({l,to:e.target.value})}>{STAGES.map(x=><option key={x}>{x}</option>)}</select><button type="button" className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={()=>setEst(l)} title="Create Estimate" aria-label="Create Estimate"><i className="ti ti-file-report"/></button></div></div></div>)}
    {!c.length&&<div className="text-center text-muted p-3">Empty</div>}</div></div>})}</div>
   {mv&&<StageModal lead={mv.l} to={mv.to} onClose={()=>setMv(null)} onSave={(n,f)=>{crm.moveStage(mv.l.id,mv.to,n,f);setMv(null)}}/>}

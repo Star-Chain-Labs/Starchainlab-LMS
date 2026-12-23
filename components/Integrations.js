@@ -48,9 +48,11 @@ export default function Integrations({crm}){
    <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Gmail (Full Inbox & Login)</h5><span className={'badge badge-soft-'+(gm.connected?'success':'warning')}>{gm.connected?'Connected':gm.configured?'Not connected':'Needs OAuth keys'}</span></div>
    {!gm.configured&&<small className="text-muted d-block mb-2">Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> in Vercel env vars.</small>}
    {gm.connected&&<small className="text-muted d-block mb-2">Connected: <b>{gm.email}</b></small>}
+   {gm.connected&&(gm.calError||gm.hasCalScope===false)&&<div className="alert alert-warning py-2 px-3 small mb-0 mt-2">Google Calendar permission missing — click <b>Reconnect for Calendar</b> below so follow-ups sync to your Calendar.</div>}
   </div>
   <div className="d-flex gap-2 flex-wrap pt-2 border-top">
    {gm.configured&&!gm.connected&&<a href="/api/gmail/auth?mode=connect" className="btn btn-sm btn-primary"><i className="ti ti-mail me-1"/>Connect Gmail</a>}
+   {gm.connected&&(gm.calError||gm.hasCalScope===false)&&<a href="/api/gmail/auth?mode=connect" className="btn btn-sm btn-warning"><i className="ti ti-calendar-plus me-1"/>Reconnect for Calendar</a>}
    {gm.connected&&<Btn i="logout" disabled={!!bz} onClick={async()=>{await crm.api('/gmail/messages',{method:'POST',body:{action:'disconnect'}});ld()}}>Disconnect Gmail</Btn>}
   </div>
  </div></div></div>}

@@ -1,7 +1,7 @@
 'use client';
 import SheetImport from './SheetImport';
 import {useEffect,useRef,useState} from 'react';
-import {Modal,Field} from './ui';
+import {Modal,Field,FollowInput} from './ui';
 import {isOpen,day,USE_API,last10} from '../lib/store';
 import {playAdd,playNote} from '../lib/sound';
 import {toast} from '../lib/toast';
@@ -11,7 +11,7 @@ export function StageModal({lead,to,onSave,onClose}){
  const go=()=>{if(!note.trim())return setE('Note is required');if(open&&!f)return setE('Next follow-up date is required');onSave(note.trim(),f)};
  return <Modal title={`${lead.name}: ${lead.stage} → ${to}`} onClose={onClose}>
   <Field l="Discussion summary *"><textarea className="form-control" rows={4} value={note} onChange={x=>setNote(x.target.value)} autoFocus/></Field>
-  {open&&<Field l="Next follow-up *"><input className="form-control" type="date" min={day()} value={f} onChange={x=>setF(x.target.value)}/></Field>}
+  {open&&<Field l="Next follow-up *"><FollowInput min={day()} value={f} onChange={setF}/></Field>}
   {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save Stage</button></Modal>}
 export function ActModal({leads,lead,type='call',onSave,onClose}){
  const [lid,setLid]=useState(lead?.id||''),[t,setT]=useState(type),[txt,setTxt]=useState(''),[rec,setRec]=useState(''),[f,setF]=useState(''),[e,setE]=useState('');
@@ -22,7 +22,7 @@ export function ActModal({leads,lead,type='call',onSave,onClose}){
   <Field l="Type"><select className="form-select" value={t} onChange={x=>setT(x.target.value)}><option value="call">Call</option><option value="chat">Chat</option><option value="note">Note</option></select></Field>
   <Field l="Discussion summary *"><textarea className="form-control" rows={4} value={txt} onChange={x=>setTxt(x.target.value)} autoFocus/></Field>
   {t==='call'&&<Field l="Recording link (optional)"><input className="form-control" value={rec} onChange={x=>setRec(x.target.value)} placeholder="https://drive.google.com/…"/></Field>}
-  {open&&<Field l="Next follow-up *"><input className="form-control" type="date" min={day()} value={f} onChange={x=>setF(x.target.value)}/></Field>}
+  {open&&<Field l="Next follow-up *"><FollowInput min={day()} value={f} onChange={setF}/></Field>}
   {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save Note</button></Modal>}
 export async function sendDocAuto({doc,lead,email,crm}){
  const mail=String(email||lead?.email||'').trim();
@@ -89,7 +89,7 @@ export function FollowModal({leads,crm,onClose}){
  const go=()=>{if(!lid)return setE('Select a lead');if(!f)return setE('Select next follow-up date');if(crm.logAct(lid,'note',note.trim()||'Follow-up scheduled','',f)){playAdd();onClose()}};
  return <Modal title="Set Next Follow-up" onClose={onClose}>
   <Field l="Lead *"><select className="form-select" value={lid} onChange={x=>{setLid(x.target.value);const s=open.find(l=>l.id===x.target.value);if(s?.follow)setF(s.follow)}}><option value="">Select…</option>{open.map(l=><option key={l.id} value={l.id}>{l.name} ({l.owner})</option>)}</select></Field>
-  <Field l="Next follow-up date *"><input className="form-control" type="date" min={day()} value={f} onChange={x=>setF(x.target.value)}/></Field>
+  <Field l="Next follow-up date & time *"><FollowInput min={day()} value={f} onChange={setF}/></Field>
   <Field l="Note (optional)"><input className="form-control" value={note} onChange={x=>setNote(x.target.value)} placeholder="Follow-up scheduled" onKeyDown={x=>x.key==='Enter'&&go()}/></Field>
   {e&&<p className="text-danger fw-medium">{e}</p>}<button data-sound="none" className="btn btn-primary" onClick={go}>Save Follow-up</button></Modal>}
 function parseCsv(txt){

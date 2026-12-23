@@ -1,5 +1,6 @@
 import { route } from '@/lib/server/auth';
 import { gmailConfigured, getGmailTokens, saveGmailTokens, disconnectGmail, listMail, readMail, sendMail, modifyMail, listLabels, createLabel } from '@/lib/server/gmail';
+import { getSetting } from '@/lib/server/services';
 import { bad } from '@/lib/server/util';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -15,7 +16,9 @@ export const GET = route(async ({ user, url }) => {
         if (p?.picture || p?.name) t = await saveGmailTokens(user.id, { email: t.email, name: p.name || '', pic: p.picture || '', tokens: t });
       } catch {}
     }
-    return { configured: gmailConfigured(), connected: !!(t?.access_token || t?.refresh_token), email: t?.email || '', name: t?.name || '', pic: t?.pic || '' };
+    const calError = await getSetting(`cal:error:${user.id}`, '');
+    const hasCalScope = t?.scope ? String(t.scope).includes('calendar') : !calError;
+    return { configured: gmailConfigured(), connected: !!(t?.access_token || t?.refresh_token), email: t?.email || '', name: t?.name || '', pic: t?.pic || '', calError, hasCalScope };
   }
   if (action === 'labels') return listLabels(user.id);
   const id = url.searchParams.get('id');

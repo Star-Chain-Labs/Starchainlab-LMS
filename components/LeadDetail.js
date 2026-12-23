@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {STAGES,isOpen,inr,last10,LINES,USE_API,toDialogue} from '../lib/store';
+import {STAGES,isOpen,inr,last10,LINES,USE_API,toDialogue,fmtFollow} from '../lib/store';
 import {Badge,Empty,Avatar,PageHead,Btn,Modal,Field,fmtPhone} from './ui';
 import {StageModal,ActModal,EstimateModal} from './Modals';
 import {LeadForm} from './Leads';
@@ -20,7 +20,7 @@ export default function LeadDetail({crm,id,back,go}){
   <p className="mb-2 d-flex align-items-center gap-2"><i className="ti ti-phone"/><span>{fmtPhone(l.phone)}</span><a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow px-2 py-1" aria-label={`Call ${l.name}`} title="Call"><i className="ti ti-phone-call text-success"/></a></p>
   <p className="mb-2"><i className="ti ti-mail me-2"/>{l.email||<a href="#" onClick={e=>{e.preventDefault();setEd(true)}}>+ Add email</a>}</p>
   <p className="mb-2"><i className="ti ti-message-circle-2 me-2"/>Number: {LINES[l.line]||'-'}</p><p className="mb-2"><i className="ti ti-users me-2"/>Owner: {l.owner}</p><p className="mb-2"><i className="ti ti-report-money me-2"/>{inr(l.value)}</p>
-  <p className="mb-2"><i className="ti ti-calendar-due me-2"/>Next follow-up: <b>{isOpen(l)?(l.follow||'Not set'):'-'}</b>{calRem?.eventId&&<span className="badge badge-soft-success ms-2"><i className="ti ti-calendar-check me-1"/>Calendar Reminder Saved{calRem.follow?` (${calRem.follow})`:''}</span>}{calRem?.htmlLink&&<a href={calRem.htmlLink} target="_blank" rel="noopener noreferrer" className="ms-2 small">Open</a>}</p>
+  <p className="mb-2"><i className="ti ti-calendar-due me-2"/>Next follow-up: <b>{isOpen(l)?(fmtFollow(l.follow)||'Not set'):'-'}</b>{calRem?.eventId&&<span className="badge badge-soft-success ms-2"><i className="ti ti-calendar-check me-1"/>Calendar Reminder Saved{calRem.follow?` (${fmtFollow(calRem.follow)})`:''}</span>}{calRem?.htmlLink&&<a href={calRem.htmlLink} target="_blank" rel="noopener noreferrer" className="ms-2 small">Open</a>}</p>
   {l.createdAt&&<p className="mb-2"><i className="ti ti-clock me-2"/>Created: <b>{new Date(l.createdAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</b></p>}
   {(l.aiCallOutcome||l.transferredTo)&&<p className="mb-2 fs-13"><i className="ti ti-sparkles me-2"/>AI Call: <b>{l.aiCallOutcome||l.aiCallStatus}</b>{l.transferredTo?` → ${l.transferredTo}`:''}</p>}
   <div className="form-check d-flex align-items-center gap-2 mb-3" style={{paddingLeft:0}}><input id="opt-out" type="checkbox" checked={!!l.optedOut} onChange={e=>crm.updateLead(l.id,{optedOut:e.target.checked})} style={{width:17,height:17,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:'pointer'}}/><label className="form-check-label mb-0 text-danger fw-medium" htmlFor="opt-out" style={{cursor:'pointer'}}>Opted out (Do Not Call)</label></div>
