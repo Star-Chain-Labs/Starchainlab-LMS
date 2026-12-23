@@ -191,7 +191,18 @@ export default function QuotationEditor({ value, onChange, onReady, onPageCount,
   useEffect(() => {
     if (!editor) return;
     onReady?.(editor);
-    requestAnimationFrame(() => layoutPages(editor));
+    let raf = 0;
+    const schedule = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => layoutPages(editor));
+    };
+    schedule();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    if (ro && editor.view?.dom) ro.observe(editor.view.dom);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+    };
   }, [editor]);
 
   useEffect(() => {
