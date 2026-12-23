@@ -11,7 +11,7 @@ import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBa
 import QuotationSendModal from './QuotationSendModal';
 import QuotationEditor, { QuotationToolbar } from './QuotationEditor';
 
-const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste your quotation from ChatGPT or start typing here...</p>`;
+const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste or write...</p>`;
 
 function StarChainVectorLogo({ size = 1 }) {
   return <img src="/quotation-logo.png" alt="StarChain Labs" style={{ height: Math.round(72 * size), width: 'auto', display: 'block' }} />;
