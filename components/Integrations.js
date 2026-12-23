@@ -34,9 +34,10 @@ export default function Integrations({crm}){
  useEffect(()=>{ld()},[]);
  const test=async k=>{setBz('t'+k);try{const r=await crm.api('/integrations/test',{method:'POST',body:{key:k}});setRes(o=>({...o,[k]:r}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Test failed'}}))}setBz('')};
  const run=async(k,t)=>{setBz('r'+k);try{const r=await crm.api('/admin/run',{method:'POST',body:{task:t}});const o=r[t];if(o?.ok!==false){playSync();crm.refresh?.()}setRes(x=>({...x,[k]:o?.ok===false?{ok:false,error:o.error}:{ok:true,detail:'Sync: '+JSON.stringify(o).slice(0,160)}}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Sync failed'}}))}setBz('')};
+ const cardBodyStyle={display:'flex',flexDirection:'column',justifyContent:'space-between',gap:12,padding:16};
  const origin=typeof window!=='undefined'?window.location.origin:'';
- return <><PageHead title="Integrations"><Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn></PageHead>{(e||intErr?.msg)&&<p className="text-danger fw-medium">{e||intErr?.msg}</p>}
-  {!rows?<PageSkeleton/>:<div className="row g-3">{waSes&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body" style={{display:'flex',flexDirection:'column',justifyContent:'space-between',gap:16}}>
+ return <><PageHead title="Integrations"/>{(e||intErr?.msg)&&<p className="text-danger fw-medium">{e||intErr?.msg}</p>}
+  {!rows?<PageSkeleton/>:<div className="row g-3">{waSes&&<div className="col-12 col-md-6 col-xl-4"><div className="card h-100 mb-0"><div className="card-body" style={cardBodyStyle}>
   <div>
    <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.offline?'Server unreachable':waSes.configured?'Not linked':'Not configured'}</span></div>
    {waSes.status==='WORKING'&&<small className="text-muted d-block mb-2">Connected: <b>{waSes.me?.name||'WhatsApp'}</b> {waSes.me?.phone?`(+${waSes.me.phone})`:''}</small>}
@@ -54,17 +55,17 @@ export default function Integrations({crm}){
     {waSes.ai&&waSes.metaError&&<small className="text-danger d-block mt-1">Meta lead fetch failed: {waSes.metaError}</small>}
    </div>
   </div>
-  <div className="d-flex align-items-center flex-wrap pt-3 border-top" style={{gap:10}}>
+  <div className="d-flex align-items-center flex-wrap pt-2 border-top" style={{gap:8}}>
    {waSes.status==='WORKING'&&<button type="button" className="btn btn-sm btn-outline-danger" style={{whiteSpace:'nowrap',border:'1px solid #dc2626',color:'#dc2626'}} disabled={!!bz} onClick={()=>window.confirm('Disconnect this WhatsApp account?')&&actWaWeb('logout')}><i className="ti ti-logout me-1"/>{bz==='waweb_logout'?'Disconnecting…':'Disconnect'}</button>}
    <a className="btn btn-sm btn-outline-primary" style={{whiteSpace:'nowrap',border:'1px solid #2563eb',color:'#2563eb'}} href="https://dashboard.render.com/billing" target="_blank" rel="noopener noreferrer"><i className="ti ti-credit-card me-1"/>Recharge / upgrade</a>
   </div>
  </div></div></div>}
- {gm&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+ {gm&&<div className="col-12 col-md-6 col-xl-4"><div className="card h-100 mb-0"><div className="card-body" style={cardBodyStyle}>
   <div>
-   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Gmail (Full Inbox & Login)</h5><span className={'badge badge-soft-'+(gm.connected?'success':'warning')}>{gm.connected?'Connected':gm.configured?'Not connected':'Needs OAuth keys'}</span></div>
-   {!gm.configured&&<small className="text-muted d-block mb-2">Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> in Vercel env vars.</small>}
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Gmail (Full Inbox &amp; Login)</h5><span className={'badge badge-soft-'+(gm.connected?'success':'warning')}>{gm.connected?'Connected':gm.configured?'Not connected':'Needs OAuth keys'}</span></div>
+   {!gm.configured&&<small className="text-muted d-block mb-2">Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> in env vars.</small>}
    {gm.connected&&<small className="text-muted d-block mb-2">Connected: <b>{gm.email}</b></small>}
-   {gm.connected&&(gm.calError||gm.hasCalScope===false)&&<div className="alert alert-warning py-2 px-3 small mb-0 mt-2">Google Calendar permission missing — click <b>Reconnect for Calendar</b> below so follow-ups sync to your Calendar.</div>}
+   {gm.connected&&(gm.calError||gm.hasCalScope===false)&&<div className="alert alert-warning py-2 px-2 small mb-0 mt-2">Google Calendar permission missing — click <b>Reconnect for Calendar</b> below.</div>}
   </div>
   <div className="d-flex gap-2 flex-wrap pt-2 border-top">
    {gm.configured&&!gm.connected&&<a href="/api/gmail/auth?mode=connect" className="btn btn-sm btn-primary"><i className="ti ti-mail me-1"/>Connect Gmail</a>}
@@ -72,15 +73,15 @@ export default function Integrations({crm}){
    {gm.connected&&<Btn i="logout" disabled={!!bz} onClick={async()=>{await crm.api('/gmail/messages',{method:'POST',body:{action:'disconnect'}});ld()}}>Disconnect Gmail</Btn>}
   </div>
  </div></div></div>}
- {s?.aiQrConfig&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+ {s?.aiQrConfig&&<div className="col-12 col-md-6 col-xl-4"><div className="card h-100 mb-0"><div className="card-body" style={cardBodyStyle}>
   <div>
    <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Payment QRs (AI &amp; Leads)</h5><span className={'badge badge-soft-'+(s.aiQrConfig.enabled?'success':'secondary')}>{s.aiQrConfig.enabled?`Enabled · ${(s.aiQrConfig.qrs||[]).filter(q=>q.active!==false).length} active`:'Off (Follow-up + Calendar)'}</span></div>
    <div className="p-2 rounded bg-light border mb-2">
     <div className="d-flex align-items-center gap-2 mb-1">
      <input id="aiqr-card-on" type="checkbox" checked={!!s.aiQrConfig.enabled} disabled={!!bz} onChange={ev=>saveQrCfg({...s.aiQrConfig,enabled:ev.target.checked}).catch(x=>toast.error(x.msg||'Failed'))} style={{width:17,height:17,accentColor:'#16a34a',cursor:'pointer'}}/>
-     <label className="fw-medium mb-0" htmlFor="aiqr-card-on" style={{cursor:'pointer'}}>Allow AI to send Payment QRs in WhatsApp</label>
+     <label className="fw-medium mb-0" htmlFor="aiqr-card-on" style={{cursor:'pointer'}}>Allow AI to send Payment QRs</label>
     </div>
-    <small className="text-muted d-block">When <b>OFF</b>, AI never sends any QR — it creates a Lead Follow-up &amp; syncs to Google Calendar. When <b>ON</b>, AI sends UPI by default (or BEP20/Token if asked) and auto-switches by priority if a QR fails.</small>
+    <small className="text-muted d-block">OFF: creates Follow-up + Calendar instead of sending QR. ON: sends UPI by default (or BEP20/Token) with priority failover.</small>
    </div>
    <div className="d-flex gap-1 flex-wrap">
     {(s.aiQrConfig.qrs||[]).filter(q=>q.active!==false).slice(0,6).map(q=><span key={q.id} className="badge badge-soft-info">#{q.priority} {q.label} ({q.category.toUpperCase()})</span>)}
@@ -90,16 +91,16 @@ export default function Integrations({crm}){
    <Btn i="qrcode" onClick={()=>setQrOpen(true)}>Set / Manage QRs</Btn>
   </div>
  </div></div></div>}
- {totp&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body" style={{display:'flex',flexDirection:'column',justifyContent:'space-between',gap:16}}>
+ {totp&&<div className="col-12 col-md-6 col-xl-4"><div className="card h-100 mb-0"><div className="card-body" style={cardBodyStyle}>
   <div>
-   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Microsoft Authenticator (2FA Login)</h5><span className={'badge badge-soft-'+(totp.enabled?'success':'secondary')}>{totp.enabled?'Enabled':'Off'}</span></div>
-   {totp.enabled?<p className="text-muted mb-0">You can sign in using your email + 6-digit Microsoft Authenticator code.</p>
-   :<><small className="text-muted d-block mb-3">Scan in Microsoft Authenticator app, then enter the 6-digit code:</small>
-    {totp.qr&&<div className="d-flex align-items-center flex-wrap mb-3" style={{gap:16}}><img src={totp.qr} alt="Authenticator QR" width={116} height={116} className="border rounded p-1 bg-white flex-shrink-0"/><div className="p-2 rounded bg-light border min-width-0" style={{flex:'1 1 180px'}}><small className="text-muted d-block mb-1">Secret key:</small><code style={{wordBreak:'break-all',fontSize:12}}>{totp.secret}</code></div></div>}
-    <div className="d-flex align-items-center flex-wrap" style={{gap:10}}><input className="form-control form-control-sm" style={{maxWidth:150}} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={e=>setTotpCode(e.target.value.replace(/\D/g,''))}/><button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={enableTotp}>Verify &amp; Enable</button></div></>}
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Microsoft Authenticator (2FA)</h5><span className={'badge badge-soft-'+(totp.enabled?'success':'secondary')}>{totp.enabled?'Enabled':'Off'}</span></div>
+   {totp.enabled?<p className="text-muted small mb-0">Signed in with email + 6-digit Microsoft Authenticator code.</p>
+   :<><small className="text-muted d-block mb-2">Scan in Microsoft Authenticator app, then enter the 6-digit code:</small>
+    {totp.qr&&<div className="d-flex align-items-center flex-wrap mb-2" style={{gap:12}}><img src={totp.qr} alt="Authenticator QR" width={96} height={96} className="border rounded p-1 bg-white flex-shrink-0"/><div className="p-2 rounded bg-light border min-width-0" style={{flex:'1 1 140px'}}><small className="text-muted d-block mb-1">Secret key:</small><code style={{wordBreak:'break-all',fontSize:11}}>{totp.secret}</code></div></div>}
+    <div className="d-flex align-items-center flex-wrap" style={{gap:8}}><input className="form-control form-control-sm" style={{maxWidth:130}} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={e=>setTotpCode(e.target.value.replace(/\D/g,''))}/><button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={enableTotp}>Verify &amp; Enable</button></div></>}
   </div>
-  {totp.enabled&&<div className="pt-3 border-top"><Btn i="shield-off" disabled={!!bz} onClick={disableTotp}>Disable Authenticator</Btn></div>}
- </div></div></div>}{rows.map(r=>{const x=res[r.key];return <div key={r.key} className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3"><div>
+  {totp.enabled&&<div className="pt-2 border-top"><Btn i="shield-off" disabled={!!bz} onClick={disableTotp}>Disable Authenticator</Btn></div>}
+ </div></div></div>}{rows.map(r=>{const x=res[r.key];const wide=r.key==='exotel'||r.key==='whatsapp';return <div key={r.key} className={`col-12 col-md-6 ${wide?'col-xl-6':'col-xl-4'}`}><div className="card h-100 mb-0"><div className="card-body" style={cardBodyStyle}><div>
    <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">{r.name}</h5><span className={'badge badge-soft-'+(r.connected?'success':'warning')}>{r.connected?'Connected':'Not connected'}</span></div>
    {!r.connected&&<small className="text-muted d-block mb-2" style={{wordBreak:'break-word'}}>Missing in .env: <code>{r.missing.join(', ')}</code></small>}
    {r.key==='whatsapp'&&<div className="mb-2">
