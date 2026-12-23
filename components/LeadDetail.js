@@ -15,20 +15,47 @@ export default function LeadDetail({crm,id,back,go}){
  if(!l)return <div className="card"><Empty t="Lead not found."><button className="btn btn-primary" onClick={back}>Back</button></Empty></div>;
  const tl=crm.acts.filter(a=>a.leadId===id).sort((a,b)=>a.at<b.at?1:-1),docs=(crm.inv||[]).filter(d=>d.leadId===id).sort((a,b)=>a.at<b.at?1:-1),pays=(crm.payments||[]).filter(p=>p.leadId===id).sort((a,b)=>a.at<b.at?1:-1),byAct=new Map(calls.map(c=>[c.actId,c]));
  return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
- <div className="crm-two"><div className="card mb-0"><div className="card-body">
-  <div className="d-flex align-items-center justify-content-between mb-3"><div className="d-flex align-items-center"><Avatar n={l.name}/><div><h5 className="mb-1">{l.name}</h5><Badge s={l.stage}/></div></div><button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setEd(true)} title="Edit Lead" aria-label="Edit Lead"><i className="ti ti-edit"/></button></div>
-  <p className="mb-2 d-flex align-items-center gap-2"><i className="ti ti-phone"/><span>{fmtPhone(l.phone)}</span><a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow px-2 py-1" aria-label={`Call ${l.name}`} title="Call"><i className="ti ti-phone-call text-success"/></a></p>
-  <p className="mb-2"><i className="ti ti-mail me-2"/>{l.email||<a href="#" onClick={e=>{e.preventDefault();setEd(true)}}>+ Add email</a>}</p>
-  <p className="mb-2"><i className="ti ti-message-circle-2 me-2"/>Number: {LINES[l.line]||'-'}</p><p className="mb-2"><i className="ti ti-users me-2"/>Owner: {l.owner}</p><p className="mb-2"><i className="ti ti-report-money me-2"/>{inr(l.value)}</p>
-  <p className="mb-2"><i className="ti ti-calendar-due me-2"/>Next follow-up: <b>{isOpen(l)?(fmtFollow(l.follow)||'Not set'):'-'}</b>{calRem?.eventId&&<span className="badge badge-soft-success ms-2"><i className="ti ti-calendar-check me-1"/>Calendar Reminder Saved{calRem.follow?` (${fmtFollow(calRem.follow)})`:''}</span>}{calRem?.htmlLink&&<a href={calRem.htmlLink} target="_blank" rel="noopener noreferrer" className="ms-2 small">Open</a>}</p>
-  {l.createdAt&&<p className="mb-2"><i className="ti ti-clock me-2"/>Created: <b>{new Date(l.createdAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</b></p>}
-  {(l.aiCallOutcome||l.transferredTo)&&<p className="mb-2 fs-13"><i className="ti ti-sparkles me-2"/>AI Call: <b>{l.aiCallOutcome||l.aiCallStatus}</b>{l.transferredTo?` → ${l.transferredTo}`:''}</p>}
-  <div className="form-check d-flex align-items-center gap-2 mb-3" style={{paddingLeft:0}}><input id="opt-out" type="checkbox" checked={!!l.optedOut} onChange={e=>crm.updateLead(l.id,{optedOut:e.target.checked})} style={{width:17,height:17,accentColor:'#e41f07',appearance:'auto',WebkitAppearance:'checkbox',cursor:'pointer'}}/><label className="form-check-label mb-0 text-danger fw-medium" htmlFor="opt-out" style={{cursor:'pointer'}}>Opted out (Do Not Call)</label></div>
-  <label className="form-label">Stage</label><select className="form-select mb-3" value={l.stage} onChange={e=>setMv(e.target.value)}>{STAGES.map(s=><option key={s}>{s}</option>)}</select>
-  <div className="d-grid gap-2"><button type="button" className="btn btn-success" onClick={()=>go?go('waweb',{waPhone:last10(l.phone),waName:l.name}):window.dispatchEvent(new CustomEvent('crm-open-wa',{detail:{phone:last10(l.phone),name:l.name}}))}><i className="ti ti-message-circle-2 me-1"/>Open WhatsApp</button>
-   {callingSt.state==='connected'&&<button type="button" className="btn btn-outline-success" onClick={()=>setWaCallOpen(true)}><i className="ti ti-phone-calling me-1"/>WhatsApp Call</button>}
-   <button className="btn btn-primary" onClick={()=>setAm('call')}><i className="ti ti-phone-check me-1"/>Call note</button><Btn i="message-circle-2" onClick={()=>setAm('chat')}>Chat note</Btn><Btn i="note" onClick={()=>setAm('note')}>Note</Btn>
-   <Btn i="file-report" onClick={()=>{setMsg('');setEst(true)}}>{docs.some(d=>d.type==='Estimate')?'Edit Estimate':'Create Estimate'}</Btn></div>{msg&&<small className="text-success d-block mt-2">{msg}</small>}</div></div>
+ <div className="crm-two"><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
+  <div className="crm-dt-card-head">
+   <div style={{display:'flex',alignItems:'center',gap:10,minWidth:0,flex:1}}>
+    <Avatar n={l.name}/>
+    <div style={{minWidth:0,flex:1}}>
+     <h5 className="mb-1 text-truncate">{l.name}</h5>
+     <div className="d-flex align-items-center gap-2 flex-wrap"><Badge s={l.stage}/><span className="fw-bold fs-13">{inr(l.value)}</span></div>
+    </div>
+   </div>
+   <div className="d-flex align-items-center gap-1 flex-shrink-0">
+    <a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow" aria-label={`Call ${l.name}`} title="Call"><i className="ti ti-phone-call text-success"/></a>
+    <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setEd(true)} title="Edit Lead" aria-label="Edit Lead"><i className="ti ti-edit"/></button>
+   </div>
+  </div>
+  <div className="crm-dt-card-rows" style={{padding:'12px 14px',gap:8}}>
+   <div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-phone me-1"/>Phone</span><span className="fw-medium">{fmtPhone(l.phone)}</span></div>
+   <div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-mail me-1"/>Email</span><span>{l.email||<a href="#" onClick={e=>{e.preventDefault();setEd(true)}}>+ Add email</a>}</span></div>
+   <div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-message-circle-2 me-1"/>Line</span><span>{LINES[l.line]||'-'}</span></div>
+   <div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-users me-1"/>Owner</span><span className="fw-medium">{l.owner}</span></div>
+   <div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-calendar-due me-1"/>Follow-up</span><span className="text-end"><b>{isOpen(l)?(fmtFollow(l.follow)||'Not set'):'-'}</b>{calRem?.eventId&&<span className="badge badge-soft-success ms-1"><i className="ti ti-calendar-check me-1"/>Saved</span>}{calRem?.htmlLink&&<a href={calRem.htmlLink} target="_blank" rel="noopener noreferrer" className="ms-1 small">Open</a>}</span></div>
+   {l.createdAt&&<div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-clock me-1"/>Created</span><span>{new Date(l.createdAt).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</span></div>}
+   {(l.aiCallOutcome||l.transferredTo)&&<div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-sparkles me-1"/>AI Call</span><span><b>{l.aiCallOutcome||l.aiCallStatus}</b>{l.transferredTo?` → ${l.transferredTo}`:''}</span></div>}
+  </div>
+  <div style={{padding:'0 14px 14px'}}>
+   <label className="d-flex align-items-center gap-2 px-2 py-2 rounded border mb-3" htmlFor="opt-out" style={{background:'#fef2f2',borderColor:'#fecaca',cursor:'pointer'}}>
+    <input id="opt-out" type="checkbox" checked={!!l.optedOut} onChange={e=>crm.updateLead(l.id,{optedOut:e.target.checked})} style={{width:16,height:16,accentColor:'#e41f07',margin:0}}/>
+    <span className="text-danger fw-medium small">Opted out (Do Not Call)</span>
+   </label>
+   <label className="form-label small text-muted mb-1">Stage</label>
+   <select className="form-select mb-3" value={l.stage} onChange={e=>setMv(e.target.value)}>{STAGES.map(s=><option key={s}>{s}</option>)}</select>
+   <div style={{display:'grid',gridTemplateColumns:'repeat(2, minmax(0, 1fr))',gap:8}}>
+    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{border:'1px solid #16a34a',color:'#15803d',fontWeight:600}} onClick={()=>go?go('waweb',{waPhone:last10(l.phone),waName:l.name}):window.dispatchEvent(new CustomEvent('crm-open-wa',{detail:{phone:last10(l.phone),name:l.name}}))}><i className="ti ti-message-circle-2 me-1"/>WhatsApp</button>
+    <button type="button" className="btn btn-sm btn-primary w-100" onClick={()=>setAm('call')}><i className="ti ti-phone-check me-1"/>Call note</button>
+    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>setAm('chat')}><i className="ti ti-message-circle-2 me-1"/>Chat note</button>
+    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>setAm('note')}><i className="ti ti-note me-1"/>Note</button>
+    {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1',border:'1px solid #16a34a',color:'#15803d'}} onClick={()=>setWaCallOpen(true)}><i className="ti ti-phone-calling me-1"/>WhatsApp Call</button>}
+    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1'}} onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>{docs.some(d=>d.type==='Estimate')?'Edit Estimate':'Create Estimate'}</button>
+   </div>
+   {msg&&<small className="text-success d-block mt-2">{msg}</small>}
+  </div>
+ </div></div>
  <div className="d-grid gap-3">
   <div className="card mb-0"><div className="card-header"><h5 className="mb-0">Timeline</h5></div><div className="card-body">{tl.length?<ul className="tl">{tl.map(a=>{const c=byAct.get(a.id);return <li key={a.id}><span className={`avatar avatar-sm rounded-circle bg-soft-${IC[a.type][1]} flex-shrink-0`}><span className={'avatar-title text-'+IC[a.type][1]}><i className={'ti ti-'+IC[a.type][0]}/></span></span><div>{a.text}{(a.rec||c?.rec)&&<> · <a href={a.rec||c.rec} target="_blank" rel="noopener noreferrer">Recording</a></>}{c&&(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<> · <a href="#" onClick={e=>{e.preventDefault();setView(c)}}>{c.summary||c.transcript?'Summary & Transcript':c.status==='pending'?'Processing…':'AI Error'}</a></>}<small className="text-muted d-block">{new Date(a.at).toLocaleString('en-IN')} · {a.by}</small></div></li>})}</ul>:<Empty t="No notes recorded yet."/>}</div></div>
   <div className="card mb-0"><div className="card-header"><h5 className="mb-0">Call Recordings &amp; Summaries</h5></div><div className="card-body">{calls.length?<ul className="tl">{calls.map(c=><li key={c.id} className="justify-content-between align-items-center flex-wrap gap-2"><div><b>{c.direction}</b> · {Math.floor(c.duration/60)}m {c.duration%60}s<small className="text-muted d-block">{new Date(c.at).toLocaleString('en-IN')}</small></div><div className="d-flex align-items-center gap-2">{c.rec&&<a className="btn btn-sm btn-outline-light shadow" href={c.rec} target="_blank" rel="noopener noreferrer"><i className="ti ti-phone-call me-1"/>Listen</a>}{(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setView(c)}><i className="ti ti-sparkles me-1"/>{c.summary||c.transcript?'Summary':c.status==='pending'?'Processing…':'Error'}</button>}</div></li>)}</ul>:<Empty t="No synced calls yet."/>}</div></div>
