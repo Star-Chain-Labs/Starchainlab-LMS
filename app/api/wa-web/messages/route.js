@@ -39,9 +39,10 @@ export const POST=route(async({user,body})=>{
  if(body.scheduleAt){
   const sendAt=new Date(body.scheduleAt).getTime();
   if(!Number.isFinite(sendAt)||sendAt<=now())throw bad('Schedule time must be in the future');
-  const msg=text(body.text,'Message',{max:4000});
+  const media=body.media?.data?body.media:null;
+  const msg=media?(body.text?text(body.text,'Caption',{max:2000}):''):text(body.text,'Message',{max:4000});
   const key=`waweb:sched:${user.id}:${now()}_${Math.random().toString(36).slice(2,6)}`;
-  await db.setting.create({data:{key,value:JSON.stringify({uid:user.id,chatId:String(body.chatId||''),text:msg,replyTo:body.replyTo?String(body.replyTo):'',sendAt})}});
+  await db.setting.create({data:{key,value:JSON.stringify({uid:user.id,chatId:String(body.chatId||''),text:msg,media,replyTo:body.replyTo?String(body.replyTo):'',sendAt})}});
   return{ok:true,scheduled:true,sendAt};
  }
  let out;

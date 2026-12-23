@@ -484,12 +484,32 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
  const STICKERS=['Hello Sir! 👋','Thank you 🙏','Price & Details 💰','Demo Scheduled 📅','Call me 📞','Deal Done! 🤝','Sending Quote 📄','Welcome to StarChain Labs 🚀'];
 
  const scheduleSend=async()=>{
-  if(!txt.trim()||!schedDate||!schedTime)return;
+  const hasFiles=files.length>0;
+  const bodyTxt=hasFiles?(files[fIdx]?.caption||txt).trim():txt.trim();
+  if((!bodyTxt&&!hasFiles)||!schedDate||!schedTime||!sel)return;
   setBz(true);
+  const when=`${schedDate}T${schedTime}:00+05:30`;
   try{
-   await crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,text:txt.trim(),replyTo:replyTo?.id||'',scheduleAt:`${schedDate}T${schedTime}:00+05:30`}});
-   toast.success(`Scheduled for ${schedDate} ${schedTime}`);
-   setTxt('');setReplyTo(null);setSchedOpen(false);
+   if(sel.isBroadcast){
+    if(hasFiles){
+     for(const f of files){
+      await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'send',broadcastId:sel.id,text:(f.caption||txt).trim(),media:{data:f.data,mime:f.mime,name:f.name},scheduleAt:when}});
+     }
+    }else{
+     await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'send',broadcastId:sel.id,text:bodyTxt,scheduleAt:when}});
+    }
+    toast.success(`Broadcast scheduled for ${schedDate} ${schedTime}`);
+   }else{
+    if(hasFiles){
+     for(const f of files){
+      await crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,text:(f.caption||txt).trim(),media:{data:f.data,mime:f.mime,name:f.name},scheduleAt:when}});
+     }
+    }else{
+     await crm.api('/wa-web/messages',{method:'POST',body:{chatId:sel.id,text:bodyTxt,replyTo:replyTo?.id||'',scheduleAt:when}});
+    }
+    toast.success(`Scheduled for ${schedDate} ${schedTime}`);
+   }
+   setTxt('');setFiles([]);setReplyTo(null);setSchedOpen(false);
   }catch(e){toast.error(e.msg||'Failed to schedule')}
   setBz(false);
  };
@@ -594,7 +614,7 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
         </div>
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
-        {sel.isBroadcast?<button type="button" className="btn btn-sm btn-outline-danger py-1 px-2" onClick={async()=>{if(!window.confirm(`Delete broadcast "${sel.name}"?`))return;const r=await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'delete',id:sel.id}});if(Array.isArray(r.broadcasts))setBroadcasts(r.broadcasts);setSel(null);toast.success('Broadcast deleted')}}>Delete Broadcast</button>:<>
+        {sel.isBroadcast?<div className="d-flex align-items-center gap-1"><button type="button" className="btn btn-sm btn-outline-primary py-1 px-2" onClick={()=>{setSchedOpen(o=>!o);setEmojiOpen(false)}} title="Schedule broadcast message"><i className="ti ti-clock me-1"/>Schedule</button><button type="button" className="btn btn-sm btn-outline-danger py-1 px-2" onClick={async()=>{if(!window.confirm(`Delete broadcast "${sel.name}"?`))return;const r=await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'delete',id:sel.id}});if(Array.isArray(r.broadcasts))setBroadcasts(r.broadcasts);setSel(null);toast.success('Broadcast deleted')}}>Delete</button></div>:<>
         {selLead?<button type="button" className="btn btn-sm border-0 badge badge-soft-success px-2 py-1" style={{cursor:'pointer',fontSize:12}} onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail} onClick={()=>openLead?.(selLead.id)} title="Open Lead Detail">In Leads <i className="ti ti-external-link ms-1"/></button>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
         {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>setWaCall({lead:{...(selLead||{}),name:dispName(sel,selLead),pic:sel.pic||''},phone:last10(phoneOf(sel.id))})} title="WhatsApp Voice Call (Recorded)" aria-label="WhatsApp Voice Call"><i className="ti ti-phone-calling me-1"/>WA Call</button>}
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
@@ -661,10 +681,15 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
           {files.map((f,i)=><button key={i} type="button" className={'wa-file-thumb'+(i===fIdx?' active':'')} onClick={()=>setFIdx(i)}>{f.preview?<img src={f.preview} alt=""/>:<span>{fileExt(f.name)}</span>}</button>)}
           <button type="button" className="wa-file-thumb" onClick={()=>fileRef.current?.click()} title="Add more files">+</button>
          </div>
-         <button type="button" className="wa-send-btn position-relative" disabled={bz} onClick={sendFiles} aria-label="Send files">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-          {files.length>1&&<span className="wa-file-cnt">{files.length}</span>}
-         </button>
+         <div className="d-flex align-items-center gap-2">
+          <button type="button" className="wa-pill-icon" disabled={bz} onClick={()=>{setSchedOpen(o=>!o);setEmojiOpen(false)}} title="Schedule file/message" aria-label="Schedule">
+           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </button>
+          <button type="button" className="wa-send-btn position-relative" disabled={bz} onClick={sendFiles} aria-label="Send files">
+           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+           {files.length>1&&<span className="wa-file-cnt">{files.length}</span>}
+          </button>
+         </div>
         </div>
        </div>
       </div>})()}
@@ -708,7 +733,8 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
         </div>
        </div>}
        {schedOpen&&<div className="wa-sched-pop" onClick={e=>e.stopPropagation()}>
-        <div className="d-flex justify-content-between align-items-center mb-2"><span className="fw-semibold">Schedule message</span><button type="button" className="btn btn-sm border-0 p-0" onClick={()=>setSchedOpen(false)}><i className="ti ti-x"/></button></div>
+        <div className="d-flex justify-content-between align-items-center mb-2"><span className="fw-semibold">{sel?.isBroadcast?'Schedule broadcast':'Schedule message'}</span><button type="button" className="btn btn-sm border-0 p-0" onClick={()=>setSchedOpen(false)}><i className="ti ti-x"/></button></div>
+        {files.length>0&&<small className="text-success d-block mb-2"><i className="ti ti-paperclip me-1"/>{files.length} file(s) attached will be scheduled</small>}
         <div className="d-flex gap-2 mb-3">
          <input type="date" className="form-control form-control-sm" value={schedDate} onChange={e=>setSchedDate(e.target.value)}/>
          <input type="time" className="form-control form-control-sm" value={schedTime} onChange={e=>setSchedTime(e.target.value)}/>
