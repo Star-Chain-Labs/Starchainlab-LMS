@@ -12,51 +12,117 @@ import QuotationSendModal from './QuotationSendModal';
 
 const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste your quotation from ChatGPT or start typing here...</p>`;
 
+function StarChainVectorLogo({ size = 1 }) {
+  return (
+    <svg width={Math.round(180 * size)} height={Math.round(62 * size)} viewBox="0 0 210 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="StarChain Labs">
+      <defs>
+        <linearGradient id="scStarG" x1="120" y1="6" x2="178" y2="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2563eb" />
+          <stop offset="100%" stopColor="#4f2d9c" />
+        </linearGradient>
+      </defs>
+      <text x="4" y="42" fill="#35157a" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="44" letterSpacing="-2">star</text>
+      <polygon points="154,6 160,21 176,19 164,30 171,45 156,37 143,47 146,31 133,22 149,21" stroke="url(#scStarG)" strokeWidth="3.2" strokeLinejoin="round" fill="none" />
+      <text x="6" y="61" fill="#334155" fontFamily="Arial, Helvetica, sans-serif" fontWeight="500" fontSize="11.5" letterSpacing="5.2">Chain Labs</text>
+    </svg>
+  );
+}
+
 function LetterheadPageShell({ children, pageNum, totalPages }) {
   return (
     <div
       className="mx-auto bg-white shadow position-relative"
-      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: 820, minHeight: 1060, borderRadius: 6, overflow: 'hidden', border: '1px solid #cbd5e1' }}
+      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: 820, minHeight: 1080, borderRadius: 4, overflow: 'hidden', border: '1px solid #cbd5e1' }}
     >
-      {/* Top StarChain Labs Letterhead Header */}
-      <div className="position-relative" style={{ width: '100%', padding: '24px 48px 12px', flexShrink: 0 }}>
-        <svg viewBox="0 0 800 64" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, right: 0, width: '100%', height: 64, pointerEvents: 'none' }}>
-          <polygon points="270,0 800,0 800,30" fill="#2563eb" />
-          <polygon points="480,0 800,0 800,56" fill="#4f46e5" />
-          <line x1="310" y1="26" x2="555" y2="26" stroke="#93c5fd" strokeWidth="1.2" />
-          <line x1="360" y1="38" x2="610" y2="38" stroke="#93c5fd" strokeWidth="1.2" />
-          <circle cx="555" cy="26" r="3" fill="#3b82f6" />
-          <circle cx="610" cy="38" r="3" fill="#3b82f6" />
+      {/* Top StarChain Labs Letterhead Header (1:1 match to reference PDF) */}
+      <div className="position-relative" style={{ width: '100%', padding: '26px 52px 10px', flexShrink: 0 }}>
+        <svg viewBox="0 0 820 76" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 76, pointerEvents: 'none' }}>
+          <defs>
+            <linearGradient id="topBarG" x1="0" y1="0" x2="820" y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#43259c" />
+              <stop offset="65%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#0ea5e9" />
+            </linearGradient>
+          </defs>
+          <rect x="0" y="0" width="820" height="6" fill="url(#topBarG)" />
+          <polygon points="325,0 820,0 820,18 565,18 545,32 345,32" fill="url(#topBarG)" />
+          <polyline points="370,40 578,40 595,28 745,28" fill="none" stroke="#64748b" strokeWidth="1.2" />
+          <polyline points="425,50 650,50 664,39 718,39" fill="none" stroke="#64748b" strokeWidth="1.2" />
+          <circle cx="745" cy="28" r="3" fill="#3b1d8a" />
+          <circle cx="718" cy="39" r="3" fill="#3b1d8a" />
+          {[0, 1, 2, 3].map(r => [0, 1, 2, 3].map(c => (
+            <circle key={`tr-${r}-${c}`} cx={766 + c * 10} cy={36 + r * 9} r="1.4" fill="#cbd5e1" />
+          )))}
         </svg>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative', zIndex: 1 }}>
-          <img src="/logo.png" alt="StarChain Labs" style={{ height: 56, width: 'auto' }} />
-          {totalPages > 0 && <span className="badge badge-soft-secondary">Page {pageNum} / {totalPages}</span>}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', position: 'relative', zIndex: 1 }}>
+          <StarChainVectorLogo size={1} />
+          {totalPages > 0 && <span className="badge badge-soft-secondary mt-3">Page {pageNum} / {totalPages}</span>}
         </div>
       </div>
 
-      {/* Right-side geometric ribbon + subtle watermark */}
-      <div style={{ position: 'absolute', top: 130, right: 0, bottom: 96, width: 16, background: 'linear-gradient(180deg,#2563eb,#4f46e5)', clipPath: 'polygon(100% 0, 100% 100%, 0 92%, 35% 8%)', pointerEvents: 'none', opacity: 0.92 }} />
-      <img
-        src="/logo.png"
-        alt=""
-        aria-hidden="true"
-        style={{ position: 'absolute', top: '46%', left: '52%', transform: 'translate(-50%,-50%)', width: 340, opacity: 0.045, pointerEvents: 'none', userSelect: 'none' }}
-      />
+      {/* Left dot grid */}
+      <svg width="34" height="66" viewBox="0 0 34 66" style={{ position: 'absolute', top: 140, left: 18, pointerEvents: 'none' }}>
+        {[0, 1, 2, 3, 4, 5].map(r => [0, 1, 2].map(c => (
+          <circle key={`ld-${r}-${c}`} cx={5 + c * 10} cy={6 + r * 10} r="1.5" fill="#cbd5e1" />
+        )))}
+      </svg>
+
+      {/* Right-side diagonal blue-purple ribbon */}
+      <svg viewBox="0 0 180 720" preserveAspectRatio="none" style={{ position: 'absolute', top: 320, right: 0, bottom: 0, width: 150, height: 'calc(100% - 320px)', pointerEvents: 'none' }}>
+        <defs>
+          <linearGradient id="sideRibG" x1="0" y1="0" x2="0" y2="720" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#1d6ff2" />
+            <stop offset="55%" stopColor="#3b35b8" />
+            <stop offset="100%" stopColor="#4b239b" />
+          </linearGradient>
+        </defs>
+        <polygon points="180,0 180,720 12,720 122,475 152,445 152,90" fill="url(#sideRibG)" />
+        <polyline points="154,110 154,442 126,472 18,708" fill="none" stroke="#dbeafe" strokeWidth="1.5" opacity="0.85" />
+      </svg>
+
+      {/* Faint center StarChain watermark */}
+      <div style={{ position: 'absolute', top: '52%', left: '56%', transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0.055, pointerEvents: 'none', userSelect: 'none' }}>
+        <StarChainVectorLogo size={1.1} />
+      </div>
 
       {children}
 
-      {/* Bottom StarChain Labs Letterhead Footer */}
-      <div className="position-relative" style={{ width: '100%', padding: '0 36px 28px', flexShrink: 0, zIndex: 1 }}>
-        <div className="bg-white border rounded-3 shadow-sm px-3 py-2" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 11, color: '#334155' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 250 }}>
-            <span className="badge rounded-circle text-white p-1" style={{ background: '#4f46e5' }}><i className="ti ti-map-pin" /></span>
-            <span>Akriti Eco Business Park, 2nd Floor, S-17, Bhopal, MP · Near Apollo Sage Hospital</span>
+      {/* Bottom StarChain Labs Letterhead Footer (1:1 match to reference PDF) */}
+      <div className="position-relative" style={{ width: '100%', padding: '0 36px 32px', flexShrink: 0, zIndex: 1 }}>
+        <div className="bg-white border shadow-sm px-3 py-2" style={{ borderRadius: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 10.5, color: '#334155' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 235 }}>
+            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-map-pin fs-13" /></span>
+            <span style={{ lineHeight: 1.25 }}>Akriti Eco Business Park, 2nd Floor, S-17, Bhopal, Madhya Pradesh<br />Landmark: Near Apollo Sage Hospital</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-phone" style={{ color: '#4f46e5' }} /><span>+91 7974653513</span></div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-mail" style={{ color: '#4f46e5' }} /><span>info@starchainlabs.com</span></div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-world" style={{ color: '#4f46e5' }} /><span>www.starchainlabs.com</span></div>
+          <div style={{ width: 1, height: 30, background: '#cbd5e1' }} className="d-none d-md-block" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-phone fs-13" /></span>
+            <span>+91 7974653513</span>
+          </div>
+          <div style={{ width: 1, height: 30, background: '#cbd5e1' }} className="d-none d-md-block" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-mail fs-13" /></span>
+            <span>info@starchainlabs.com</span>
+          </div>
+          <div style={{ width: 1, height: 30, background: '#cbd5e1' }} className="d-none d-md-block" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-world fs-13" /></span>
+            <span>www.starchainlabs.com</span>
+          </div>
         </div>
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 14, background: 'linear-gradient(90deg,#4338ca 0%,#4338ca 34%,#1e1b4b 34%,#1e1b4b 100%)' }} />
+        <svg viewBox="0 0 820 22" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height: 22, pointerEvents: 'none' }}>
+          <defs>
+            <linearGradient id="botBarG" x1="0" y1="0" x2="820" y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#3d1e8d" />
+              <stop offset="62%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#43259c" />
+            </linearGradient>
+          </defs>
+          <polygon points="0,4 585,4 605,0 820,0 820,22 0,22" fill="url(#botBarG)" />
+          {[0, 1, 2].map(r => [0, 1, 2, 3, 4, 5, 6, 7, 8].map(c => (
+            <circle key={`bd-${r}-${c}`} cx={24 + c * 9} cy={9 + r * 5} r="1.1" fill="#a5b4fc" opacity="0.65" />
+          )))}
+        </svg>
       </div>
     </div>
   );
