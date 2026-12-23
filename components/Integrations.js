@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {useQuery} from '@tanstack/react-query';
 import {crmCache} from '../lib/waCache';
 import {playSync} from '../lib/sound';
 import {toast} from '../lib/toast';
@@ -8,7 +8,6 @@ import {PageHead,PageSkeleton,Btn} from './ui';
 import BusinessCatalogModal from './BusinessCatalogModal';
 import AiQrModal from './AiQrModal';
 export default function Integrations({crm}){
- const qc=useQueryClient();
  const [res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[qrOpen,setQrOpen]=useState(false),[autoWa,setAutoWa]=useState(false),[waSes,setWaSes]=useState(null),[gm,setGm]=useState(null),[totpCode,setTotpCode]=useState('');
  const [autoAi,setAutoAi]=useState(false),[sales,setSales]=useState({SALES_1:'',SALES_2:'',SALES_3:'',SALES_4:''}),[testNum,setTestNum]=useState(''),[testBz,setTestBz]=useState(false);
  const [winCfg,setWinCfg]=useState({callWindowStart:'10:00',callWindowEnd:'19:00',afterHoursWaTemplate:'hello_world',afterHoursWaLang:'en',afterHoursWaEnabled:true});
@@ -29,7 +28,7 @@ export default function Integrations({crm}){
  const disableTotp=async()=>{if(!window.confirm('Disable Microsoft Authenticator login?'))return;setBz('totp');try{await crm.api('/auth/totp',{method:'POST',body:{action:'disable'}});setTotp(await crm.api('/auth/totp').catch(()=>null));toast.success('Authenticator disabled')}catch(x){toast.error(x.msg||'Failed')}setBz('')};
  const actWaWeb=async(action,extra)=>{setBz('waweb_'+action);try{await crm.api('/wa-web/session',{method:'POST',body:{action,...extra}});const w=await crm.api('/wa-web/session').catch(()=>null);setWaSes(w);playSync();toast.success(action==='logout'?'WhatsApp Web disconnected':'WhatsApp Web setting updated')}catch(x){toast.error(x.msg||'Action failed')}setBz('')};
  const toggleAutoWa=async v=>{setAutoWa(v);try{await crm.api('/settings',{method:'PUT',body:{autoWaReply:v}});playSync()}catch(x){setAutoWa(!v);setE(x.msg||'Failed to update setting')}};
- const saveQrCfg=async nextCfg=>{const r=await crm.api('/settings',{method:'PUT',body:{aiQrConfig:nextCfg}});qc.setQueryData(['settings'],r);playSync();toast.success('Payment QR settings saved!')};
+ const saveQrCfg=async nextCfg=>{const r=await crm.api('/settings',{method:'PUT',body:{aiQrConfig:nextCfg}});crmCache.setQueryData(['settings'],r);playSync();toast.success('Payment QR settings saved!')};
  const saveExotelCfg=async()=>{setBz('save_exo');try{await crm.api('/settings',{method:'PUT',body:{autoAiCallEnabled:autoAi,...sales,...winCfg}});playSync();toast.success('Sales numbers, hours & AI settings saved')}catch(x){toast.error(x.msg||'Failed to save settings')}setBz('')};
  const runTestCall=async()=>{if(!testNum.trim())return toast.error('Enter a 10-digit number to test call');setTestBz(true);try{const r=await crm.api('/exotel/test-call',{method:'POST',body:{phone:testNum}});toast.success(`Test call initiated to +91 ${r.to}`)}catch(x){toast.error(x.msg||'Test call failed')}setTestBz(false)};
  useEffect(()=>{ld()},[]);
