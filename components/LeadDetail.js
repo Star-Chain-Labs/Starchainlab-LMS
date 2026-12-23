@@ -61,7 +61,7 @@ export default function LeadDetail({crm,id,back,go}){
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>setAm('note')}><i className="ti ti-note me-1"/>Note</button>
     {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1',border:'1px solid #16a34a',color:'#15803d'}} onClick={()=>setWaCallOpen(true)}><i className="ti ti-phone-calling me-1"/>WhatsApp Call</button>}
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1'}} onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>{docs.some(d=>d.type==='Estimate')?'Edit Estimate':'Create Estimate'}</button>
-    <button type="button" className="btn btn-sm btn-outline-primary w-100" style={{gridColumn:'1 / -1'}} onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-description me-1"/>Send Quotation</button>
+    <button type="button" className="btn btn-sm btn-outline-primary w-100" style={{gridColumn:'1 / -1'}} onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-report me-1"/>Send Quotation</button>
    </div>
    {msg&&<small className="text-success d-block mt-2">{msg}</small>}
   </div>
