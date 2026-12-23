@@ -171,8 +171,8 @@ function SearchableLeadSelect({ leads, value, onChange }) {
 
       {open && (
         <div
-          className="position-absolute start-0 end-0 mt-1 bg-white border rounded-3"
-          style={{ zIndex: 2000, overflow: 'hidden', boxShadow: '0 12px 28px rgba(15, 23, 42, 0.16)', borderColor: '#cbd5e1' }}
+          className="position-absolute start-0 mt-1 bg-white border rounded-3"
+          style={{ zIndex: 2000, minWidth: '100%', width: 480, maxWidth: '90vw', overflow: 'hidden', boxShadow: '0 12px 28px rgba(15, 23, 42, 0.16)', borderColor: '#cbd5e1' }}
         >
           <div className="p-2 border-bottom" style={{ background: '#f8fafc' }}>
             <div className="input-group input-group-sm">
@@ -192,37 +192,44 @@ function SearchableLeadSelect({ leads, value, onChange }) {
               )}
             </div>
           </div>
-          <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+          <div style={{ maxHeight: 260, overflowY: 'auto' }}>
             {!filtered.length ? (
               <div className="p-3 text-center text-muted small">No matching leads found</div>
-            ) : filtered.map((l) => {
-              const active = l.id === value;
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => { onChange(l.id); setOpen(false); setSearch(''); }}
-                  className={`border-0 px-3 py-2 ${active ? 'bg-primary text-white' : 'bg-white text-dark'}`}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    borderBottom: '1px solid #f1f5f9',
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: 1, textAlign: 'left', paddingRight: 8 }}>
-                    <div className="small fw-semibold text-truncate">{l.name || 'Unnamed Lead'}</div>
-                    <div className={`text-truncate ${active ? 'text-white-50' : 'text-muted'}`} style={{ fontSize: 11 }}>
-                      {[l.phone, l.email].filter(Boolean).join(' • ') || 'No contact info'}
-                    </div>
-                  </div>
-                  {active && <i className="ti ti-check flex-shrink-0" />}
-                </button>
-              );
-            })}
+            ) : (
+              <table className="table table-sm table-hover mb-0" style={{ tableLayout: 'fixed', width: '100%', fontSize: 12 }}>
+                <thead style={{ position: 'sticky', top: 0, background: '#f1f5f9', zIndex: 1 }}>
+                  <tr style={{ borderBottom: '1px solid #cbd5e1' }}>
+                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '40%' }}>Lead Name</th>
+                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '26%', borderLeft: '1px solid #e2e8f0' }}>Phone</th>
+                    <th className="py-1 px-2 fw-semibold text-muted" style={{ width: '34%', borderLeft: '1px solid #e2e8f0' }}>Email</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((l) => {
+                    const active = l.id === value;
+                    return (
+                      <tr
+                        key={l.id}
+                        onClick={() => { onChange(l.id); setOpen(false); setSearch(''); }}
+                        className={active ? 'table-primary' : ''}
+                        style={{ cursor: 'pointer', borderBottom: '1px solid #e2e8f0' }}
+                      >
+                        <td className="py-2 px-2 fw-semibold text-truncate" title={l.name || 'Unnamed Lead'}>
+                          {active && <i className="ti ti-check text-primary me-1" />}
+                          {l.name || 'Unnamed Lead'}
+                        </td>
+                        <td className="py-2 px-2 text-muted text-truncate" style={{ borderLeft: '1px solid #f1f5f9' }} title={l.phone || ''}>
+                          {l.phone || '—'}
+                        </td>
+                        <td className="py-2 px-2 text-muted text-truncate" style={{ borderLeft: '1px solid #f1f5f9' }} title={l.email || ''}>
+                          {l.email || '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
