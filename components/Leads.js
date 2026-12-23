@@ -382,7 +382,7 @@ export default function Leads({ crm, openLead, filter }) {
               const paid = pi?.total || 0;
               const hasEst = crm.inv.some((d) => d.leadId === l.id && d.type === "Estimate" && d.status !== "Converted");
               const checked = selIds.includes(l.id);
-              const la = lastAct.get(l.id);
+              const la = lastActByLead.get(l.id);
               const od = isOpen(l) && l.follow && followDay(l.follow) < t;
               return (
                 <div key={l.id} className="card crm-dt-card mb-0 border shadow-sm h-100 crm-click" onClick={() => openLead(l.id)}>
