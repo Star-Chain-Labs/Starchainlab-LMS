@@ -9,7 +9,7 @@ import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBar, Pri, Td, Tr } from './ui';
 import QuotationSendModal from './QuotationSendModal';
-import QuotationEditor from './QuotationEditor';
+import QuotationEditor, { QuotationToolbar } from './QuotationEditor';
 
 const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste your quotation from ChatGPT or start typing here...</p>`;
 
@@ -117,7 +117,7 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
   );
 }
 
-function LetterheadSheet({ html, plainText, onEditorChange, previewMode, title, amount, leadName, toolbarExtra }) {
+function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previewMode, title, amount, leadName }) {
   if (previewMode) {
     const pages = paginateQuotationBlocks({ title, amount, leadName, html, plainText });
     return (
@@ -150,7 +150,7 @@ function LetterheadSheet({ html, plainText, onEditorChange, previewMode, title, 
     <div className="p-2 p-md-4 rounded-3" style={{ background: '#e2e8f0' }}>
       <LetterheadPageShell pageNum={1} totalPages={0}>
         <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', zIndex: 1 }}>
-          <QuotationEditor value={html} onChange={onEditorChange} toolbarExtra={toolbarExtra} />
+          <QuotationEditor value={html} onChange={onEditorChange} onReady={onEditorReady} hideToolbar />
         </div>
       </LetterheadPageShell>
     </div>
@@ -172,6 +172,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
   const [html, setHtml] = useState(DEFAULT_HTML);
   const [plainText, setPlainText] = useState('');
   const [busy, setBusy] = useState('');
+  const [edInstance, setEdInstance] = useState(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [sendModal, setSendModal] = useState(null);
   const [q, setQ] = useState('');
@@ -349,8 +350,8 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
               <button type="button" className={`btn btn-sm py-0 px-2 ${previewMode ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setPreviewMode(p => !p)}>
                 {previewMode ? 'Back to Edit' : `Page-by-Page Preview (${paginateQuotationBlocks({ title, amount: Number(amount) || 0, leadName: selectedLead?.name || '', html, plainText }).length} Pages)`}
               </button>
-              <small className="text-muted ms-auto">ChatGPT se copy karke seedha niche paste karein — TipTap formatting preserve rakhega aur har A4 page par proper letterhead dikhega.</small>
             </div>
+            {!previewMode && <QuotationToolbar editor={edInstance} />}
           </div>
         </div>
 
@@ -358,6 +359,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
           html={html}
           plainText={plainText}
           onEditorChange={(h, t) => { setHtml(h); setPlainText(t); }}
+          onEditorReady={setEdInstance}
           previewMode={previewMode}
           title={title}
           amount={amount}

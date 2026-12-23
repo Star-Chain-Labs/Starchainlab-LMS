@@ -9,7 +9,48 @@ import { TableRow } from '@tiptap/extension-table-row';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 
-export default function QuotationEditor({ value, onChange, onReady, toolbarExtra }) {
+export function QuotationToolbar({ editor }) {
+  if (!editor) return null;
+  const btn = (active, onClick, label, title) => (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={`btn btn-sm py-0 px-2 ${active ? 'btn-primary' : 'btn-outline-secondary'}`}
+      style={{ minHeight: 28, fontSize: 12 }}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="d-flex align-items-center gap-1 flex-wrap pt-2 mt-2 border-top">
+      {btn(false, () => editor.chain().focus().undo().run(), '↶', 'Undo')}
+      {btn(false, () => editor.chain().focus().redo().run(), '↷', 'Redo')}
+      <span className="vr mx-1" />
+      {btn(editor.isActive('paragraph'), () => editor.chain().focus().setParagraph().run(), 'Normal', 'Normal Text')}
+      {btn(editor.isActive('heading', { level: 1 }), () => editor.chain().focus().toggleHeading({ level: 1 }).run(), 'H1', 'Heading 1')}
+      {btn(editor.isActive('heading', { level: 2 }), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), 'H2', 'Heading 2')}
+      {btn(editor.isActive('heading', { level: 3 }), () => editor.chain().focus().toggleHeading({ level: 3 }).run(), 'H3', 'Heading 3')}
+      <span className="vr mx-1" />
+      {btn(editor.isActive('bold'), () => editor.chain().focus().toggleBold().run(), <b>B</b>, 'Bold')}
+      {btn(editor.isActive('italic'), () => editor.chain().focus().toggleItalic().run(), <i>I</i>, 'Italic')}
+      {btn(editor.isActive('underline'), () => editor.chain().focus().toggleUnderline().run(), <u>U</u>, 'Underline')}
+      {btn(editor.isActive('strike'), () => editor.chain().focus().toggleStrike().run(), <s>S</s>, 'Strikethrough')}
+      <span className="vr mx-1" />
+      {btn(editor.isActive('bulletList'), () => editor.chain().focus().toggleBulletList().run(), '• List', 'Bullet List')}
+      {btn(editor.isActive('orderedList'), () => editor.chain().focus().toggleOrderedList().run(), '1. List', 'Numbered List')}
+      <span className="vr mx-1" />
+      {btn(editor.isActive({ textAlign: 'left' }), () => editor.chain().focus().setTextAlign('left').run(), 'Left', 'Align Left')}
+      {btn(editor.isActive({ textAlign: 'center' }), () => editor.chain().focus().setTextAlign('center').run(), 'Center', 'Align Center')}
+      {btn(editor.isActive({ textAlign: 'right' }), () => editor.chain().focus().setTextAlign('right').run(), 'Right', 'Align Right')}
+      <span className="vr mx-1" />
+      {btn(false, () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), 'Table', 'Insert 3x3 Table')}
+      {btn(false, () => editor.chain().focus().unsetAllMarks().clearNodes().run(), 'Clear', 'Clear Formatting')}
+    </div>
+  );
+}
+
+export default function QuotationEditor({ value, onChange, onReady, hideToolbar = false }) {
   const [pageCount, setPageCount] = useState(1);
 
   const editor = useEditor({
@@ -55,48 +96,9 @@ export default function QuotationEditor({ value, onChange, onReady, toolbarExtra
     }
   }, [value, editor]);
 
-  const btn = (active, onClick, label, title) => (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className={`btn btn-sm py-0 px-2 ${active ? 'btn-primary' : 'btn-outline-secondary'}`}
-      style={{ minHeight: 28, fontSize: 12 }}
-    >
-      {label}
-    </button>
-  );
-
   return (
     <div>
-      {editor && (
-        <div className="d-flex align-items-center gap-1 flex-wrap mb-3 p-2 rounded border bg-white shadow-sm">
-          {btn(false, () => editor.chain().focus().undo().run(), '↶', 'Undo')}
-          {btn(false, () => editor.chain().focus().redo().run(), '↷', 'Redo')}
-          <span className="vr mx-1" />
-          {btn(editor.isActive('paragraph'), () => editor.chain().focus().setParagraph().run(), 'Normal', 'Normal Text')}
-          {btn(editor.isActive('heading', { level: 1 }), () => editor.chain().focus().toggleHeading({ level: 1 }).run(), 'H1', 'Heading 1')}
-          {btn(editor.isActive('heading', { level: 2 }), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), 'H2', 'Heading 2')}
-          {btn(editor.isActive('heading', { level: 3 }), () => editor.chain().focus().toggleHeading({ level: 3 }).run(), 'H3', 'Heading 3')}
-          <span className="vr mx-1" />
-          {btn(editor.isActive('bold'), () => editor.chain().focus().toggleBold().run(), <b>B</b>, 'Bold')}
-          {btn(editor.isActive('italic'), () => editor.chain().focus().toggleItalic().run(), <i>I</i>, 'Italic')}
-          {btn(editor.isActive('underline'), () => editor.chain().focus().toggleUnderline().run(), <u>U</u>, 'Underline')}
-          {btn(editor.isActive('strike'), () => editor.chain().focus().toggleStrike().run(), <s>S</s>, 'Strikethrough')}
-          <span className="vr mx-1" />
-          {btn(editor.isActive('bulletList'), () => editor.chain().focus().toggleBulletList().run(), '• List', 'Bullet List')}
-          {btn(editor.isActive('orderedList'), () => editor.chain().focus().toggleOrderedList().run(), '1. List', 'Numbered List')}
-          <span className="vr mx-1" />
-          {btn(editor.isActive({ textAlign: 'left' }), () => editor.chain().focus().setTextAlign('left').run(), 'Left', 'Align Left')}
-          {btn(editor.isActive({ textAlign: 'center' }), () => editor.chain().focus().setTextAlign('center').run(), 'Center', 'Align Center')}
-          {btn(editor.isActive({ textAlign: 'right' }), () => editor.chain().focus().setTextAlign('right').run(), 'Right', 'Align Right')}
-          <span className="vr mx-1" />
-          {btn(false, () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), 'Table', 'Insert 3x3 Table')}
-          {btn(false, () => editor.chain().focus().unsetAllMarks().clearNodes().run(), 'Clear', 'Clear Formatting')}
-          <span className="badge badge-soft-info ms-1">~{pageCount} {pageCount === 1 ? 'Page' : 'Pages'}</span>
-          {toolbarExtra}
-        </div>
-      )}
+      {!hideToolbar && <QuotationToolbar editor={editor} />}
 
       <div className="position-relative">
         <EditorContent editor={editor} />
