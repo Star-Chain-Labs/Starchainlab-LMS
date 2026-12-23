@@ -14,16 +14,17 @@ const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste you
 
 function StarChainVectorLogo({ size = 1 }) {
   return (
-    <svg width={Math.round(180 * size)} height={Math.round(62 * size)} viewBox="0 0 210 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="StarChain Labs">
+    <svg width={Math.round(225 * size)} height={Math.round(78 * size)} viewBox="0 0 245 84" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="StarChain Labs">
       <defs>
-        <linearGradient id="scStarG" x1="120" y1="6" x2="178" y2="54" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2563eb" />
+        <linearGradient id="scStarG" x1="142" y1="6" x2="212" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#3b82f6" />
+          <stop offset="55%" stopColor="#2563eb" />
           <stop offset="100%" stopColor="#4f2d9c" />
         </linearGradient>
       </defs>
-      <text x="4" y="42" fill="#35157a" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="44" letterSpacing="-2">star</text>
-      <polygon points="154,6 160,21 176,19 164,30 171,45 156,37 143,47 146,31 133,22 149,21" stroke="url(#scStarG)" strokeWidth="3.2" strokeLinejoin="round" fill="none" />
-      <text x="6" y="61" fill="#334155" fontFamily="Arial, Helvetica, sans-serif" fontWeight="500" fontSize="11.5" letterSpacing="5.2">Chain Labs</text>
+      <polygon points="184,6 192,25 213,22 197,36 206,56 186,46 168,58 173,37 155,26 177,25" stroke="url(#scStarG)" strokeWidth="3.8" strokeLinejoin="round" fill="none" />
+      <text x="4" y="51" fill="#35157a" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="54" letterSpacing="-3">star</text>
+      <text x="8" y="73" fill="#2e1065" fontFamily="Arial, Helvetica, sans-serif" fontWeight="500" fontSize="13.5" letterSpacing="6.5">Chain Labs</text>
     </svg>
   );
 }
@@ -35,27 +36,27 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
       style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: 820, minHeight: 1080, borderRadius: 4, overflow: 'hidden', border: '1px solid #cbd5e1' }}
     >
       {/* Top StarChain Labs Letterhead Header (1:1 match to reference PDF) */}
-      <div className="position-relative" style={{ width: '100%', padding: '26px 52px 10px', flexShrink: 0 }}>
-        <svg viewBox="0 0 820 76" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 76, pointerEvents: 'none' }}>
+      <div className="position-relative" style={{ width: '100%', padding: '30px 52px 10px', flexShrink: 0 }}>
+        <svg viewBox="0 0 820 84" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 84, pointerEvents: 'none' }}>
           <defs>
             <linearGradient id="topBarG" x1="0" y1="0" x2="820" y2="0" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#43259c" />
-              <stop offset="65%" stopColor="#2563eb" />
-              <stop offset="100%" stopColor="#0ea5e9" />
+              <stop offset="0%" stopColor="#2e1065" />
+              <stop offset="45%" stopColor="#3b1d8a" />
+              <stop offset="78%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#38bdf8" />
             </linearGradient>
           </defs>
-          <rect x="0" y="0" width="820" height="6" fill="url(#topBarG)" />
-          <polygon points="325,0 820,0 820,18 565,18 545,32 345,32" fill="url(#topBarG)" />
-          <polyline points="370,40 578,40 595,28 745,28" fill="none" stroke="#64748b" strokeWidth="1.2" />
-          <polyline points="425,50 650,50 664,39 718,39" fill="none" stroke="#64748b" strokeWidth="1.2" />
-          <circle cx="745" cy="28" r="3" fill="#3b1d8a" />
-          <circle cx="718" cy="39" r="3" fill="#3b1d8a" />
-          {[0, 1, 2, 3].map(r => [0, 1, 2, 3].map(c => (
-            <circle key={`tr-${r}-${c}`} cx={766 + c * 10} cy={36 + r * 9} r="1.4" fill="#cbd5e1" />
+          <polygon points="0,0 820,0 820,20 554,20 538,35 344,35 328,8 0,8" fill="url(#topBarG)" />
+          <polyline points="354,43 582,43 598,28 738,28" fill="none" stroke="#3b5bdb" strokeWidth="1.25" />
+          <polyline points="396,53 628,53 644,38 712,38" fill="none" stroke="#3b5bdb" strokeWidth="1.25" />
+          <circle cx="738" cy="28" r="3.4" fill="#2563eb" />
+          <circle cx="712" cy="38" r="3.4" fill="#2563eb" />
+          {[0, 1, 2, 3, 4, 5].map(r => [0, 1, 2].map(c => (
+            <circle key={`tr-${r}-${c}`} cx={768 + c * 11} cy={30 + r * 8.5} r="1.4" fill="#c7d2fe" />
           )))}
         </svg>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', position: 'relative', zIndex: 1 }}>
-          <StarChainVectorLogo size={1} />
+          <StarChainVectorLogo size={1.1} />
           {totalPages > 0 && <span className="badge badge-soft-secondary mt-3">Page {pageNum} / {totalPages}</span>}
         </div>
       </div>
