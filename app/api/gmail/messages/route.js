@@ -1,5 +1,5 @@
 import { route } from '@/lib/server/auth';
-import { gmailConfigured, getGmailTokens, saveGmailTokens, disconnectGmail, listMail, readMail, sendMail, modifyMail, listLabels, createLabel } from '@/lib/server/gmail';
+import { gmailConfigured, getGmailTokens, saveGmailTokens, disconnectGmail, listMail, readMail, getAttachment, sendMail, modifyMail, listLabels, createLabel } from '@/lib/server/gmail';
 import { getSetting } from '@/lib/server/services';
 import { bad } from '@/lib/server/util';
 export const dynamic = 'force-dynamic';
@@ -21,6 +21,16 @@ export const GET = route(async ({ user, url }) => {
     return { configured: gmailConfigured(), connected: !!(t?.access_token || t?.refresh_token), email: t?.email || '', name: t?.name || '', pic: t?.pic || '', calError, hasCalScope };
   }
   if (action === 'labels') return listLabels(user.id);
+  if (action === 'attachment') {
+    const messageId = url.searchParams.get('messageId') || '';
+    const attachmentId = url.searchParams.get('attachmentId') || '';
+    const name = (url.searchParams.get('name') || 'attachment').replace(/[\r\n"\\/]/g, '_');
+    const mime = url.searchParams.get('mime') || 'application/octet-stream';
+    if (!messageId || !attachmentId) throw bad('messageId and attachmentId required');
+    const buf = await getAttachment(user.id, messageId, attachmentId);
+    const disp = (mime === 'application/pdf' || mime.startsWith('image/')) ? 'inline' : 'attachment';
+    return new Response(buf, { headers: { 'Content-Type': mime, 'Content-Disposition': `${disp}; filename="${name}"` } });
+  }
   const id = url.searchParams.get('id');
   if (id) return readMail(user.id, id);
   return listMail(user.id, {

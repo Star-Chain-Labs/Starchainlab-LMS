@@ -320,7 +320,7 @@ export default function Gmail({crm,openNav}){
           <small className="text-muted flex-shrink-0">{selMail.date}</small>
          </div>
         </div>
-        {selMail.files?.length>0&&<div className="d-flex gap-2 flex-wrap mb-3">{selMail.files.map(f=><span key={f.id} className="badge badge-soft-info"><i className="ti ti-paperclip me-1"/>{f.name}</span>)}</div>}
+        {selMail.files?.length>0&&<div className="d-flex gap-2 flex-wrap mb-3">{selMail.files.map(f=><a key={f.id} href={`/api/gmail/messages?action=attachment&messageId=${encodeURIComponent(selMail.id)}&attachmentId=${encodeURIComponent(f.id)}&name=${encodeURIComponent(f.name||'file')}&mime=${encodeURIComponent(f.mime||'application/octet-stream')}`} target="_blank" rel="noreferrer" className="badge badge-soft-info text-decoration-none" style={{cursor:'pointer'}} title="Click to open / download"><i className="ti ti-paperclip me-1"/>{f.name}<i className="ti ti-external-link ms-1"/></a>)}</div>}
         {selMail.html?<iframe title="Email content" sandbox="allow-same-origin" className="gmail-iframe" srcDoc={`<style>html,body{margin:0;padding:4px 0;background:#fff!important}body>table,body>div{max-width:100%!important}</style>${selMail.html}`}/>
         :<pre className="mb-3" style={{whiteSpace:'pre-wrap',fontFamily:'inherit',fontSize:14}}>{selMail.text||'(Empty message)'}</pre>}
         <div className="d-flex align-items-center gap-2 pt-3 mt-2 border-top flex-wrap">
