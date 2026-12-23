@@ -21,15 +21,15 @@ export const GET=route(async({user,url})=>{
  if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
  if(type!=='contacts'){
   const [res,trashed,colorRow,groupRow,pinRow,unreadRow,seenRow,cRes,waLabels,leads]=await Promise.all([
-   listChats(S),
+   listChats(S).catch(e=>({chats:[],offline:true,error:e?.message||'WAHA unreachable'})),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
    db.setting.findUnique({where:{key:`wa:colors:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:groups:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:pins:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:unread:${user.id}`},select:{value:true}}),
    db.setting.findUnique({where:{key:`wa:seen:${user.id}`},select:{value:true}}),
-   getContactsCached(S),
-   getLabelsCached(S),
+   getContactsCached(S).catch(()=>({contacts:[]})),
+   getLabelsCached(S).catch(()=>[]),
    db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
