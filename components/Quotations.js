@@ -13,20 +13,7 @@ import QuotationSendModal from './QuotationSendModal';
 const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste your quotation from ChatGPT or start typing here...</p>`;
 
 function StarChainVectorLogo({ size = 1 }) {
-  return (
-    <svg width={Math.round(225 * size)} height={Math.round(78 * size)} viewBox="0 0 245 84" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="StarChain Labs">
-      <defs>
-        <linearGradient id="scStarG" x1="142" y1="6" x2="212" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#3b82f6" />
-          <stop offset="55%" stopColor="#2563eb" />
-          <stop offset="100%" stopColor="#4f2d9c" />
-        </linearGradient>
-      </defs>
-      <polygon points="184,6 192,25 213,22 197,36 206,56 186,46 168,58 173,37 155,26 177,25" stroke="url(#scStarG)" strokeWidth="3.8" strokeLinejoin="round" fill="none" />
-      <text x="4" y="51" fill="#35157a" fontFamily="Arial, Helvetica, sans-serif" fontWeight="900" fontSize="54" letterSpacing="-3">star</text>
-      <text x="8" y="73" fill="#2e1065" fontFamily="Arial, Helvetica, sans-serif" fontWeight="500" fontSize="13.5" letterSpacing="6.5">Chain Labs</text>
-    </svg>
-  );
+  return <img src="/quotation-logo.png" alt="StarChain Labs" style={{ height: Math.round(72 * size), width: 'auto', display: 'block' }} />;
 }
 
 function LetterheadPageShell({ children, pageNum, totalPages }) {
