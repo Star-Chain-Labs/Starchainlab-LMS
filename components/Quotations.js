@@ -11,7 +11,7 @@ import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBa
 import QuotationSendModal from './QuotationSendModal';
 import QuotationEditor, { QuotationToolbar } from './QuotationEditor';
 
-const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste or write...</p>`;
+const DEFAULT_HTML = `<h1><b>SOFTWARE DEVELOPMENT QUOTATION</b></h1><p>Paste or write...</p>`;
 
 function StarChainVectorLogo({ size = 1 }) {
   return <img src="/quotation-logo.png" alt="StarChain Labs" style={{ height: Math.round(72 * size), width: 'auto', display: 'block' }} />;
@@ -126,16 +126,16 @@ function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previ
       <div className="p-2 p-md-4 rounded-3 d-flex flex-column" style={{ background: '#1e293b', gap: 20 }}>
         {pages.map((blocks, pi) => (
           <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={pages.length}>
-            <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', fontSize: 14.5, lineHeight: 1.65, color: '#1e293b', zIndex: 1 }}>
-              {pi === 0 && title && <h3 className="fw-bold mb-1" style={{ color: '#5c4d9a' }}>{title}</h3>}
+            <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', fontFamily: "'Helvetica Neue',Helvetica,Arial,sans-serif", fontSize: 13, lineHeight: 1.48, color: '#222222', zIndex: 1 }}>
+              {pi === 0 && title && <h1 className="fw-bold mb-1" style={{ color: '#5c4d9a', fontSize: 23 }}>{title}</h1>}
               {pi === 0 && (leadName || Number(amount) > 0) && (
-                <div className="small fw-semibold text-muted mb-3">
+                <div className="small fw-semibold mb-3" style={{ color: '#475569' }}>
                   {[leadName ? `Prepared For: ${leadName}` : '', Number(amount) > 0 ? `Quotation Value: ₹${Number(amount).toLocaleString('en-IN')}` : ''].filter(Boolean).join('  |  ')}
                 </div>
               )}
               {blocks.map((b, bi) => {
-                if (b.kind === 'h1') return <h4 key={bi} className="fw-bold mt-3 mb-2" style={{ color: '#5c4d9a' }}>{b.text}</h4>;
-                if (b.kind === 'h2') return <h5 key={bi} className="fw-bold mt-2 mb-1">{b.text}</h5>;
+                if (b.kind === 'h1') return <h2 key={bi} className="fw-bold mt-3 mb-2" style={{ color: '#5c4d9a', fontSize: 18 }}>{b.text}</h2>;
+                if (b.kind === 'h2') return <h3 key={bi} className="fw-bold mt-2 mb-1" style={{ color: '#222222', fontSize: 14 }}>{b.text}</h3>;
                 if (b.kind === 'li') return <div key={bi} className="d-flex gap-2 ps-2 mb-1"><span>•</span><span>{b.text}</span></div>;
                 if (b.kind === 'oli') return <div key={bi} className="d-flex gap-2 ps-2 mb-1"><span>{b.num || 1}.</span><span>{b.text}</span></div>;
                 if (b.kind === 'row') return <div key={bi} className={`d-grid gap-2 py-1 ${b.isHeader ? 'fw-bold border-bottom' : ''}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cells.length)}, minmax(0, 1fr))` }}>{b.cells.map((c, ci) => <span key={ci}>{c}</span>)}</div>;

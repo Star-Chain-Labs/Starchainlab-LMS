@@ -109,8 +109,16 @@ export default function QuotationEditor({ value, onChange, onReady, onPageCount,
     editorProps: {
       attributes: {
         class: 'sc-quot-prose',
-        style: 'outline:none;min-height:820px;font-size:14.5px;line-height:1.65;color:#1e293b;word-break:break-word;',
+        style: "outline:none;min-height:820px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13px;line-height:1.48;color:#222222;word-break:break-word;",
       },
+      transformPastedHTML: (html) => String(html || '')
+        .replace(/<style[\s\S]*?<\/style>/gi, '')
+        .replace(/\s(?:style|class|color|face|size|bgcolor)="[^"]*"/gi, '')
+        .replace(/\s(?:style|class|color|face|size|bgcolor)='[^']*'/gi, '')
+        .replace(/<\/?font[^>]*>/gi, '')
+        .replace(/<\/?span[^>]*>/gi, '')
+        .replace(/<h4([^>]*)>/gi, '<h3$1>')
+        .replace(/<\/h4>/gi, '</h3>'),
     },
     onUpdate: ({ editor: ed }) => {
       onChange?.(ed.getHTML(), ed.getText());
@@ -138,16 +146,18 @@ export default function QuotationEditor({ value, onChange, onReady, onPageCount,
       <EditorContent editor={editor} />
 
       <style jsx global>{`
-        .sc-quot-prose h1 { color: #5c4d9a; font-size: 1.45rem; font-weight: 700; margin: 0 0 10px; }
-        .sc-quot-prose h2 { color: #5c4d9a; font-size: 1.2rem; font-weight: 700; margin: 14px 0 8px; }
-        .sc-quot-prose h3 { color: #1e293b; font-size: 1.05rem; font-weight: 700; margin: 10px 0 6px; }
-        .sc-quot-prose p { margin: 0 0 8px; }
-        .sc-quot-prose ul { list-style: disc; padding-left: 22px; margin: 0 0 10px; }
-        .sc-quot-prose ol { list-style: decimal; padding-left: 22px; margin: 0 0 10px; }
+        .sc-quot-prose, .sc-quot-prose * { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif !important; }
+        .sc-quot-prose h1 { color: #5c4d9a !important; font-size: 23px; font-weight: 700; line-height: 1.25; margin: 0 0 10px; }
+        .sc-quot-prose h2 { color: #5c4d9a !important; font-size: 18px; font-weight: 700; line-height: 1.3; margin: 14px 0 8px; }
+        .sc-quot-prose h3 { color: #222222 !important; font-size: 14px; font-weight: 700; line-height: 1.35; margin: 10px 0 5px; }
+        .sc-quot-prose p { color: #222222; font-size: 13px; line-height: 1.48; margin: 0 0 8px; }
+        .sc-quot-prose strong, .sc-quot-prose b { color: #111827; font-weight: 700; }
+        .sc-quot-prose ul { list-style: disc; color: #222222; font-size: 13px; line-height: 1.48; padding-left: 22px; margin: 0 0 8px; }
+        .sc-quot-prose ol { list-style: decimal; color: #222222; font-size: 13px; line-height: 1.48; padding-left: 22px; margin: 0 0 8px; }
         .sc-quot-prose li { margin-bottom: 3px; }
-        .sc-quot-prose table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13.5px; }
+        .sc-quot-prose table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; color: #222222; }
         .sc-quot-prose th, .sc-quot-prose td { border: 1px solid #cbd5e1; padding: 6px 10px; text-align: left; }
-        .sc-quot-prose th { background: #f1f5f9; font-weight: 700; }
+        .sc-quot-prose th { background: #f1f5f9; font-weight: 700; color: #111827; }
       `}</style>
     </div>
   );
