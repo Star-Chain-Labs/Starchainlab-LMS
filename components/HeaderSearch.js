@@ -15,6 +15,7 @@ const PAGES = [
   ['calls', 'Calls'],
   ['tree', 'Number Tree'],
   ['billing', 'Billing'],
+  ['quotations', 'Quotations'],
   ['adreport', 'Ad Report'],
   ['users', 'Team & Numbers'],
   ['integrations', 'Integrations'],
