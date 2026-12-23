@@ -14,7 +14,7 @@ function UserForm({crm,u,onClose,onDone}){
    <Field l="Email *"><input className="form-control" type="email" value={f.email} onChange={s('email')}/></Field>
    <Field l="Password * (minimum 8 characters)"><input className="form-control" type="text" value={f.password} onChange={s('password')}/></Field>
    <Field l="Role"><select className="form-select" value={f.role} onChange={s('role')}><option value="sales">Sales</option><option value="admin">Admin</option></select></Field></>}
-  {(e||uErr?.msg)&&<p className="text-danger fw-medium">{e||uErr?.msg}</p>}<button className="btn btn-primary" onClick={go}>Save</button></Modal>}
+  {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save</button></Modal>}
 export default function Users({crm}){
  const [nw,setNw]=useState(false),[rp,setRp]=useState(null),[e,setE]=useState('');
  const {data:uRes,error:uErr,refetch}=useQuery({queryKey:['users'],queryFn:()=>crm.api('/users')},crmCache);
