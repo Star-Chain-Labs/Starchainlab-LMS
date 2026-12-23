@@ -22,11 +22,11 @@ function LetterheadSheet({ editorRef, initialHtml, onInput }) {
   return (
     <div className="p-2 p-md-4 rounded-3" style={{ background: '#e2e8f0' }}>
       <div
-        className="mx-auto bg-white shadow position-relative d-flex flex-column justify-content-between"
-        style={{ maxWidth: 800, minHeight: 1020, borderRadius: 6, overflow: 'hidden', border: '1px solid #cbd5e1' }}
+        className="mx-auto bg-white shadow position-relative"
+        style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: 820, minHeight: 1060, borderRadius: 6, overflow: 'hidden', border: '1px solid #cbd5e1' }}
       >
         {/* Top StarChain Labs Letterhead Header */}
-        <div className="position-relative" style={{ padding: '22px 44px 10px' }}>
+        <div className="position-relative" style={{ width: '100%', padding: '24px 48px 12px', flexShrink: 0 }}>
           <svg viewBox="0 0 800 64" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, right: 0, width: '100%', height: 64, pointerEvents: 'none' }}>
             <polygon points="270,0 800,0 800,30" fill="#2563eb" />
             <polygon points="480,0 800,0 800,56" fill="#1d4ed8" />
@@ -35,7 +35,7 @@ function LetterheadSheet({ editorRef, initialHtml, onInput }) {
             <circle cx="555" cy="26" r="3" fill="#3b82f6" />
             <circle cx="610" cy="38" r="3" fill="#3b82f6" />
           </svg>
-          <img src="/logo.png" alt="StarChain Labs" style={{ height: 52, width: 'auto', position: 'relative', zIndex: 1 }} />
+          <img src="/logo.png" alt="StarChain Labs" style={{ height: 56, width: 'auto', position: 'relative', zIndex: 1 }} />
         </div>
 
         {/* Right-side geometric ribbon + subtle watermark */}
@@ -44,7 +44,7 @@ function LetterheadSheet({ editorRef, initialHtml, onInput }) {
           src="/logo.png"
           alt=""
           aria-hidden="true"
-          style={{ position: 'absolute', top: '44%', left: '54%', transform: 'translate(-50%,-50%)', width: 340, opacity: 0.045, pointerEvents: 'none', userSelect: 'none' }}
+          style={{ position: 'absolute', top: '46%', left: '52%', transform: 'translate(-50%,-50%)', width: 340, opacity: 0.045, pointerEvents: 'none', userSelect: 'none' }}
         />
 
         {/* Middle Clean Writing / Paste Area (Google Docs Style) */}
@@ -53,11 +53,13 @@ function LetterheadSheet({ editorRef, initialHtml, onInput }) {
           contentEditable
           suppressContentEditableWarning
           onInput={onInput}
-          className="flex-grow-1 position-relative"
+          className="position-relative"
           style={{
-            padding: '12px 52px 28px',
+            flex: '1 1 auto',
+            width: '100%',
+            padding: '10px 54px 32px',
             outline: 'none',
-            fontSize: 14.5,
+            fontSize: 15,
             lineHeight: 1.65,
             color: '#1e293b',
             zIndex: 1,
@@ -66,15 +68,15 @@ function LetterheadSheet({ editorRef, initialHtml, onInput }) {
         />
 
         {/* Bottom StarChain Labs Letterhead Footer */}
-        <div className="position-relative" style={{ padding: '0 32px 26px', zIndex: 1 }}>
-          <div className="bg-white border rounded-3 shadow-sm px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style={{ fontSize: 11, color: '#334155' }}>
-            <div className="d-flex align-items-center gap-2" style={{ maxWidth: 260 }}>
+        <div className="position-relative" style={{ width: '100%', padding: '0 36px 28px', flexShrink: 0, zIndex: 1 }}>
+          <div className="bg-white border rounded-3 shadow-sm px-3 py-2" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 11, color: '#334155' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 250 }}>
               <span className="badge rounded-circle bg-primary text-white p-1"><i className="ti ti-map-pin" /></span>
               <span>Akriti Eco Business Park, 2nd Floor, S-17, Bhopal, MP · Near Apollo Sage Hospital</span>
             </div>
-            <div className="d-flex align-items-center gap-1"><i className="ti ti-phone text-primary" /><span>+91 7974653513</span></div>
-            <div className="d-flex align-items-center gap-1"><i className="ti ti-mail text-primary" /><span>info@starchainlabs.com</span></div>
-            <div className="d-flex align-items-center gap-1"><i className="ti ti-world text-primary" /><span>www.starchainlabs.com</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-phone text-primary" /><span>+91 7974653513</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-mail text-primary" /><span>info@starchainlabs.com</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-world text-primary" /><span>www.starchainlabs.com</span></div>
           </div>
           <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 14, background: 'linear-gradient(90deg,#2563eb 0%,#2563eb 34%,#1e1b4b 34%,#1e1b4b 100%)' }} />
         </div>
