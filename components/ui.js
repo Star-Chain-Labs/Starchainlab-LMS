@@ -24,10 +24,11 @@ export const Btn=({i,children,...p})=><button className="btn btn-outline-light s
 export const Pri=({i='square-rounded-plus-filled',children,...p})=><button className="btn btn-primary" {...p}><i className={'ti ti-'+i+' me-1'}/>{children}</button>;
 export const Search=({value,onChange,ph='Search'})=><div className="input-icon input-icon-start position-relative"><span className="input-icon-addon text-dark"><i className="ti ti-search"/></span><input className="form-control" placeholder={ph} value={value} onChange={onChange}/></div>;
 const flatRows=(nodes,out=[])=>{Children.forEach(nodes,n=>{if(Array.isArray(n))flatRows(n,out);else if(isValidElement(n))out.push(n)});return out};
-export function DataTable({head,children}){
+export function DataTable({head,children,renderCard:customCard}){
  const rows=flatRows(children),selI=head.findIndex(h=>/^select$/i.test(String(h))),actI=head.findIndex(h=>/^action$/i.test(String(h)));
  const titleI=head.findIndex((_,i)=>i!==selI&&i!==actI);
  const renderCard=(row,idx)=>{
+  if(customCard)return customCard(row,idx);
   const cells=Children.toArray(row.props?.children),onClk=row.props?.onClick;
   const selCell=selI>=0?cells[selI]:null,actCell=actI>=0?cells[actI]:null,titleCell=titleI>=0?cells[titleI]:null;
   const rest=head.map((h,i)=>({h,c:cells[i],i})).filter(x=>x.i!==selI&&x.i!==actI&&x.i!==titleI&&x.c!=null);

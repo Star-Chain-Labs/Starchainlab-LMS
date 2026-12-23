@@ -375,6 +375,73 @@ export default function Leads({ crm, openLead, filter }) {
         <>
           <DataTable
             head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payments", "Follow-up", "Created", "Action"]}
+            renderCard={(row) => {
+              const l = pg.pagedItems.find((x) => x.id === row.key);
+              if (!l) return null;
+              const pi = payByLead.get(l.id);
+              const paid = pi?.total || 0;
+              const hasEst = crm.inv.some((d) => d.leadId === l.id && d.type === "Estimate" && d.status !== "Converted");
+              const checked = selIds.includes(l.id);
+              const la = lastAct.get(l.id);
+              const od = isOpen(l) && l.follow && followDay(l.follow) < t;
+              return (
+                <div key={l.id} className="card crm-dt-card mb-0 border shadow-sm h-100 crm-click" onClick={() => openLead(l.id)}>
+                  <div className="crm-dt-card-body">
+                    <div className="crm-dt-card-head">
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 }}>
+                        <div onClick={(e) => { e.stopPropagation(); toggleSel(l.id); }} style={{ flexShrink: 0 }}>
+                          <input type="checkbox" checked={checked} aria-label={`Select ${l.name}`} onChange={() => {}} style={{ width: 17, height: 17, cursor: "pointer", accentColor: "#e41f07", margin: 0 }} />
+                        </div>
+                        <Avatar n={l.name} />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div className="fw-semibold text-truncate">{l.name}</div>
+                          <small className="text-muted d-block text-truncate">{adById.get(l.adId)?.adset || adById.get(l.adId)?.ad || l.source || "Manual"} · {l.owner}</small>
+                        </div>
+                      </div>
+                      <div className="text-end flex-shrink-0">
+                        <Badge s={l.stage} />
+                        <div className="fw-bold fs-13 mt-1">{inr(l.value)}</div>
+                      </div>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px 10px", padding: "10px 14px", fontSize: 12.5 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                        <i className="ti ti-phone text-success flex-shrink-0" />
+                        <a href={`tel:+91${last10(l.phone)}`} onClick={(e) => { e.stopPropagation(); crm.startCall?.(l); }} className="text-dark text-truncate" style={{ textDecoration: "none" }}>{fmtPhone(l.phone)}</a>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 5, minWidth: 0 }} className={od ? "text-danger fw-medium" : "text-muted"}>
+                        <i className="ti ti-calendar-due flex-shrink-0" />
+                        <span className="text-truncate">{fmtFollow(l.follow) || "No follow-up"}</span>
+                      </div>
+                      {paid > 0 && (
+                        <div style={{ display: "flex", alignItems: "center", gap: 5 }} className="text-success fw-medium">
+                          <i className="ti ti-cash flex-shrink-0" />
+                          <span>Paid {inr(paid)}</span>
+                        </div>
+                      )}
+                      {l.createdAt && (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: paid > 0 ? "flex-end" : "flex-start", gap: 5, gridColumn: paid > 0 ? "auto" : "1 / -1" }} className="text-muted">
+                          <i className="ti ti-clock flex-shrink-0" />
+                          <span>{new Date(l.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} · {new Date(l.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
+                        </div>
+                      )}
+                    </div>
+                    {la?.text && (
+                      <div style={{ padding: "0 14px 10px" }}>
+                        <div className="px-2 py-1 rounded bg-light text-muted" style={{ fontSize: 11.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                          {la.text}
+                        </div>
+                      </div>
+                    )}
+                    <div className="crm-dt-card-foot" onClick={(e) => e.stopPropagation()}>
+                      <a href={`tel:+91${last10(l.phone)}`} onClick={() => crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow" title="Call"><i className="ti ti-phone-call text-success" /></a>
+                      <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setEd(l)} title="Edit Lead"><i className="ti ti-edit" /></button>
+                      <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setEst(l)}><i className="ti ti-file-report me-1" />{hasEst ? "Edit Estimate" : "Estimate"}</button>
+                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => { setDelCode(mkDelCode()); setDelInp(""); setDelL(l); }} title="Delete lead"><i className="ti ti-trash" /></button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }}
           >
             {pg.pagedItems.map((l) => {
               const pi = payByLead.get(l.id);
