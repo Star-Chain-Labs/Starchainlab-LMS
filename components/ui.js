@@ -48,9 +48,9 @@ export function DataTable({head,children}){
   </div>;
  };
  return <>
-  <div className="card d-none d-lg-block"><div className="card-body p-0"><div className="table-responsive table-nowrap custom-table"><div className="ant-table-wrapper css-1odpy5d"><div className="ant-table css-1odpy5d"><div className="ant-table-container"><div className="ant-table-content"><table style={{tableLayout:'auto'}}><thead className="ant-table-thead"><tr>{head.map(h=><th key={h} className="ant-table-cell" scope="col">{h}</th>)}</tr></thead><tbody className="ant-table-tbody">{children}</tbody></table></div></div></div></div></div></div></div>
-  <div className="d-none d-md-block d-lg-none mb-3"><div className="row g-2">{rows.map((r,i)=><div key={r.key||i} className="col-md-6">{renderCard(r,i)}</div>)}</div></div>
-  <div className="d-md-none d-flex flex-column gap-2 mb-3">{rows.map((r,i)=>renderCard(r,i))}</div>
+  <div className="card crm-dt-desktop"><div className="card-body p-0"><div className="table-responsive table-nowrap custom-table"><div className="ant-table-wrapper css-1odpy5d"><div className="ant-table css-1odpy5d"><div className="ant-table-container"><div className="ant-table-content"><table style={{tableLayout:'auto'}}><thead className="ant-table-thead"><tr>{head.map(h=><th key={h} className="ant-table-cell" scope="col">{h}</th>)}</tr></thead><tbody className="ant-table-tbody">{children}</tbody></table></div></div></div></div></div></div></div>
+  <div className="crm-dt-tablet"><div className="row g-2">{rows.map((r,i)=><div key={r.key||i} className="col-md-6">{renderCard(r,i)}</div>)}</div></div>
+  <div className="crm-dt-mobile">{rows.map((r,i)=>renderCard(r,i))}</div>
  </>;
 }
 export const Tr=({children,onClick})=><tr className={'ant-table-row ant-table-row-level-0'+(onClick?' crm-click':'')} onClick={onClick}>{children}</tr>;

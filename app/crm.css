@@ -415,3 +415,8 @@ input[type="checkbox"].form-check-input:disabled{opacity:.5;cursor:not-allowed}
 .wa-sug-row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 12px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;text-align:left;font-size:13.5px;color:#111b21;cursor:pointer}
 .wa-sug-row:last-child{border-bottom:0}
 .wa-sug-row:hover{background:#f8fafc}
+.crm-dt-desktop{display:none}
+.crm-dt-tablet{display:none}
+.crm-dt-mobile{display:flex;flex-direction:column;gap:.5rem;margin-bottom:1rem}
+@media(min-width:768px) and (max-width:991.98px){.crm-dt-tablet{display:block;margin-bottom:1rem}.crm-dt-mobile{display:none}}
+@media(min-width:992px){.crm-dt-desktop{display:block}.crm-dt-mobile{display:none}}
