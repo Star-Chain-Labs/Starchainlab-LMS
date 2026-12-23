@@ -8,6 +8,7 @@ import { downloadQuotationPdf } from '../lib/quotation-pdf';
 import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBar, Pri, Td, Tr } from './ui';
+import QuotationSendModal from './QuotationSendModal';
 
 const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste your quotation from ChatGPT or start typing here...</p>`;
 
@@ -96,6 +97,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
   const [amount, setAmount] = useState('');
   const [html, setHtml] = useState(DEFAULT_HTML);
   const [busy, setBusy] = useState('');
+  const [sendModal, setSendModal] = useState(null);
   const [q, setQ] = useState('');
   const [stFlt, setStFlt] = useState('');
   const dq = useDebounce(q, 200);
@@ -198,6 +200,24 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
     setBusy('');
   };
 
+  const openComposeModal = () => {
+    const contentHtml = curHtml();
+    const contentText = curText();
+    if (!contentText.trim()) return toast.error('Quotation content cannot be empty');
+    if (!leadId || !selectedLead) return toast.error('Please select a Lead to send the quotation');
+    let finalAmt = Math.round(Number(amount) || 0);
+    if (finalAmt <= 0) {
+      const entered = window.prompt('Enter Quotation Value / Amount (INR):', amount || '');
+      if (entered === null) return;
+      finalAmt = Math.round(Number(String(entered).replace(/[^0-9.]/g, '')) || 0);
+      if (finalAmt <= 0) return toast.error('Please enter a valid Quotation Amount');
+      setAmount(String(finalAmt));
+    }
+    setSendModal({
+      quotation: { id: editId || undefined, leadId, title: title.trim() || 'Software Development Quotation', amount: finalAmt, html: contentHtml, plainText: contentText },
+      lead: selectedLead,
+    });
+  };
   const delQuotation = async (item) => {
     if (!window.confirm(`Delete quotation "${item.title}"?`)) return;
     try {
@@ -216,9 +236,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
           <Btn i="arrow-left" onClick={() => setMode('list')}>All Quotations</Btn>
           <Btn i="download" onClick={() => downloadQuotationPdf({ title, amount: Number(amount) || 0, leadName: selectedLead?.name || '', html: curHtml(), plainText: curText() })}>Download PDF</Btn>
           <Btn i="device-floppy" disabled={!!busy} onClick={() => saveOrSend('save')}>{busy === 'save' ? 'Saving…' : 'Save Draft'}</Btn>
-          <button type="button" className="btn btn-sm btn-success" disabled={!!busy} onClick={() => saveOrSend('send', 'whatsapp')}><i className="ti ti-brand-whatsapp me-1" />{busy === 'sendwhatsapp' ? 'Sending…' : 'Send WhatsApp'}</button>
-          <button type="button" className="btn btn-sm btn-outline-primary" disabled={!!busy} onClick={() => saveOrSend('send', 'email')}><i className="ti ti-mail me-1" />{busy === 'sendemail' ? 'Sending…' : 'Send Email'}</button>
-          <Pri i="send" disabled={!!busy} onClick={() => saveOrSend('send', 'both')}>{busy === 'sendboth' ? 'Sending…' : 'Send Both'}</Pri>
+          <Pri i="send" disabled={!!busy} onClick={openComposeModal}>Send (Gmail + WhatsApp)</Pri>
         </PageHead>
 
         <div className="card mb-3">
@@ -256,6 +274,19 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
         </div>
 
         <LetterheadSheet editorRef={editorRef} initialHtml={html} onInput={() => setHtml(curHtml())} />
+        {sendModal && (
+          <QuotationSendModal
+            quotation={sendModal.quotation}
+            lead={sendModal.lead}
+            crm={crm}
+            onSent={async (r) => {
+              if (r?.quotation?.id) setEditId(r.quotation.id);
+              await refetch();
+              crm.refresh?.();
+            }}
+            onClose={() => setSendModal(null)}
+          />
+        )}
       </>
     );
   }
@@ -302,6 +333,9 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
                       <Td>
                         <div className="d-flex gap-1 flex-wrap" onClick={(e) => e.stopPropagation()}>
                           <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => openExisting(item)} title="Open in Editor"><i className="ti ti-edit me-1" />Edit</button>
+                          {item.leadId && (
+                            <button type="button" className="btn btn-sm btn-outline-success" onClick={() => setSendModal({ quotation: item, lead: item.lead || leads.find(l => l.id === item.leadId) })} title="Send via Gmail & WhatsApp"><i className="ti ti-send" /></button>
+                          )}
                           <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => downloadQuotationPdf({ title: item.title, amount: item.amount, leadName: item.lead?.name || item.leadName || '', html: item.html, plainText: item.plainText })} title="Download PDF"><i className="ti ti-download" /></button>
                           <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => delQuotation(item)} title="Delete"><i className="ti ti-trash" /></button>
                         </div>
@@ -314,6 +348,15 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
             )}
           </div>
         </div>
+      )}
+      {sendModal && (
+        <QuotationSendModal
+          quotation={sendModal.quotation}
+          lead={sendModal.lead}
+          crm={crm}
+          onSent={async () => { await refetch(); crm.refresh?.(); }}
+          onClose={() => setSendModal(null)}
+        />
       )}
     </>
   );

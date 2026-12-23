@@ -95,10 +95,17 @@ export const POST = route(async ({ user, body }) => {
         const S = sessionOf(user.id);
         const chatId = await findChat(S, p10).catch(() => '') || `91${p10}@c.us`;
         const caption = [
-          `Hello *${lead.name || 'ji'}*,`,
-          `Please find attached our quotation: *${title}*${amount > 0 ? `\n*Quotation Value:* ₹${amount.toLocaleString('en-IN')}` : ''}`,
-          'Please review and let us know if you have any questions. — *StarChain Labs*',
-        ].join('\n');
+          `Hello *${lead.name || 'ji'}*, 👋`,
+          '',
+          'Greetings from *StarChain Labs*! 🚀',
+          `Please find attached your official quotation: *${title}*`,
+          amount > 0 ? `💰 *Quotation Value:* ₹${amount.toLocaleString('en-IN')}` : '',
+          '',
+          'Kindly review the proposal & let us know if you would like to schedule a quick discussion.',
+          '',
+          'Warm regards,',
+          '*StarChain Labs* | www.starchainlabs.com',
+        ].filter((v, i, a) => v !== '' || (i > 0 && a[i - 1] !== '')).join('\n');
         await sendMedia(S, chatId, { data: pdfBuf.toString('base64'), mime: 'application/pdf', name: fileName }, caption);
         waSent = true;
       } catch (e) {
@@ -109,15 +116,26 @@ export const POST = route(async ({ user, body }) => {
 
     if (channel === 'email' || channel === 'both') {
       const to = String(body.to || lead.email || '').trim();
+      const cc = String(body.cc || '').trim();
+      const bcc = String(body.bcc || '').trim();
+      const subject = String(body.subject || `${title} — StarChain Labs`).trim();
+      const customText = String(body.emailBody || '').trim() || [
+        `Hello ${lead.name || 'ji'},`,
+        '',
+        'Greetings from StarChain Labs!',
+        `Please find attached our official quotation for "${title}"${amount > 0 ? ` (Quotation Value: INR ${amount.toLocaleString('en-IN')})` : ''}.`,
+        '',
+        'Kindly review the proposal and let us know if you have any questions or would like to proceed.',
+        '',
+        'Warm regards,',
+        'StarChain Labs',
+        'www.starchainlabs.com | +91 7974653513',
+      ].join('\n');
+      const htmlBody = `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:580px;line-height:1.6;color:#1e293b">${customText.split('\n').map(l => l ? `<p style="margin:0 0 8px">${l.replace(/</g, '&lt;')}</p>` : '<br/>').join('')}</div>`;
       try {
         const res = await sendCustomPdfMail({
-          to,
-          subject: `${title} — StarChain Labs`,
-          text: `Hello ${lead.name || 'ji'},\n\nPlease find attached our quotation "${title}"${amount > 0 ? ` (Value: INR ${amount.toLocaleString('en-IN')})` : ''}.\n\nRegards,\nStarChain Labs`,
-          html: `<div style="font-family:Arial,sans-serif;max-width:540px"><p>Hello <b>${lead.name || 'ji'}</b>,</p><p>Please find attached our quotation: <b>${title}</b>${amount > 0 ? ` (Quotation Value: <b>₹${amount.toLocaleString('en-IN')}</b>)` : ''}.</p><p>Regards,<br/><b>StarChain Labs</b></p></div>`,
-          filename: fileName,
-          pdfBuf,
-          senderId: user.id,
+          to, cc, bcc, subject, text: customText, html: htmlBody,
+          filename: fileName, pdfBuf, senderId: user.id,
         });
         emailed = true;
         emailedTo = res.to;
@@ -129,10 +147,29 @@ export const POST = route(async ({ user, body }) => {
 
     if (!waSent && !emailed) throw new ApiError(400, errors.join(' | ') || 'Failed to send quotation');
 
+    // Sync to Billing (Estimate Document) + Lead (email & value) so record stays consistent everywhere
+    const t = BigInt(now());
+    let docId = prev?.documentId || '';
+    if (amount > 0) {
+      if (docId) {
+        await db.document.updateMany({ where: { id: docId, status: { in: ['Draft', 'Sent'] } }, data: { amount, status: 'Sent', u: t } }).catch(() => {});
+      } else {
+        const createdDoc = await db.document.create({
+          data: { id: uid('d'), leadId: lead.id, type: 'Estimate', amount, status: 'Sent', createdById: user.id, u: t },
+        }).catch(() => null);
+        if (createdDoc?.id) docId = createdDoc.id;
+      }
+    }
+    const leadPatch = { u: t };
+    if (emailedTo && !lead.email) leadPatch.email = emailedTo.toLowerCase();
+    if (amount > 0 && (lead.value || 0) < amount) leadPatch.value = amount;
+    await db.lead.update({ where: { id: lead.id }, data: leadPatch }).catch(() => {});
+
     const via = [...new Set([...(qObj.sentVia || []), ...(waSent ? ['WhatsApp'] : []), ...(emailed ? ['Email'] : [])])];
     qObj.status = 'Sent';
     qObj.sentVia = via;
     qObj.sentAt = Date.now();
+    if (docId) qObj.documentId = docId;
     await db.setting.update({ where: { key }, data: { value: JSON.stringify(qObj) } });
 
     await db.activity.create({
