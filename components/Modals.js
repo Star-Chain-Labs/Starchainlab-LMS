@@ -26,18 +26,14 @@ export function ActModal({leads,lead,type='call',onSave,onClose}){
   {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save Note</button></Modal>}
 export async function sendDocAuto({doc,lead,email,crm}){
  const mail=String(email||lead?.email||'').trim();
- const targetLead=mail&&lead&&!lead.email?{...lead,email:mail}:lead;
  if(mail&&lead&&!lead.email)crm.updateLead?.(lead.id,{email:mail});
- const sentDoc=doc?.status==='Draft'?{...doc,status:'Sent'}:doc;
  if(doc?.status==='Draft')crm.setDoc?.(doc.id,{status:'Sent'});
- const wa=waDocUrl({doc:sentDoc,lead:targetLead});
- if(wa&&typeof window!=='undefined'){
-  const m=wa.match(/text=([^&]+)/);
-  window.dispatchEvent(new CustomEvent('crm-open-wa',{detail:{phone:targetLead?.phone||'',name:targetLead?.name||'',text:m?decodeURIComponent(m[1]):''}}));
- }
- if(USE_API&&mail){
+ if(USE_API){
   await crm.flush?.();
-  return crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{to:mail}});
+  const r=await crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{...(mail?{to:mail}:{}),channel:mail?'both':'whatsapp'}});
+  if(r?.waSent)toast.success(`${doc.type} PDF sent on WhatsApp!`);
+  else if(r?.waError)toast.error(`Email sent, WhatsApp failed: ${r.waError}`);
+  return r;
  }
  return {ok:true,to:mail};
 }

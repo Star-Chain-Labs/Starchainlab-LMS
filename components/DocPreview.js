@@ -4,6 +4,7 @@ import {inr,USE_API} from '../lib/store';
 import {downloadDocPdf,waDocUrl} from '../lib/pdf';
 import {UPI_ID,upiPayUrl,upiQrDataUrl} from '../lib/upi';
 import {playNote} from '../lib/sound';
+import {toast} from '../lib/toast';
 import {Modal,fmtPhone} from './ui';
 import {sendDocAuto} from './Modals';
 export default function DocPreview({doc,lead,crm,onClose}){
@@ -23,18 +24,32 @@ export default function DocPreview({doc,lead,crm,onClose}){
    setPUtr('');setMsg(`UPI payment ${inr(pAmt)} recorded.`);
   }
  };
+ const sendWaDirect=async()=>{
+  setBz(true);setErr('');setMsg('');
+  try{
+   await crm.flush?.();
+   await crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{channel:'whatsapp'}});
+   playNote();
+   toast.success(`${doc.type} PDF sent directly on WhatsApp!`);
+   setMsg(`${doc.type} PDF sent directly on WhatsApp.`);
+  }catch(x){
+   const m=x.msg||'WhatsApp Web send failed';
+   setErr(m);toast.error(m);
+  }
+  setBz(false);
+ };
  const sendBoth=async()=>{
   const m=String(mail||lead?.email||'').trim();
   if(!m||!m.includes('@'))return setErr('Please enter client email below to send PDF via Email.');
   setBz(true);setErr('');setMsg('');
-  try{const r=await sendDocAuto({doc,lead,email:m,crm});playNote();setMsg(`${doc.type} PDF sent to ${r?.to||m} & WhatsApp opened.`)}
+  try{const r=await sendDocAuto({doc,lead,email:m,crm});playNote();setMsg(`${doc.type} PDF sent to ${r?.to||m}${r?.waSent?' & WhatsApp':''}.`)}
   catch(x){setErr(x.msg||'Failed to send email')}
   setBz(false);
  };
  return <Modal title={`${doc.type} Preview — ${lead?.name||''}`} onClose={onClose}>
   <div className="d-flex gap-2 flex-wrap mb-3">
    <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>downloadDocPdf({doc,lead,ownerName:lead?.owner,payments:pays})}><i className="ti ti-download me-1"/>Download PDF</button>
-   {wa&&<button type="button" className="btn btn-sm btn-outline-light shadow" style={{border:'1px solid #16a34a',color:'#15803d',fontWeight:600}} onClick={()=>{const m=wa.match(/text=([^&]+)/);onClose?.();window.dispatchEvent(new CustomEvent('crm-open-wa',{detail:{phone:lead?.phone||'',name:lead?.name||'',text:m?decodeURIComponent(m[1]):''}}))}}><i className="ti ti-brand-whatsapp me-1"/>WhatsApp</button>}
+   {wa&&USE_API&&<button type="button" className="btn btn-sm btn-outline-light shadow" disabled={bz} style={{border:'1px solid #16a34a',color:'#15803d',fontWeight:600}} onClick={sendWaDirect}><i className="ti ti-brand-whatsapp me-1"/>{bz?'Sending…':'Send WhatsApp PDF'}</button>}
    {USE_API&&<button type="button" className="btn btn-sm btn-primary" disabled={bz} onClick={sendBoth}><i className="ti ti-mail me-1"/>{bz?'Sending…':'Send Mail + WhatsApp'}</button>}
    {doc.status!=='Draft'&&doc.status!=='Converted'&&left>0&&crm?.addPayment&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setShowPay(v=>!v)}><i className="ti ti-cash me-1"/>{showPay?'Hide Payment Form':'Record Payment'}</button>}
   </div>
