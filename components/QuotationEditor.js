@@ -53,18 +53,19 @@ export function QuotationToolbar({ editor }) {
   );
 }
 
-const PAGE_PLUGIN_KEY = new PluginKey('quotationPageSpacers');
+const PAGE_META_KEY = 'quotationPageSpacers';
 
 const PageSpacerExtension = Extension.create({
   name: 'pageSpacer',
   addProseMirrorPlugins() {
+    const pluginKey = new PluginKey(PAGE_META_KEY);
     return [
       new Plugin({
-        key: PAGE_PLUGIN_KEY,
+        key: pluginKey,
         state: {
           init: () => DecorationSet.empty,
           apply(tr, set) {
-            const next = tr.getMeta(PAGE_PLUGIN_KEY);
+            const next = tr.getMeta(PAGE_META_KEY);
             if (Array.isArray(next)) {
               const decos = next
                 .filter(s => s.height > 0)
@@ -82,7 +83,7 @@ const PageSpacerExtension = Extension.create({
         },
         props: {
           decorations(state) {
-            return PAGE_PLUGIN_KEY.getState(state);
+            return pluginKey.getState(state);
           },
         },
       }),
@@ -146,9 +147,9 @@ export default function QuotationEditor({ value, onChange, onReady, onPageCount,
     });
 
     const sig = nextSpacers.map(s => `${s.pos}:${s.height}`).join(',');
-    if (sig !== lastSigRef.current) {
+    if (sig !== lastSigRef.current || nextSpacers.length !== spacersInDom.length) {
       lastSigRef.current = sig;
-      view.dispatch(ed.state.tr.setMeta(PAGE_PLUGIN_KEY, nextSpacers));
+      view.dispatch(ed.state.tr.setMeta(PAGE_META_KEY, nextSpacers));
     }
     const nextPages = Math.max(1, curPage + 1, Math.ceil((maxBottom + 124) / STRIDE));
     onPageCount?.(nextPages);
@@ -196,6 +197,7 @@ export default function QuotationEditor({ value, onChange, onReady, onPageCount,
   useEffect(() => {
     if (!editor) return;
     if (typeof value === 'string' && value !== editor.getHTML()) {
+      lastSigRef.current = '';
       editor.commands.setContent(value || '', false);
       setTimeout(() => layoutPages(editor), 40);
     }
