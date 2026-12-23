@@ -158,7 +158,7 @@ function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previ
             </LetterheadPageShell>
           ))}
         </div>
-        <div style={{ position: 'absolute', top: 112, left: 54, right: 54, zIndex: 2 }}>
+        <div style={{ position: 'absolute', top: 124, left: 54, right: 54, zIndex: 2 }}>
           <QuotationEditor value={html} onChange={onEditorChange} onReady={onEditorReady} onPageCount={setEditPages} hideToolbar />
         </div>
       </div>

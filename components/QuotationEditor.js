@@ -1,5 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { Extension } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -50,47 +53,104 @@ export function QuotationToolbar({ editor }) {
   );
 }
 
+const PAGE_PLUGIN_KEY = new PluginKey('quotationPageSpacers');
+
+const PageSpacerExtension = Extension.create({
+  name: 'pageSpacer',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: PAGE_PLUGIN_KEY,
+        state: {
+          init: () => DecorationSet.empty,
+          apply(tr, set) {
+            const next = tr.getMeta(PAGE_PLUGIN_KEY);
+            if (Array.isArray(next)) {
+              const decos = next
+                .filter(s => s.height > 0)
+                .map(s => Decoration.widget(s.pos, () => {
+                  const el = document.createElement(s.inList ? 'li' : 'div');
+                  el.className = 'sc-page-spacer';
+                  el.setAttribute('data-h', String(s.height));
+                  el.style.cssText = `${s.inList ? 'list-style:none;margin:0;padding:0;' : ''}height:${s.height}px;pointer-events:none;user-select:none;`;
+                  return el;
+                }, { side: -1, key: `sp-${s.pos}-${s.height}-${s.inList ? 1 : 0}` }));
+              return DecorationSet.create(tr.doc, decos);
+            }
+            return set.map(tr.mapping, tr.doc);
+          },
+        },
+        props: {
+          decorations(state) {
+            return PAGE_PLUGIN_KEY.getState(state);
+          },
+        },
+      }),
+    ];
+  },
+});
+
 export default function QuotationEditor({ value, onChange, onReady, onPageCount, hideToolbar = false }) {
-  const [pageCount, setPageCount] = useState(1);
+  const lastSigRef = useRef('');
 
   const layoutPages = (ed) => {
-    const dom = ed?.view?.dom;
-    if (!dom) return;
+    const view = ed?.view;
+    const dom = view?.dom;
+    if (!view || !dom) return;
+
     const STRIDE = 1100; // 1080px A4 page + 20px gap
-    const FIRST_END = 848; // 1080 - 112 (header) - 120 (footer)
-    const nodes = [...dom.children];
-    for (const el of nodes) {
-      el.style.marginTop = '';
-      if (el.tagName === 'UL' || el.tagName === 'OL') {
-        for (const li of el.children) li.style.marginTop = '';
-      }
-    }
+    const SAFE_H = 830;  // 1080 - 124 (top header) - 126 (bottom footer + margin)
     const baseTop = dom.getBoundingClientRect().top;
+
+    // Measure existing spacer widgets so we can compute natural positions without flicker
+    const spacersInDom = [...dom.querySelectorAll('.sc-page-spacer')];
+    const spacerTops = spacersInDom.map(s => ({
+      top: s.getBoundingClientRect().top,
+      h: Number(s.getAttribute('data-h') || 0),
+    }));
+
     let curPage = 0;
+    let addedH = 0;
     let maxBottom = 0;
-    const pushIfOverflow = (el) => {
-      const r = el.getBoundingClientRect();
-      const relTop = r.top - baseTop;
-      const relBot = r.bottom - baseTop;
-      const limit = curPage * STRIDE + FIRST_END;
-      if (relBot > limit && relTop > curPage * STRIDE + 20) {
+    const nextSpacers = [];
+
+    const checkBlock = (pos, inList) => {
+      const nodeDom = view.nodeDOM(pos);
+      if (!nodeDom || typeof nodeDom.getBoundingClientRect !== 'function') return;
+      const r = nodeDom.getBoundingClientRect();
+      const prevH = spacerTops.reduce((sum, s) => (s.top <= r.top + 1 ? sum + s.h : sum), 0);
+      const relTop = (r.top - baseTop) - prevH + addedH;
+      const relBot = (r.bottom - baseTop) - prevH + addedH;
+      const limit = curPage * STRIDE + SAFE_H;
+
+      if (relBot > limit && relTop > curPage * STRIDE + 10) {
         curPage += 1;
-        const nextStart = curPage * STRIDE;
-        const extra = Math.max(0, Math.round(nextStart - relTop));
-        if (extra > 0) el.style.marginTop = `${extra}px`;
+        const targetTop = curPage * STRIDE;
+        const extra = Math.max(0, Math.round(targetTop - relTop));
+        if (extra > 0) {
+          nextSpacers.push({ pos, height: extra, inList });
+          addedH += extra;
+          maxBottom = Math.max(maxBottom, relBot + extra);
+          return;
+        }
       }
-      const afterR = el.getBoundingClientRect();
-      maxBottom = Math.max(maxBottom, afterR.bottom - baseTop);
+      maxBottom = Math.max(maxBottom, relBot);
     };
-    for (const el of nodes) {
-      if ((el.tagName === 'UL' || el.tagName === 'OL') && el.children.length > 1) {
-        for (const li of el.children) pushIfOverflow(li);
+
+    ed.state.doc.forEach((node, offset) => {
+      if ((node.type.name === 'bulletList' || node.type.name === 'orderedList') && node.childCount > 1) {
+        node.forEach((_, liOffset) => checkBlock(offset + 1 + liOffset, true));
       } else {
-        pushIfOverflow(el);
+        checkBlock(offset, false);
       }
+    });
+
+    const sig = nextSpacers.map(s => `${s.pos}:${s.height}`).join(',');
+    if (sig !== lastSigRef.current) {
+      lastSigRef.current = sig;
+      view.dispatch(ed.state.tr.setMeta(PAGE_PLUGIN_KEY, nextSpacers));
     }
-    const nextPages = Math.max(1, Math.ceil((maxBottom + 112) / STRIDE));
-    setPageCount(nextPages);
+    const nextPages = Math.max(1, curPage + 1, Math.ceil((maxBottom + 124) / STRIDE));
     onPageCount?.(nextPages);
   };
 
@@ -104,6 +164,7 @@ export default function QuotationEditor({ value, onChange, onReady, onPageCount,
       TableRow,
       TableHeader,
       TableCell,
+      PageSpacerExtension,
     ],
     content: value || '',
     editorProps: {
