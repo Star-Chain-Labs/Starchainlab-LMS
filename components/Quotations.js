@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { crmCache } from '../lib/waCache';
 import { inr } from '../lib/store';
 import { useDebounce, usePagination } from '../lib/hooks';
-import { downloadQuotationPdf } from '../lib/quotation-pdf';
+import { downloadQuotationPdf, paginateQuotationBlocks } from '../lib/quotation-pdf';
 import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBar, Pri, Td, Tr } from './ui';
@@ -12,41 +12,93 @@ import QuotationSendModal from './QuotationSendModal';
 
 const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste your quotation from ChatGPT or start typing here...</p>`;
 
-function LetterheadSheet({ editorRef, initialHtml, onInput }) {
+function LetterheadPageShell({ children, pageNum, totalPages }) {
+  return (
+    <div
+      className="mx-auto bg-white shadow position-relative"
+      style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: 820, minHeight: 1060, borderRadius: 6, overflow: 'hidden', border: '1px solid #cbd5e1' }}
+    >
+      {/* Top StarChain Labs Letterhead Header */}
+      <div className="position-relative" style={{ width: '100%', padding: '24px 48px 12px', flexShrink: 0 }}>
+        <svg viewBox="0 0 800 64" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, right: 0, width: '100%', height: 64, pointerEvents: 'none' }}>
+          <polygon points="270,0 800,0 800,30" fill="#2563eb" />
+          <polygon points="480,0 800,0 800,56" fill="#4f46e5" />
+          <line x1="310" y1="26" x2="555" y2="26" stroke="#93c5fd" strokeWidth="1.2" />
+          <line x1="360" y1="38" x2="610" y2="38" stroke="#93c5fd" strokeWidth="1.2" />
+          <circle cx="555" cy="26" r="3" fill="#3b82f6" />
+          <circle cx="610" cy="38" r="3" fill="#3b82f6" />
+        </svg>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative', zIndex: 1 }}>
+          <img src="/logo.png" alt="StarChain Labs" style={{ height: 56, width: 'auto' }} />
+          {totalPages > 0 && <span className="badge badge-soft-secondary">Page {pageNum} / {totalPages}</span>}
+        </div>
+      </div>
+
+      {/* Right-side geometric ribbon + subtle watermark */}
+      <div style={{ position: 'absolute', top: 130, right: 0, bottom: 96, width: 16, background: 'linear-gradient(180deg,#2563eb,#4f46e5)', clipPath: 'polygon(100% 0, 100% 100%, 0 92%, 35% 8%)', pointerEvents: 'none', opacity: 0.92 }} />
+      <img
+        src="/logo.png"
+        alt=""
+        aria-hidden="true"
+        style={{ position: 'absolute', top: '46%', left: '52%', transform: 'translate(-50%,-50%)', width: 340, opacity: 0.045, pointerEvents: 'none', userSelect: 'none' }}
+      />
+
+      {children}
+
+      {/* Bottom StarChain Labs Letterhead Footer */}
+      <div className="position-relative" style={{ width: '100%', padding: '0 36px 28px', flexShrink: 0, zIndex: 1 }}>
+        <div className="bg-white border rounded-3 shadow-sm px-3 py-2" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 11, color: '#334155' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 250 }}>
+            <span className="badge rounded-circle text-white p-1" style={{ background: '#4f46e5' }}><i className="ti ti-map-pin" /></span>
+            <span>Akriti Eco Business Park, 2nd Floor, S-17, Bhopal, MP · Near Apollo Sage Hospital</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-phone" style={{ color: '#4f46e5' }} /><span>+91 7974653513</span></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-mail" style={{ color: '#4f46e5' }} /><span>info@starchainlabs.com</span></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-world" style={{ color: '#4f46e5' }} /><span>www.starchainlabs.com</span></div>
+        </div>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 14, background: 'linear-gradient(90deg,#4338ca 0%,#4338ca 34%,#1e1b4b 34%,#1e1b4b 100%)' }} />
+      </div>
+    </div>
+  );
+}
+
+function LetterheadSheet({ editorRef, initialHtml, onInput, previewMode, title, amount, leadName, html }) {
   useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== initialHtml) {
+    if (!previewMode && editorRef.current && editorRef.current.innerHTML !== initialHtml) {
       editorRef.current.innerHTML = initialHtml || DEFAULT_HTML;
     }
-  }, [initialHtml]);
+  }, [initialHtml, previewMode]);
+
+  if (previewMode) {
+    const pages = paginateQuotationBlocks({ title, amount, leadName, html, plainText: '' });
+    return (
+      <div className="p-2 p-md-4 rounded-3 d-flex flex-column gap-4" style={{ background: '#e2e8f0' }}>
+        {pages.map((blocks, pi) => (
+          <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={pages.length}>
+            <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', fontSize: 14.5, lineHeight: 1.65, color: '#1e293b', zIndex: 1 }}>
+              {pi === 0 && title && <h3 className="fw-bold mb-1" style={{ color: '#584caf' }}>{title}</h3>}
+              {pi === 0 && (leadName || Number(amount) > 0) && (
+                <div className="small fw-semibold text-muted mb-3">
+                  {[leadName ? `Prepared For: ${leadName}` : '', Number(amount) > 0 ? `Quotation Value: ₹${Number(amount).toLocaleString('en-IN')}` : ''].filter(Boolean).join('  |  ')}
+                </div>
+              )}
+              {blocks.map((b, bi) => {
+                if (b.kind === 'h1') return <h4 key={bi} className="fw-bold mt-3 mb-2" style={{ color: '#584caf' }}>{b.text}</h4>;
+                if (b.kind === 'h2') return <h5 key={bi} className="fw-bold mt-2 mb-1">{b.text}</h5>;
+                if (b.kind === 'li') return <div key={bi} className="d-flex gap-2 ps-2 mb-1"><span>•</span><span>{b.text}</span></div>;
+                if (b.kind === 'row') return <div key={bi} className={`d-grid gap-2 py-1 ${b.isHeader ? 'fw-bold border-bottom' : ''}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cells.length)}, minmax(0, 1fr))` }}>{b.cells.map((c, ci) => <span key={ci}>{c}</span>)}</div>;
+                return <p key={bi} className="mb-2">{b.text}</p>;
+              })}
+            </div>
+          </LetterheadPageShell>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="p-2 p-md-4 rounded-3" style={{ background: '#e2e8f0' }}>
-      <div
-        className="mx-auto bg-white shadow position-relative"
-        style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', maxWidth: 820, minHeight: 1060, borderRadius: 6, overflow: 'hidden', border: '1px solid #cbd5e1' }}
-      >
-        {/* Top StarChain Labs Letterhead Header */}
-        <div className="position-relative" style={{ width: '100%', padding: '24px 48px 12px', flexShrink: 0 }}>
-          <svg viewBox="0 0 800 64" preserveAspectRatio="none" style={{ position: 'absolute', top: 0, right: 0, width: '100%', height: 64, pointerEvents: 'none' }}>
-            <polygon points="270,0 800,0 800,30" fill="#2563eb" />
-            <polygon points="480,0 800,0 800,56" fill="#1d4ed8" />
-            <line x1="310" y1="26" x2="555" y2="26" stroke="#93c5fd" strokeWidth="1.2" />
-            <line x1="360" y1="38" x2="610" y2="38" stroke="#93c5fd" strokeWidth="1.2" />
-            <circle cx="555" cy="26" r="3" fill="#3b82f6" />
-            <circle cx="610" cy="38" r="3" fill="#3b82f6" />
-          </svg>
-          <img src="/logo.png" alt="StarChain Labs" style={{ height: 56, width: 'auto', position: 'relative', zIndex: 1 }} />
-        </div>
-
-        {/* Right-side geometric ribbon + subtle watermark */}
-        <div style={{ position: 'absolute', top: 130, right: 0, bottom: 96, width: 16, background: 'linear-gradient(180deg,#2563eb,#1d4ed8)', clipPath: 'polygon(100% 0, 100% 100%, 0 92%, 35% 8%)', pointerEvents: 'none', opacity: 0.9 }} />
-        <img
-          src="/logo.png"
-          alt=""
-          aria-hidden="true"
-          style={{ position: 'absolute', top: '46%', left: '52%', transform: 'translate(-50%,-50%)', width: 340, opacity: 0.045, pointerEvents: 'none', userSelect: 'none' }}
-        />
-
+      <LetterheadPageShell pageNum={1} totalPages={0}>
         {/* Middle Clean Writing / Paste Area (Google Docs Style) */}
         <div
           ref={editorRef}
@@ -66,21 +118,7 @@ function LetterheadSheet({ editorRef, initialHtml, onInput }) {
             wordBreak: 'break-word',
           }}
         />
-
-        {/* Bottom StarChain Labs Letterhead Footer */}
-        <div className="position-relative" style={{ width: '100%', padding: '0 36px 28px', flexShrink: 0, zIndex: 1 }}>
-          <div className="bg-white border rounded-3 shadow-sm px-3 py-2" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 11, color: '#334155' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 250 }}>
-              <span className="badge rounded-circle bg-primary text-white p-1"><i className="ti ti-map-pin" /></span>
-              <span>Akriti Eco Business Park, 2nd Floor, S-17, Bhopal, MP · Near Apollo Sage Hospital</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-phone text-primary" /><span>+91 7974653513</span></div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-mail text-primary" /><span>info@starchainlabs.com</span></div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><i className="ti ti-world text-primary" /><span>www.starchainlabs.com</span></div>
-          </div>
-          <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 14, background: 'linear-gradient(90deg,#2563eb 0%,#2563eb 34%,#1e1b4b 34%,#1e1b4b 100%)' }} />
-        </div>
-      </div>
+      </LetterheadPageShell>
     </div>
   );
 }
@@ -99,6 +137,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
   const [amount, setAmount] = useState('');
   const [html, setHtml] = useState(DEFAULT_HTML);
   const [busy, setBusy] = useState('');
+  const [previewMode, setPreviewMode] = useState(false);
   const [sendModal, setSendModal] = useState(null);
   const [q, setQ] = useState('');
   const [stFlt, setStFlt] = useState('');
@@ -202,6 +241,21 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
     setBusy('');
   };
 
+  const aiFormat = async () => {
+    const contentText = curText() || curHtml();
+    if (!contentText.trim()) return toast.error('Paste some quotation text first');
+    setBusy('aifmt');
+    try {
+      const r = await crm.api('/quotations', { method: 'POST', body: { action: 'ai_format', plainText: contentText } });
+      if (r.html) {
+        setHtml(r.html);
+        if (editorRef.current) editorRef.current.innerHTML = r.html;
+        toast.success('AI formatted cleanly for A4 pages!');
+      }
+    } catch (e) { toast.error(e.msg || 'AI format failed'); }
+    setBusy('');
+  };
+
   const openComposeModal = () => {
     const contentHtml = curHtml();
     const contentText = curText();
@@ -270,12 +324,16 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
               <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('insertUnorderedList')} title="Bullet List">• List</button>
               <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('insertOrderedList')} title="Numbered List">1. List</button>
               <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('removeFormat')} title="Clear Formatting">Clear</button>
-              <small className="text-muted ms-auto">Tip: ChatGPT se quotation copy karke seedha niche page me paste karein (Ctrl+V).</small>
+              <button type="button" className="btn btn-sm btn-outline-primary py-0 px-2 ms-1" disabled={!!busy} onClick={aiFormat} title="Clean & structure pasted text with AI for A4 pages"><i className="ti ti-sparkles me-1" />{busy === 'aifmt' ? 'Formatting…' : 'AI Format'}</button>
+              <button type="button" className={`btn btn-sm py-0 px-2 ${previewMode ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => { if (!previewMode) setHtml(curHtml()); setPreviewMode(p => !p); }}>
+                {previewMode ? 'Back to Edit' : `Page Preview (${paginateQuotationBlocks({ title, amount: Number(amount) || 0, leadName: selectedLead?.name || '', html }).length}p)`}
+              </button>
+              <small className="text-muted ms-auto">Tip: ChatGPT se copy karke seedha niche paste karein — PDF automatic pages me split hoga.</small>
             </div>
           </div>
         </div>
 
-        <LetterheadSheet editorRef={editorRef} initialHtml={html} onInput={() => setHtml(curHtml())} />
+        <LetterheadSheet editorRef={editorRef} initialHtml={html} onInput={() => setHtml(curHtml())} previewMode={previewMode} title={title} amount={amount} leadName={selectedLead?.name || ''} html={html} />
         {sendModal && (
           <QuotationSendModal
             quotation={sendModal.quotation}
@@ -339,6 +397,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
                             <button type="button" className="btn btn-sm btn-outline-success" onClick={() => setSendModal({ quotation: item, lead: item.lead || leads.find(l => l.id === item.leadId) })} title="Send via Gmail & WhatsApp"><i className="ti ti-send" /></button>
                           )}
                           <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => downloadQuotationPdf({ title: item.title, amount: item.amount, leadName: item.lead?.name || item.leadName || '', html: item.html, plainText: item.plainText })} title="Download PDF"><i className="ti ti-download" /></button>
+                          {item.driveUrl && <a href={item.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-info" title="Open in Google Drive"><i className="ti ti-brand-google-drive" /></a>}
                           <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => delQuotation(item)} title="Delete"><i className="ti ti-trash" /></button>
                         </div>
                       </Td>

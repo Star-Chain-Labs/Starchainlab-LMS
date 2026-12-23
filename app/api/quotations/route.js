@@ -3,6 +3,8 @@ import { db } from '@/lib/server/db';
 import { scope } from '@/lib/server/services';
 import { quotationPdfBuffer } from '@/lib/quotation-pdf';
 import { sendCustomPdfMail } from '@/lib/server/mail';
+import { uploadFileToDriveSubfolder } from '@/lib/server/ext';
+import { brainReady, brainReply } from '@/lib/server/wa-brain';
 import { findChat, sendMedia, sessionOf, wahaReady } from '@/lib/server/waha';
 import { ApiError, bad, last10, now, uid } from '@/lib/server/util';
 
@@ -32,6 +34,22 @@ export const POST = route(async ({ user, body }) => {
     if (!id) throw bad('Quotation ID is required');
     await db.setting.deleteMany({ where: { key: `quot:${id}` } });
     return { ok: true };
+  }
+
+  if (action === 'ai_format') {
+    if (!brainReady()) throw bad('AI key not configured');
+    const rawText = String(body.plainText || body.html || '').trim().slice(0, 20000);
+    if (!rawText) throw bad('Paste some quotation text first');
+    const system = [
+      'You are a document formatting assistant.',
+      'Convert the user pasted quotation into clean, semantic HTML for an A4 PDF quotation.',
+      'Use ONLY <h1>, <h2>, <h3>, <p>, <ul>, <ol>, <li>, <table>, <tr>, <th>, <td>, <b>.',
+      'Keep ALL original text, numbers, prices, modules, and bullet points intact — do NOT summarize or remove details.',
+      'Ensure clean paragraphs and bullet points so lines never break awkwardly. Return ONLY raw HTML (no markdown code fences).',
+    ].join('\n');
+    const formatted = await brainReply({ system, history: [], user: rawText, temperature: 0.1, maxTokens: 3500 });
+    const cleanHtml = String(formatted || '').replace(/^```(?:html)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    return { ok: true, html: cleanHtml };
   }
 
   const id = String(body.id || '').trim() || uid('qt_');
@@ -170,6 +188,12 @@ export const POST = route(async ({ user, body }) => {
     qObj.sentVia = via;
     qObj.sentAt = Date.now();
     if (docId) qObj.documentId = docId;
+    try {
+      const drv = await uploadFileToDriveSubfolder(pdfBuf, `${id}_${fileName}`, 'application/pdf', 'quotation');
+      if (drv?.webViewLink) qObj.driveUrl = drv.webViewLink;
+    } catch (e) {
+      console.log('[quotations] Drive upload skipped:', e.message);
+    }
     await db.setting.update({ where: { key }, data: { value: JSON.stringify(qObj) } });
 
     await db.activity.create({
