@@ -171,10 +171,10 @@ function SearchableLeadSelect({ leads, value, onChange }) {
 
       {open && (
         <div
-          className="position-absolute start-0 end-0 mt-1 bg-white border rounded-3 shadow-lg"
-          style={{ zIndex: 1060, overflow: 'hidden' }}
+          className="position-absolute start-0 end-0 mt-1 bg-white border rounded-3"
+          style={{ zIndex: 2000, overflow: 'hidden', boxShadow: '0 12px 28px rgba(15, 23, 42, 0.16)', borderColor: '#cbd5e1' }}
         >
-          <div className="p-2 border-bottom bg-light">
+          <div className="p-2 border-bottom" style={{ background: '#f8fafc' }}>
             <div className="input-group input-group-sm">
               <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted" /></span>
               <input
@@ -192,7 +192,7 @@ function SearchableLeadSelect({ leads, value, onChange }) {
               )}
             </div>
           </div>
-          <div style={{ maxHeight: 250, overflowY: 'auto' }}>
+          <div style={{ maxHeight: 240, overflowY: 'auto' }}>
             {!filtered.length ? (
               <div className="p-3 text-center text-muted small">No matching leads found</div>
             ) : filtered.map((l) => {
@@ -202,10 +202,18 @@ function SearchableLeadSelect({ leads, value, onChange }) {
                   key={l.id}
                   type="button"
                   onClick={() => { onChange(l.id); setOpen(false); setSearch(''); }}
-                  className={`w-100 text-start border-0 px-3 py-2 d-flex align-items-center justify-content-between ${active ? 'bg-primary text-white' : 'bg-white text-dark'}`}
-                  style={{ cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                  className={`border-0 px-3 py-2 ${active ? 'bg-primary text-white' : 'bg-white text-dark'}`}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    borderBottom: '1px solid #f1f5f9',
+                  }}
                 >
-                  <div className="text-truncate pe-2">
+                  <div style={{ minWidth: 0, flex: 1, textAlign: 'left', paddingRight: 8 }}>
                     <div className="small fw-semibold text-truncate">{l.name || 'Unnamed Lead'}</div>
                     <div className={`text-truncate ${active ? 'text-white-50' : 'text-muted'}`} style={{ fontSize: 11 }}>
                       {[l.phone, l.email].filter(Boolean).join(' • ') || 'No contact info'}
@@ -410,7 +418,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
           <Pri i="send" disabled={!!busy} onClick={openComposeModal}>Send (Gmail + WhatsApp)</Pri>
         </PageHead>
 
-        <div className="card mb-3">
+        <div className="card mb-3" style={{ overflow: 'visible', position: 'relative', zIndex: 20 }}>
           <div className="card-body p-3">
             <div className="row g-2 align-items-end mb-2">
               <div className="col-12 col-md-4">
