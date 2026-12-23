@@ -123,7 +123,7 @@ function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previ
   if (previewMode) {
     const pages = paginateQuotationBlocks({ title, amount, leadName, html, plainText });
     return (
-      <div className="p-2 p-md-4 rounded-3 d-flex flex-column" style={{ background: '#1e293b', gap: 20 }}>
+      <div className="p-2 p-md-4 rounded-3" style={{ background: '#1e293b', display: 'flex', flexDirection: 'column', gap: 20 }}>
         {pages.map((blocks, pi) => (
           <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={pages.length}>
             <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', fontFamily: "'Helvetica Neue',Helvetica,Arial,sans-serif", fontSize: 13, lineHeight: 1.48, color: '#222222', zIndex: 1 }}>
@@ -150,8 +150,8 @@ function LetterheadSheet({ html, plainText, onEditorChange, onEditorReady, previ
 
   return (
     <div className="p-2 p-md-4 rounded-3" style={{ background: '#1e293b', overflowX: 'auto' }}>
-      <div className="mx-auto position-relative" style={{ maxWidth: 820 }}>
-        <div className="d-flex flex-column" style={{ gap: 20 }}>
+      <div className="mx-auto position-relative" style={{ maxWidth: 820, width: '100%' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {Array.from({ length: editPages }, (_, pi) => (
             <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={editPages}>
               <div style={{ flex: '1 1 auto' }} />
