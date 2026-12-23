@@ -32,18 +32,18 @@ export function DataTable({head,children}){
   const selCell=selI>=0?cells[selI]:null,actCell=actI>=0?cells[actI]:null,titleCell=titleI>=0?cells[titleI]:null;
   const rest=head.map((h,i)=>({h,c:cells[i],i})).filter(x=>x.i!==selI&&x.i!==actI&&x.i!==titleI&&x.c!=null);
   return <div key={row.key||idx} className={'card mb-0 border shadow-sm h-100'+(onClk?' crm-click':'')} onClick={onClk}>
-   <div className="card-body p-3 d-flex flex-column gap-2">
-    <div className="d-flex align-items-start justify-content-between gap-2">
-     <div className="d-flex align-items-start gap-2 min-width-0" style={{minWidth:0,flex:1}}>
-      {selCell&&<div className="pt-1 flex-shrink-0" onClick={e=>e.stopPropagation()}>{selCell.props?.children}</div>}
-      <div className="fw-semibold min-width-0" style={{minWidth:0,wordBreak:'break-word'}}>{titleCell?.props?.children}</div>
+   <div className="crm-dt-card-body">
+    <div className="crm-dt-card-head">
+     <div style={{display:'flex',alignItems:'flex-start',gap:8,minWidth:0,flex:1}}>
+      {selCell&&<div style={{paddingTop:2,flexShrink:0}} onClick={e=>e.stopPropagation()}>{selCell.props?.children}</div>}
+      <div className="fw-semibold" style={{minWidth:0,flex:1,wordBreak:'break-word'}}>{titleCell?.props?.children}</div>
      </div>
     </div>
-    {rest.length>0&&<div className="d-flex flex-column gap-1 pt-1 border-top">{rest.map(x=><div key={x.h} className="d-flex align-items-start justify-content-between gap-2 small">
-     <span className="text-muted flex-shrink-0">{x.h}</span>
+    {rest.length>0&&<div className="crm-dt-card-rows">{rest.map(x=><div key={x.h} className="crm-dt-card-row">
+     <span className="text-muted" style={{flexShrink:0}}>{x.h}</span>
      <span className="text-end" style={{minWidth:0,wordBreak:'break-word'}}>{x.c?.props?.children}</span>
     </div>)}</div>}
-    {actCell&&<div className="d-flex justify-content-end gap-2 pt-2 border-top mt-auto" onClick={e=>e.stopPropagation()}>{actCell.props?.children}</div>}
+    {actCell&&<div className="crm-dt-card-foot" onClick={e=>e.stopPropagation()}>{actCell.props?.children}</div>}
    </div>
   </div>;
  };
