@@ -80,16 +80,16 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
         <polyline points="154,110 154,442 126,472 18,708" fill="none" stroke="#dbeafe" strokeWidth="1.5" opacity="0.85" />
       </svg>
 
-      {/* Faint center StarChain watermark */}
-      <div style={{ position: 'absolute', top: '52%', left: '56%', transform: 'translate(-50%,-50%) scale(2.2)', opacity: 0.055, pointerEvents: 'none', userSelect: 'none' }}>
-        <StarChainVectorLogo size={1.1} />
-      </div>
+      {/* Faint center StarChain star-only watermark */}
+      <svg width="360" height="360" viewBox="0 0 200 200" fill="none" style={{ position: 'absolute', top: '54%', left: '66%', transform: 'translate(-50%,-50%)', opacity: 0.055, pointerEvents: 'none', userSelect: 'none' }} aria-hidden="true">
+        <polygon points="100,10 124,72 190,72 138,112 158,176 100,138 42,176 62,112 10,72 76,72" stroke="#4f46e5" strokeWidth="18" strokeLinejoin="round" fill="none" />
+      </svg>
 
       {children}
 
       {/* Bottom StarChain Labs Letterhead Footer (1:1 match to reference PDF) */}
-      <div className="position-relative" style={{ width: '100%', padding: '0 36px 32px', flexShrink: 0, zIndex: 1 }}>
-        <div className="bg-white border shadow-sm px-3 py-2" style={{ borderRadius: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 10.5, color: '#334155' }}>
+      <div className="position-relative" style={{ width: '100%', padding: '0 36px 34px', flexShrink: 0, zIndex: 1 }}>
+        <div className="bg-white border shadow-sm px-4 py-2" style={{ borderRadius: 22, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 10.5, color: '#334155' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 235 }}>
             <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-map-pin fs-13" /></span>
             <span style={{ lineHeight: 1.25 }}>Akriti Eco Business Park, 2nd Floor, S-17, Bhopal, Madhya Pradesh<br />Landmark: Near Apollo Sage Hospital</span>
