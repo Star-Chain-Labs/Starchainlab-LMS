@@ -49,7 +49,7 @@ export function DataTable({head,children}){
  };
  return <>
   <div className="card crm-dt-desktop"><div className="card-body p-0"><div className="table-responsive table-nowrap custom-table"><div className="ant-table-wrapper css-1odpy5d"><div className="ant-table css-1odpy5d"><div className="ant-table-container"><div className="ant-table-content"><table style={{tableLayout:'auto'}}><thead className="ant-table-thead"><tr>{head.map(h=><th key={h} className="ant-table-cell" scope="col">{h}</th>)}</tr></thead><tbody className="ant-table-tbody">{children}</tbody></table></div></div></div></div></div></div></div>
-  <div className="crm-dt-tablet"><div className="row g-2">{rows.map((r,i)=><div key={r.key||i} className="col-md-6">{renderCard(r,i)}</div>)}</div></div>
+  <div className="crm-dt-tablet">{rows.map((r,i)=>renderCard(r,i))}</div>
   <div className="crm-dt-mobile">{rows.map((r,i)=>renderCard(r,i))}</div>
  </>;
 }

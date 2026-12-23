@@ -8,7 +8,17 @@ export default function Integrations({crm}){
  const [rows,setRows]=useState(null),[res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[autoWa,setAutoWa]=useState(false),[waSes,setWaSes]=useState(null),[gm,setGm]=useState(null),[totp,setTotp]=useState(null),[totpCode,setTotpCode]=useState('');
  const [autoAi,setAutoAi]=useState(false),[sales,setSales]=useState({SALES_1:'',SALES_2:'',SALES_3:'',SALES_4:''}),[testNum,setTestNum]=useState(''),[testBz,setTestBz]=useState(false);
  const [winCfg,setWinCfg]=useState({callWindowStart:'10:00',callWindowEnd:'19:00',afterHoursWaTemplate:'hello_world',afterHoursWaLang:'en',afterHoursWaEnabled:true});
- const ld=async()=>{try{const [r,s,w,g,t]=await Promise.all([crm.api('/integrations'),crm.api('/settings').catch(()=>null),crm.api('/wa-web/session').catch(()=>({configured:false,offline:true})),crm.api('/gmail/messages?action=status').catch(()=>null),crm.api('/auth/totp').catch(()=>null)]);setRows(Array.isArray(r.integrations)?r.integrations:[]);setWaSes(w);setGm(g);setTotp(t);if(s){if('autoWaReply'in s)setAutoWa(!!s.autoWaReply);if('autoAiCallEnabled'in s)setAutoAi(!!s.autoAiCallEnabled);setSales({SALES_1:s.SALES_1||'',SALES_2:s.SALES_2||'',SALES_3:s.SALES_3||'',SALES_4:s.SALES_4||''});setWinCfg({callWindowStart:s.callWindowStart||'10:00',callWindowEnd:s.callWindowEnd||'19:00',afterHoursWaTemplate:s.afterHoursWaTemplate||'hello_world',afterHoursWaLang:s.afterHoursWaLang||'en',afterHoursWaEnabled:s.afterHoursWaEnabled!==false})}setE('')}catch(x){setE(x.msg||'Failed to load status')}};
+ const ld=async()=>{
+  try{
+   const [r,s,t]=await Promise.all([crm.api('/integrations'),crm.api('/settings').catch(()=>null),crm.api('/auth/totp').catch(()=>null)]);
+   setRows(Array.isArray(r.integrations)?r.integrations:[]);
+   setTotp(t);
+   if(s){if('autoWaReply'in s)setAutoWa(!!s.autoWaReply);if('autoAiCallEnabled'in s)setAutoAi(!!s.autoAiCallEnabled);setSales({SALES_1:s.SALES_1||'',SALES_2:s.SALES_2||'',SALES_3:s.SALES_3||'',SALES_4:s.SALES_4||''});setWinCfg({callWindowStart:s.callWindowStart||'10:00',callWindowEnd:s.callWindowEnd||'19:00',afterHoursWaTemplate:s.afterHoursWaTemplate||'hello_world',afterHoursWaLang:s.afterHoursWaLang||'en',afterHoursWaEnabled:s.afterHoursWaEnabled!==false})}
+   setE('');
+  }catch(x){setE(x.msg||'Failed to load status')}
+  crm.api('/wa-web/session').then(w=>setWaSes(w)).catch(()=>setWaSes({configured:false,offline:true}));
+  crm.api('/gmail/messages?action=status').then(g=>setGm(g)).catch(()=>setGm(null));
+ };
  const enableTotp=async()=>{if(totpCode.length!==6)return toast.error('Enter 6-digit code');setBz('totp');try{await crm.api('/auth/totp',{method:'POST',body:{action:'enable',code:totpCode}});setTotp({enabled:true});setTotpCode('');toast.success('Microsoft Authenticator enabled!')}catch(x){toast.error(x.msg||'Invalid code')}setBz('')};
  const disableTotp=async()=>{if(!window.confirm('Disable Microsoft Authenticator login?'))return;setBz('totp');try{await crm.api('/auth/totp',{method:'POST',body:{action:'disable'}});setTotp(await crm.api('/auth/totp').catch(()=>null));toast.success('Authenticator disabled')}catch(x){toast.error(x.msg||'Failed')}setBz('')};
  const actWaWeb=async(action,extra)=>{setBz('waweb_'+action);try{await crm.api('/wa-web/session',{method:'POST',body:{action,...extra}});const w=await crm.api('/wa-web/session').catch(()=>null);setWaSes(w);playSync();toast.success(action==='logout'?'WhatsApp Web disconnected':'WhatsApp Web setting updated')}catch(x){toast.error(x.msg||'Action failed')}setBz('')};
