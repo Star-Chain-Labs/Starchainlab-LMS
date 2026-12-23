@@ -438,7 +438,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
               </div>
               <div className="col-12 col-md-3">
                 <label className="form-label small fw-semibold mb-1">Quotation Value (₹) *</label>
-                <input type="number" min={0} className="form-control form-control-sm" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 250000" />
+                <input type="text" inputMode="numeric" className="form-control form-control-sm" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))} placeholder="e.g. 250000" />
               </div>
             </div>
 
