@@ -1,7 +1,8 @@
 import {after} from 'next/server';
 import {route} from '@/lib/server/auth';
-import {sessionOf,listChats,listContacts,listLabels,contactProfile} from '@/lib/server/waha';
+import {sessionOf,listChats,listContacts,listLabels,listMessages,contactProfile} from '@/lib/server/waha';
 import {aiSince,aiNightEnabled,handleIncoming,isAdminRole,isAdminNightIst} from '@/lib/server/wa-ai';
+import {buildBroadcastMatcher} from '@/lib/server/wa-broadcast';
 import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
@@ -20,7 +21,7 @@ export const GET=route(async({user,url})=>{
  const S=sessionOf(user.id),type=url.searchParams.get('type');
  if(type==='profile')return contactProfile(S,url.searchParams.get('chatId'));
  if(type!=='contacts'){
-  const [res,trashed,colorRow,groupRow,pinRow,unreadRow,seenRow,cRes,waLabels,leads]=await Promise.all([
+  const [res,trashed,colorRow,groupRow,pinRow,unreadRow,seenRow,cRes,waLabels,leads,isBcMsg]=await Promise.all([
    listChats(S).catch(e=>({chats:[],offline:true,error:e?.message||'WAHA unreachable'})),
    db.setting.findMany({where:{key:{startsWith:`trash:wa:${user.id}:`}},select:{key:true}}),
    db.setting.findUnique({where:{key:`wa:colors:${user.id}`},select:{value:true}}),
@@ -31,6 +32,7 @@ export const GET=route(async({user,url})=>{
    Promise.resolve().then(()=>getContactsCached(S)).catch(()=>({contacts:[]})),
    Promise.resolve().then(()=>getLabelsCached(S)).catch(()=>[]),
    db.lead.findMany({where:scope(user),select:{name:true,phone:true}}),
+   buildBroadcastMatcher(user.id).catch(()=>()=>false),
   ]);
   const hidden=new Set(trashed.map(t=>t.key.slice(`trash:wa:${user.id}:`.length)));
   let colors={},groups=[],pins=[],unreadMap={},seenMap={};
@@ -71,7 +73,21 @@ export const GET=route(async({user,url})=>{
   for(const l of leads){const p=last10(l.phone);if(p.length===10&&!isNumOnly(l.name))nameByPhone.set(p,l.name)}
   for(const c of cRes.contacts||[]){const p=last10(String(c.id).split('@')[0]);if(p.length===10&&!isNumOnly(c.name))nameByPhone.set(p,c.name)}
   const gNames=new Set([...groups.map(g=>String(g.name||'').trim().toLowerCase()),'waste','important','most important','follow-up','good / vip']);
-  let chats=(res.chats||[]).filter(c=>!hidden.has(c.id)&&!(/@g\.us$/.test(c.id)&&!c.last&&gNames.has(String(c.name||'').trim().toLowerCase()))).map(c=>{
+  const rawChats=(res.chats||[]).filter(c=>!hidden.has(c.id)&&!(/@g\.us$/.test(c.id)&&!c.last&&gNames.has(String(c.name||'').trim().toLowerCase())));
+  const bcTop=rawChats.filter(c=>c.lastFromMe&&isBcMsg({phone10:last10(String(c.id).split('@')[0]),body:c.last,at:c.at,out:true}));
+  const bcFix=new Map();
+  if(bcTop.length){
+   await Promise.allSettled(bcTop.slice(0,25).map(async c=>{
+    const p=last10(String(c.id).split('@')[0]);
+    const mr=await listMessages(S,c.id,15).catch(()=>null);
+    if(!mr?.messages)return;
+    const clean=mr.messages.filter(m=>!isBcMsg({phone10:p,msgId:m.id,body:m.body,at:m.at,out:m.out}));
+    bcFix.set(c.id,clean.length?clean[clean.length-1]:null);
+   }));
+  }
+  let chats=rawChats.filter(c=>!bcFix.has(c.id)||bcFix.get(c.id)!==null).map(c=>{
+   const prev=bcFix.get(c.id);
+   if(prev)c={...c,last:prev.body||(prev.media?`📎 ${prev.media.name||'Media'}`:''),at:prev.at,lastFromMe:!!prev.out};
    const p=last10(String(c.id).split('@')[0]);
    const prevAt=Number(seenMap[c.id])||0;
    if(c.at&&c.at>prevAt){

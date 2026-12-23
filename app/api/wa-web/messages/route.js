@@ -1,6 +1,7 @@
 import {route} from '@/lib/server/auth';
 import {sessionOf,listMessages,sendText,sendMedia,deleteMessage,reactMessage,phoneOf} from '@/lib/server/waha';
 import {pauseLead,clearUnread} from '@/lib/server/wa-ai';
+import {buildBroadcastMatcher} from '@/lib/server/wa-broadcast';
 import {db} from '@/lib/server/db';
 import {text,bad,now,last10} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
@@ -12,8 +13,11 @@ export const GET=route(async({user,url})=>{
  }
  const cid=String(url.searchParams.get('chatId')||'');
  const S=sessionOf(user.id);
- const [res,resolvedPhone]=await Promise.all([listMessages(S,cid),phoneOf(S,cid).catch(()=>''),clearUnread(user.id,[cid,last10(cid.split('@')[0])])]);
+ const [res,resolvedPhone,,isBcMsg]=await Promise.all([listMessages(S,cid),phoneOf(S,cid).catch(()=>''),clearUnread(user.id,[cid,last10(cid.split('@')[0])]),buildBroadcastMatcher(user.id)]);
  const p10=last10(resolvedPhone||cid.split('@')[0]);
+ if(Array.isArray(res?.messages)&&p10.length===10){
+  res.messages=res.messages.filter(m=>!isBcMsg({phone10:p10,msgId:m.id,body:m.body,at:m.at,out:m.out}));
+ }
  if(p10.length===10&&Array.isArray(res?.messages)){
   const waCalls=await db.call.findMany({where:{source:'wa_calling',clientNumber:p10},orderBy:{at:'asc'},take:30}).catch(()=>[]);
   if(waCalls.length){
