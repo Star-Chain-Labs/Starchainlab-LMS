@@ -19,26 +19,26 @@ export const GET = route(async ({ user }) => {
   return { broadcasts };
 });
 
+const parseMembers = (rawMembers) => {
+  const seen = new Set();
+  const members = [];
+  for (const m of Array.isArray(rawMembers) ? rawMembers : []) {
+    const p = last10(m?.phone || m?.id || '');
+    if (p.length !== 10 || seen.has(p)) continue;
+    seen.add(p);
+    members.push({ id: String(m?.id || `91${p}@c.us`), phone: p, name: String(m?.name || p).slice(0, 80) });
+  }
+  if (!members.length) throw bad('Select at least 1 contact');
+  if (members.length > MAX_BC_MEMBERS) throw bad(`Max ${MAX_BC_MEMBERS} contacts per broadcast to prevent WhatsApp ban`);
+  return members;
+};
+
 export const POST = route(async ({ user, body }) => {
   const action = String(body.action || '');
   const list = await loadBroadcasts(user.id);
 
   if (action === 'create') {
-    const rawMembers = Array.isArray(body.members) ? body.members : [];
-    const seen = new Set();
-    const members = [];
-    for (const m of rawMembers) {
-      const p = last10(m?.phone || m?.id || '');
-      if (p.length !== 10 || seen.has(p)) continue;
-      seen.add(p);
-      members.push({
-        id: String(m?.id || `91${p}@c.us`),
-        phone: p,
-        name: String(m?.name || p).slice(0, 80),
-      });
-    }
-    if (!members.length) throw bad('Select at least 1 contact');
-    if (members.length > MAX_BC_MEMBERS) throw bad(`Max ${MAX_BC_MEMBERS} contacts per broadcast to prevent WhatsApp ban`);
+    const members = parseMembers(body.members);
     const name = String(body.name || '').trim().slice(0, 80) || `Broadcast (${members.length})`;
     const bc = {
       id: uid('bc_'),
@@ -52,6 +52,20 @@ export const POST = route(async ({ user, body }) => {
     const next = [bc, ...list];
     await saveBroadcasts(user.id, next);
     return { ok: true, broadcast: bc, broadcasts: next };
+  }
+
+  if (action === 'update') {
+    const id = String(body.id || '');
+    const bc = list.find((b) => b.id === id);
+    if (!bc) throw bad('Broadcast not found');
+    const members = parseMembers(body.members);
+    bc.members = members;
+    const customName = String(body.name || '').trim().slice(0, 80);
+    if (customName && !/^Broadcast \(\d+\)$/.test(customName)) bc.name = customName;
+    else bc.name = `Broadcast (${members.length})`;
+    if (!Array.isArray(bc.messages) || !bc.messages.length) bc.last = `${members.length} recipients`;
+    await saveBroadcasts(user.id, list);
+    return { ok: true, broadcast: bc, broadcasts: list };
   }
 
   if (action === 'delete') {
