@@ -1,5 +1,7 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {crmCache} from '../lib/waCache';
 import {playToggle,playDelete} from '../lib/sound';
 import {toast} from '../lib/toast';
 import {Modal,Badge,Empty,Field,PageHead,PageSkeleton,Pri,Avatar,DataTable,Tr,Td} from './ui';
@@ -12,15 +14,16 @@ function UserForm({crm,u,onClose,onDone}){
    <Field l="Email *"><input className="form-control" type="email" value={f.email} onChange={s('email')}/></Field>
    <Field l="Password * (minimum 8 characters)"><input className="form-control" type="text" value={f.password} onChange={s('password')}/></Field>
    <Field l="Role"><select className="form-select" value={f.role} onChange={s('role')}><option value="sales">Sales</option><option value="admin">Admin</option></select></Field></>}
-  {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save</button></Modal>}
+  {(e||uErr?.msg)&&<p className="text-danger fw-medium">{e||uErr?.msg}</p>}<button className="btn btn-primary" onClick={go}>Save</button></Modal>}
 export default function Users({crm}){
- const [rows,setRows]=useState(null),[nw,setNw]=useState(false),[rp,setRp]=useState(null),[e,setE]=useState('');
- const ld=async()=>{try{setRows((await crm.api('/users')).users);setE('')}catch(x){setE(x.msg||'Failed to load users')}};
- useEffect(()=>{ld()},[]);
+ const [nw,setNw]=useState(false),[rp,setRp]=useState(null),[e,setE]=useState('');
+ const {data:uRes,error:uErr,refetch}=useQuery({queryKey:['users'],queryFn:()=>crm.api('/users')},crmCache);
+ const rows=uRes?.users||null;
+ const ld=()=>refetch();
  const done=()=>{setNw(false);setRp(null);ld();crm.refresh()};
  const tog=async u=>{try{await crm.api('/users/'+u.id,{method:'PATCH',body:{active:!u.active}});playToggle(!u.active);toast.success(`${u.name} ${u.active?'deactivated':'activated'}`);done()}catch(x){setE(x.msg);toast.error(x.msg||'Failed to update user')}};
  const del=async u=>{if(!window.confirm(`Delete user "${u.name}" (${u.email})?`))return;try{await crm.api('/users/'+u.id,{method:'DELETE'});playDelete();toast.success(`${u.name} deleted`);done()}catch(x){const m=x.msg||'Failed to delete user';setE(m);toast.error(m)}};
  return <><PageHead title="Users" count={rows?.length}><Pri i="user-plus" onClick={()=>setNw(true)}>Add User</Pri></PageHead>
-  {e&&<p className="text-danger fw-medium">{e}</p>}
+  {(e||uErr?.msg)&&<p className="text-danger fw-medium">{e||uErr?.msg}</p>}
   {rows?(rows.length?<DataTable head={['User','Email','Role','Status','Action']}>{rows.map(u=><Tr key={u.id}><Td><span className="d-flex align-items-center"><Avatar n={u.name}/>{u.name}</span></Td><Td>{u.email}</Td><Td><span className={'badge badge-soft-'+(u.role==='admin'?'primary':'info')}>{u.role}</span></Td><Td><span className={'badge badge-soft-'+(u.active?'success':'danger')}>{u.active?'Active':'Inactive'}</span></Td><Td><div className="d-flex gap-2"><button className="btn btn-sm btn-outline-light shadow" onClick={()=>setRp(u)}>Reset password</button><button data-sound="none" className="btn btn-sm btn-outline-light shadow" disabled={u.id===crm.me?.id} onClick={()=>tog(u)}>{u.active?'Deactivate':'Activate'}</button><button type="button" data-sound="none" className="btn btn-sm btn-outline-danger" disabled={u.id===crm.me?.id} onClick={()=>del(u)} title="Delete user" aria-label={`Delete ${u.name}`}><i className="ti ti-trash"/></button></div></Td></Tr>)}</DataTable>:<div className="card"><Empty t="No users found."/></div>):<PageSkeleton/>}
   {nw&&<UserForm crm={crm} onClose={()=>setNw(false)} onDone={done}/>}{rp&&<UserForm crm={crm} u={rp} onClose={()=>setRp(null)} onDone={done}/>}</>}

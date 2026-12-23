@@ -1,23 +1,27 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {crmCache} from '../lib/waCache';
 import {playSync} from '../lib/sound';
 import {toast} from '../lib/toast';
 import {PageHead,PageSkeleton,Btn} from './ui';
 import BusinessCatalogModal from './BusinessCatalogModal';
 export default function Integrations({crm}){
- const [rows,setRows]=useState(null),[res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[autoWa,setAutoWa]=useState(false),[waSes,setWaSes]=useState(null),[gm,setGm]=useState(null),[totp,setTotp]=useState(null),[totpCode,setTotpCode]=useState('');
+ const [res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[autoWa,setAutoWa]=useState(false),[waSes,setWaSes]=useState(null),[gm,setGm]=useState(null),[totpCode,setTotpCode]=useState('');
  const [autoAi,setAutoAi]=useState(false),[sales,setSales]=useState({SALES_1:'',SALES_2:'',SALES_3:'',SALES_4:''}),[testNum,setTestNum]=useState(''),[testBz,setTestBz]=useState(false);
  const [winCfg,setWinCfg]=useState({callWindowStart:'10:00',callWindowEnd:'19:00',afterHoursWaTemplate:'hello_world',afterHoursWaLang:'en',afterHoursWaEnabled:true});
+ const {data:intRes,error:intErr}=useQuery({queryKey:['integrations'],queryFn:()=>crm.api('/integrations')},crmCache);
+ const {data:s}=useQuery({queryKey:['settings'],queryFn:()=>crm.api('/settings')},crmCache);
+ const {data:totpData,refetch:refetchTotp}=useQuery({queryKey:['totp'],queryFn:()=>crm.api('/auth/totp')},crmCache);
+ const [totpOverride,setTotpOverride]=useState(null);
+ const rows=Array.isArray(intRes?.integrations)?intRes.integrations:null;
+ const totp=totpOverride!==null?totpOverride:totpData||null;
+ const setTotp=v=>setTotpOverride(v);
+ useEffect(()=>{if(!s)return;if('autoWaReply'in s)setAutoWa(!!s.autoWaReply);if('autoAiCallEnabled'in s)setAutoAi(!!s.autoAiCallEnabled);setSales({SALES_1:s.SALES_1||'',SALES_2:s.SALES_2||'',SALES_3:s.SALES_3||'',SALES_4:s.SALES_4||''});setWinCfg({callWindowStart:s.callWindowStart||'10:00',callWindowEnd:s.callWindowEnd||'19:00',afterHoursWaTemplate:s.afterHoursWaTemplate||'hello_world',afterHoursWaLang:s.afterHoursWaLang||'en',afterHoursWaEnabled:s.afterHoursWaEnabled!==false})},[s]);
  const ld=async()=>{
-  try{
-   const [r,s,t]=await Promise.all([crm.api('/integrations'),crm.api('/settings').catch(()=>null),crm.api('/auth/totp').catch(()=>null)]);
-   setRows(Array.isArray(r.integrations)?r.integrations:[]);
-   setTotp(t);
-   if(s){if('autoWaReply'in s)setAutoWa(!!s.autoWaReply);if('autoAiCallEnabled'in s)setAutoAi(!!s.autoAiCallEnabled);setSales({SALES_1:s.SALES_1||'',SALES_2:s.SALES_2||'',SALES_3:s.SALES_3||'',SALES_4:s.SALES_4||''});setWinCfg({callWindowStart:s.callWindowStart||'10:00',callWindowEnd:s.callWindowEnd||'19:00',afterHoursWaTemplate:s.afterHoursWaTemplate||'hello_world',afterHoursWaLang:s.afterHoursWaLang||'en',afterHoursWaEnabled:s.afterHoursWaEnabled!==false})}
-   setE('');
-  }catch(x){setE(x.msg||'Failed to load status')}
   crm.api('/wa-web/session').then(w=>setWaSes(w)).catch(()=>setWaSes({configured:false,offline:true}));
   crm.api('/gmail/messages?action=status').then(g=>setGm(g)).catch(()=>setGm(null));
+  refetchTotp();
  };
  const enableTotp=async()=>{if(totpCode.length!==6)return toast.error('Enter 6-digit code');setBz('totp');try{await crm.api('/auth/totp',{method:'POST',body:{action:'enable',code:totpCode}});setTotp({enabled:true});setTotpCode('');toast.success('Microsoft Authenticator enabled!')}catch(x){toast.error(x.msg||'Invalid code')}setBz('')};
  const disableTotp=async()=>{if(!window.confirm('Disable Microsoft Authenticator login?'))return;setBz('totp');try{await crm.api('/auth/totp',{method:'POST',body:{action:'disable'}});setTotp(await crm.api('/auth/totp').catch(()=>null));toast.success('Authenticator disabled')}catch(x){toast.error(x.msg||'Failed')}setBz('')};
@@ -29,7 +33,7 @@ export default function Integrations({crm}){
  const test=async k=>{setBz('t'+k);try{const r=await crm.api('/integrations/test',{method:'POST',body:{key:k}});setRes(o=>({...o,[k]:r}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Test failed'}}))}setBz('')};
  const run=async(k,t)=>{setBz('r'+k);try{const r=await crm.api('/admin/run',{method:'POST',body:{task:t}});const o=r[t];if(o?.ok!==false){playSync();crm.refresh?.()}setRes(x=>({...x,[k]:o?.ok===false?{ok:false,error:o.error}:{ok:true,detail:'Sync: '+JSON.stringify(o).slice(0,160)}}))}catch(x){setRes(o=>({...o,[k]:{ok:false,error:x.msg||'Sync failed'}}))}setBz('')};
  const origin=typeof window!=='undefined'?window.location.origin:'';
- return <><PageHead title="Integrations"><Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn></PageHead>{e&&<p className="text-danger fw-medium">{e}</p>}
+ return <><PageHead title="Integrations"><Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn></PageHead>{(e||intErr?.msg)&&<p className="text-danger fw-medium">{e||intErr?.msg}</p>}
   {!rows?<PageSkeleton/>:<div className="row g-3">{waSes&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body" style={{display:'flex',flexDirection:'column',justifyContent:'space-between',gap:16}}>
   <div>
    <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">WhatsApp Web (WAHA)</h5><span className={'badge badge-soft-'+(waSes.status==='WORKING'?'success':'warning')}>{waSes.status==='WORKING'?'Connected':waSes.offline?'Server unreachable':waSes.configured?'Not linked':'Not configured'}</span></div>

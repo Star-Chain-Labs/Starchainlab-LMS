@@ -1,13 +1,15 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {crmCache} from '../lib/waCache';
 import {playSync} from '../lib/sound';
 import {PageHead,PageSkeleton,Empty,Btn,DataTable,Tr,Td} from './ui';
 const money=(n,c)=>n==null?'—':new Intl.NumberFormat('en-IN',{style:'currency',currency:c||'INR',maximumFractionDigits:0}).format(n);
 export default function AdReport({crm}){
- const [d,setD]=useState(null),[e,setE]=useState(''),[open,setOpen]=useState({}),[bz,setBz]=useState(false);
- const ld=async()=>{try{setD(await crm.api('/ad-report'));setE('')}catch(x){setE(x.msg||'Failed to load report')}};
- useEffect(()=>{ld()},[]);
- const sync=async()=>{setBz(true);setE('');try{const r=await crm.api('/admin/run',{method:'POST',body:{task:'meta'}});if(r.meta?.ok===false)setE(r.meta.error);else playSync();await ld()}catch(x){setE(x.msg||'Sync failed')}setBz(false)};
+ const [open,setOpen]=useState({}),[bz,setBz]=useState(false),[syncErr,setSyncErr]=useState('');
+ const {data:d,error:qErr,refetch}=useQuery({queryKey:['ad-report'],queryFn:()=>crm.api('/ad-report')},crmCache);
+ const e=syncErr||qErr?.msg||'';
+ const sync=async()=>{setBz(true);setSyncErr('');try{const r=await crm.api('/admin/run',{method:'POST',body:{task:'meta'}});if(r.meta?.ok===false)setSyncErr(r.meta.error);else playSync();await refetch()}catch(x){setSyncErr(x.msg||'Sync failed')}setBz(false)};
  const c=d?.currency,T=d?.totals;
  return <><PageHead title="Ad Report"><Btn i="refresh" disabled={bz} onClick={sync}>{bz?'Syncing…':'Sync from Meta'}</Btn></PageHead>
   {e&&<div className="alert alert-warning">{e}</div>}

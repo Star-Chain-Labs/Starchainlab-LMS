@@ -1,5 +1,7 @@
 'use client';
-import {useCallback,useEffect,useState} from 'react';
+import {useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {crmCache} from '../lib/waCache';
 import {inr} from '../lib/store';
 import {toast} from '../lib/toast';
 import {PageHead,PageSkeleton,Empty,DataTable,Tr,Td,Badge,Avatar} from './ui';
@@ -7,9 +9,9 @@ import {PageHead,PageSkeleton,Empty,DataTable,Tr,Td,Badge,Avatar} from './ui';
 const when=a=>a?new Date(a).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 
 export default function Trash({crm}){
- const [tab,setTab]=useState('leads'),[data,setData]=useState(null),[bz,setBz]=useState('');
- const ld=useCallback(async()=>{try{setData(await crm.api('/trash'))}catch(e){toast.error(e.msg||'Failed to load trash')}},[]);
- useEffect(()=>{ld()},[ld]);
+ const [tab,setTab]=useState('leads'),[bz,setBz]=useState('');
+ const {data,refetch}=useQuery({queryKey:['trash'],queryFn:()=>crm.api('/trash')},crmCache);
+ const ld=()=>refetch();
 
  const act=async(type,id,action)=>{
   setBz(type+'_'+id);
