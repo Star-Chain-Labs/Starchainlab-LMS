@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { crmCache } from '../lib/waCache';
 import { inr } from '../lib/store';
@@ -45,7 +45,6 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
         </svg>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', position: 'relative', zIndex: 1 }}>
           <StarChainVectorLogo size={1.1} />
-          {totalPages > 0 && <span className="badge badge-soft-secondary mt-3">Page {pageNum} / {totalPages}</span>}
         </div>
       </div>
 
@@ -113,6 +112,112 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
           )))}
         </svg>
       </div>
+    </div>
+  );
+}
+
+function SearchableLeadSelect({ leads, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const wrapRef = useRef(null);
+  const inputRef = useRef(null);
+  const selected = leads.find((l) => l.id === value);
+
+  useEffect(() => {
+    if (!open) return;
+    setTimeout(() => inputRef.current?.focus(), 20);
+    const onDoc = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return leads.slice(0, 80);
+    return leads.filter((l) =>
+      `${l.name || ''} ${l.phone || ''} ${l.email || ''}`.toLowerCase().includes(q)
+    ).slice(0, 80);
+  }, [leads, search]);
+
+  return (
+    <div ref={wrapRef} className="position-relative">
+      <button
+        type="button"
+        className="form-control form-control-sm d-flex align-items-center justify-content-between text-start bg-white"
+        style={{ minHeight: 32, cursor: 'pointer' }}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className={`text-truncate ${selected ? 'fw-semibold text-dark' : 'text-muted'}`}>
+          {selected ? `${selected.name}${selected.phone ? ` (${selected.phone})` : ''}` : '— Choose Lead —'}
+        </span>
+        <span className="d-inline-flex align-items-center gap-1 ms-2 flex-shrink-0">
+          {selected && (
+            <i
+              className="ti ti-x text-muted"
+              title="Clear selection"
+              onClick={(e) => { e.stopPropagation(); onChange(''); setOpen(false); }}
+            />
+          )}
+          <i className={`ti ti-chevron-${open ? 'up' : 'down'} text-muted`} />
+        </span>
+      </button>
+
+      {open && (
+        <div
+          className="position-absolute start-0 end-0 mt-1 bg-white border rounded-3 shadow-lg"
+          style={{ zIndex: 1060, overflow: 'hidden' }}
+        >
+          <div className="p-2 border-bottom bg-light">
+            <div className="input-group input-group-sm">
+              <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted" /></span>
+              <input
+                ref={inputRef}
+                type="text"
+                className="form-control border-start-0"
+                placeholder="Search lead by name, phone, email..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setSearch('')}>
+                  <i className="ti ti-x" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div style={{ maxHeight: 250, overflowY: 'auto' }}>
+            {!filtered.length ? (
+              <div className="p-3 text-center text-muted small">No matching leads found</div>
+            ) : filtered.map((l) => {
+              const active = l.id === value;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => { onChange(l.id); setOpen(false); setSearch(''); }}
+                  className={`w-100 text-start border-0 px-3 py-2 d-flex align-items-center justify-content-between ${active ? 'bg-primary text-white' : 'bg-white text-dark'}`}
+                  style={{ cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                >
+                  <div className="text-truncate pe-2">
+                    <div className="small fw-semibold text-truncate">{l.name || 'Unnamed Lead'}</div>
+                    <div className={`text-truncate ${active ? 'text-white-50' : 'text-muted'}`} style={{ fontSize: 11 }}>
+                      {[l.phone, l.email].filter(Boolean).join(' • ') || 'No contact info'}
+                    </div>
+                  </div>
+                  {active && <i className="ti ti-check flex-shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -339,10 +444,7 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
             <div className="row g-2 align-items-end mb-2">
               <div className="col-12 col-md-4">
                 <label className="form-label small fw-semibold mb-1">Select Lead *</label>
-                <select className="form-select form-select-sm" value={leadId} onChange={(e) => setLeadId(e.target.value)}>
-                  <option value="">— Choose Lead —</option>
-                  {leads.map((l) => <option key={l.id} value={l.id}>{l.name} ({l.phone})</option>)}
-                </select>
+                <SearchableLeadSelect leads={leads} value={leadId} onChange={setLeadId} />
               </div>
               <div className="col-12 col-md-5">
                 <label className="form-label small fw-semibold mb-1">Quotation Title</label>
