@@ -495,6 +495,7 @@ function finalizeActiveCall(reason = 'ended') {
   if (ctx.maxTimer) clearTimeout(ctx.maxTimer);
   stopUplinkLoop();
   try { engine?.endCall(0, true); } catch {}
+  try { relay?.closeAll?.(); } catch {}
   activeCall = null;
   log(`Call ended (${ctx.callId}): ${reason}`);
 
@@ -586,6 +587,8 @@ async function startCallingSession() {
                       const parsed = JSON.parse(eventData);
                       const info = parsed.call_info ?? parsed.callInfo ?? {};
                       const st = Number(info.call_state ?? info.callState ?? 0);
+                      const evCid = String(info.call_id ?? info.callId ?? '');
+                      if (evCid && activeCall && evCid !== activeCall.callId) return;
                       if (st === CallState.PreacceptReceived && activeCall) {
                         activeCall.status = 'ringing';
                         log(`Call ringing (${activeCall.callId})`);
@@ -595,16 +598,23 @@ async function startCallingSession() {
                         activeCall.status = 'connected';
                         if (!activeCall.answeredAt) activeCall.answeredAt = new Date();
                         log(`Call connected (${activeCall.callId})`);
+                        if (!uplinkTimer && engine) {
+                          if (!capturePtr) capturePtr = engine.malloc(captureFramesPerChunk * captureChannels * Float32Array.BYTES_PER_ELEMENT);
+                          startUplinkLoop();
+                        }
                         const wsSet = callWsClients.get(activeCall.callId);
                         if (wsSet) for (const ws of wsSet) try { ws.send(JSON.stringify({ type: 'call_state', state: 'connected' })); } catch {}
                         void getConsentPcm().then(pcm => { if (pcm && activeCall) enqueueUplinkPcm(pcm); });
-                      } else if (st === CallState.Idle || st === CallState.Ending) {
+                      } else if (st === CallState.Ending && activeCall) {
+                        finalizeActiveCall('ended');
+                      } else if (st === CallState.Idle && activeCall && (activeCall.status !== 'calling' || Date.now() - activeCall.startedAt.getTime() > 2500)) {
                         finalizeActiveCall('ended');
                       }
                     } catch {}
                   } else if (eventType === 156 && eventData) {
                     try { relay?.updateRelayList(JSON.parse(eventData)); } catch {}
-                  } else if (eventType === 2) {
+                  } else if (eventType === 2 && activeCall) {
+                    log(`Call eventType=2 (remote_end) for ${activeCall.callId}`, eventData ? String(eventData).slice(0, 180) : '');
                     finalizeActiveCall('remote_end');
                   }
                 },
@@ -614,9 +624,16 @@ async function startCallingSession() {
                   captureSampleRate = cfg.sampleRate || 16000;
                   captureChannels = cfg.channels || 1;
                   captureFramesPerChunk = cfg.framesPerChunk || 320;
+                  if (capturePtr) { try { engine.free(capturePtr); } catch {} capturePtr = 0; }
                   capturePtr = engine.malloc(captureFramesPerChunk * captureChannels * Float32Array.BYTES_PER_ELEMENT);
+                  if (activeCall && !uplinkTimer) startUplinkLoop();
                 },
-                onAudioCaptureStart: () => startUplinkLoop(),
+                onAudioCaptureStart: () => {
+                  if (engine && !capturePtr) {
+                    capturePtr = engine.malloc(captureFramesPerChunk * captureChannels * Float32Array.BYTES_PER_ELEMENT);
+                  }
+                  startUplinkLoop();
+                },
                 onAudioCaptureStop: () => stopUplinkLoop(),
                 onAudioPlaybackData: (pcm) => {
                   if (!activeCall || !pcm?.length) return;
@@ -722,8 +739,10 @@ async function startCallingSession() {
               signaling?.processIncomingCall(node, engine, activeCall?.callId ?? '');
               const childTag = Array.isArray(node?.content) ? node.content[0]?.tag : '';
               const callIdAttr = Array.isArray(node?.content) ? node.content[0]?.attrs?.['call-id'] : '';
+              const termReason = Array.isArray(node?.content) ? node.content[0]?.attrs?.reason || '' : '';
               if (activeCall && (childTag === 'terminate' || childTag === 'reject') && (!callIdAttr || callIdAttr === activeCall.callId)) {
-                finalizeActiveCall('remote_end');
+                log(`CB:call ${childTag} (${termReason || 'no_reason'}) for ${activeCall.callId}`);
+                finalizeActiveCall(childTag === 'reject' ? 'rejected' : 'remote_end');
               }
             });
             sock.ws.on('CB:receipt', node => {
@@ -1009,6 +1028,9 @@ wss.on('connection', (ws, req) => {
   if (!callWsClients.has(callId)) callWsClients.set(callId, new Set());
   callWsClients.get(callId).add(ws);
   ws.send(JSON.stringify({ type: 'call_state', state: activeCall.status }));
+  const pingIv = setInterval(() => {
+    if (ws.readyState === WebSocket.OPEN) try { ws.ping(); } catch {}
+  }, 15000);
 
   ws.on('message', (data, isBinary) => {
     if (!isBinary || !activeCall || activeCall.callId !== callId) return;
@@ -1021,6 +1043,7 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
+    clearInterval(pingIv);
     callWsClients.get(callId)?.delete(ws);
   });
 });
