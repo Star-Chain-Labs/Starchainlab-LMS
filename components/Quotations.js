@@ -89,25 +89,25 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
       {children}
 
       {/* Bottom StarChain Labs Letterhead Footer (1:1 match to reference PDF) */}
-      <div className="position-relative" style={{ width: '100%', padding: '0 36px 34px', flexShrink: 0, zIndex: 1 }}>
-        <div className="bg-white border shadow-sm px-4 py-2" style={{ borderRadius: 22, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 10.5, color: '#334155' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 235 }}>
-            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-map-pin fs-13" /></span>
-            <span style={{ lineHeight: 1.25 }}>Akriti Eco Business Park, 2nd Floor, S-17, Bhopal, Madhya Pradesh<br />Landmark: Near Apollo Sage Hospital</span>
+      <div className="position-relative" style={{ width: '100%', padding: '0 32px 34px', flexShrink: 0, zIndex: 1 }}>
+        <div className="bg-white border shadow-sm" style={{ borderRadius: 22, padding: '10px 18px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 10, color: '#334155' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 215 }}>
+            <span className="rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: 28, height: 28, minWidth: 28, minHeight: 28, flexShrink: 0, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-map-pin" style={{ color: '#ffffff', fontSize: 14 }} /></span>
+            <span style={{ lineHeight: 1.25 }}>Akriti Eco Business Park,<br />2nd Floor, S-17, Bhopal, Madhya Pradesh<br />Landmark: Near Apollo Sage Hospital</span>
           </div>
-          <div style={{ width: 1, height: 30, background: '#cbd5e1' }} className="d-none d-md-block" />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-phone fs-13" /></span>
+          <div style={{ width: 1, height: 28, background: '#94a3b8', flexShrink: 0 }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap' }}>
+            <span className="rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: 28, height: 28, minWidth: 28, minHeight: 28, flexShrink: 0, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-phone" style={{ color: '#ffffff', fontSize: 14 }} /></span>
             <span>+91 7974653513</span>
           </div>
-          <div style={{ width: 1, height: 30, background: '#cbd5e1' }} className="d-none d-md-block" />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-mail fs-13" /></span>
+          <div style={{ width: 1, height: 28, background: '#94a3b8', flexShrink: 0 }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap' }}>
+            <span className="rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: 28, height: 28, minWidth: 28, minHeight: 28, flexShrink: 0, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-mail" style={{ color: '#ffffff', fontSize: 14 }} /></span>
             <span>info@starchainlabs.com</span>
           </div>
-          <div style={{ width: 1, height: 30, background: '#cbd5e1' }} className="d-none d-md-block" />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <span className="rounded-circle text-white d-inline-flex align-items-center justify-content-center flex-shrink-0" style={{ width: 26, height: 26, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-world fs-13" /></span>
+          <div style={{ width: 1, height: 28, background: '#94a3b8', flexShrink: 0 }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, whiteSpace: 'nowrap' }}>
+            <span className="rounded-circle d-inline-flex align-items-center justify-content-center" style={{ width: 28, height: 28, minWidth: 28, minHeight: 28, flexShrink: 0, background: 'linear-gradient(135deg,#3b1d8a,#2563eb)' }}><i className="ti ti-world" style={{ color: '#ffffff', fontSize: 14 }} /></span>
             <span>www.starchainlabs.com</span>
           </div>
         </div>
