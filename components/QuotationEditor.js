@@ -1,0 +1,139 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Underline from '@tiptap/extension-underline';
+import TextAlign from '@tiptap/extension-text-align';
+import { Table } from '@tiptap/extension-table';
+import { TableRow } from '@tiptap/extension-table-row';
+import { TableCell } from '@tiptap/extension-table-cell';
+import { TableHeader } from '@tiptap/extension-table-header';
+
+export default function QuotationEditor({ value, onChange, onReady, toolbarExtra }) {
+  const [pageCount, setPageCount] = useState(1);
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: [
+      StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+      Underline,
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      Table.configure({ resizable: false }),
+      TableRow,
+      TableHeader,
+      TableCell,
+    ],
+    content: value || '',
+    editorProps: {
+      attributes: {
+        class: 'sc-quot-prose',
+        style: 'outline:none;min-height:840px;font-size:14.5px;line-height:1.65;color:#1e293b;word-break:break-word;',
+      },
+    },
+    onUpdate: ({ editor: ed }) => {
+      onChange?.(ed.getHTML(), ed.getText());
+      const el = ed.view?.dom;
+      if (el) setPageCount(Math.max(1, Math.ceil(el.scrollHeight / 860)));
+    },
+  });
+
+  useEffect(() => {
+    if (!editor) return;
+    onReady?.(editor);
+    const el = editor.view?.dom;
+    if (el) setPageCount(Math.max(1, Math.ceil(el.scrollHeight / 860)));
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor) return;
+    if (typeof value === 'string' && value !== editor.getHTML()) {
+      editor.commands.setContent(value || '', false);
+      setTimeout(() => {
+        const el = editor.view?.dom;
+        if (el) setPageCount(Math.max(1, Math.ceil(el.scrollHeight / 860)));
+      }, 30);
+    }
+  }, [value, editor]);
+
+  const btn = (active, onClick, label, title) => (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={`btn btn-sm py-0 px-2 ${active ? 'btn-primary' : 'btn-outline-secondary'}`}
+      style={{ minHeight: 28, fontSize: 12 }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div>
+      {editor && (
+        <div className="d-flex align-items-center gap-1 flex-wrap mb-3 p-2 rounded border bg-white shadow-sm">
+          {btn(false, () => editor.chain().focus().undo().run(), '↶', 'Undo')}
+          {btn(false, () => editor.chain().focus().redo().run(), '↷', 'Redo')}
+          <span className="vr mx-1" />
+          {btn(editor.isActive('paragraph'), () => editor.chain().focus().setParagraph().run(), 'Normal', 'Normal Text')}
+          {btn(editor.isActive('heading', { level: 1 }), () => editor.chain().focus().toggleHeading({ level: 1 }).run(), 'H1', 'Heading 1')}
+          {btn(editor.isActive('heading', { level: 2 }), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), 'H2', 'Heading 2')}
+          {btn(editor.isActive('heading', { level: 3 }), () => editor.chain().focus().toggleHeading({ level: 3 }).run(), 'H3', 'Heading 3')}
+          <span className="vr mx-1" />
+          {btn(editor.isActive('bold'), () => editor.chain().focus().toggleBold().run(), <b>B</b>, 'Bold')}
+          {btn(editor.isActive('italic'), () => editor.chain().focus().toggleItalic().run(), <i>I</i>, 'Italic')}
+          {btn(editor.isActive('underline'), () => editor.chain().focus().toggleUnderline().run(), <u>U</u>, 'Underline')}
+          {btn(editor.isActive('strike'), () => editor.chain().focus().toggleStrike().run(), <s>S</s>, 'Strikethrough')}
+          <span className="vr mx-1" />
+          {btn(editor.isActive('bulletList'), () => editor.chain().focus().toggleBulletList().run(), '• List', 'Bullet List')}
+          {btn(editor.isActive('orderedList'), () => editor.chain().focus().toggleOrderedList().run(), '1. List', 'Numbered List')}
+          <span className="vr mx-1" />
+          {btn(editor.isActive({ textAlign: 'left' }), () => editor.chain().focus().setTextAlign('left').run(), 'Left', 'Align Left')}
+          {btn(editor.isActive({ textAlign: 'center' }), () => editor.chain().focus().setTextAlign('center').run(), 'Center', 'Align Center')}
+          {btn(editor.isActive({ textAlign: 'right' }), () => editor.chain().focus().setTextAlign('right').run(), 'Right', 'Align Right')}
+          <span className="vr mx-1" />
+          {btn(false, () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), 'Table', 'Insert 3x3 Table')}
+          {btn(false, () => editor.chain().focus().unsetAllMarks().clearNodes().run(), 'Clear', 'Clear Formatting')}
+          <span className="badge badge-soft-info ms-1">~{pageCount} {pageCount === 1 ? 'Page' : 'Pages'}</span>
+          {toolbarExtra}
+        </div>
+      )}
+
+      <div className="position-relative">
+        <EditorContent editor={editor} />
+        {pageCount > 1 && Array.from({ length: pageCount - 1 }, (_, i) => (
+          <div
+            key={i}
+            style={{
+              position: 'absolute',
+              left: -54,
+              right: -54,
+              top: (i + 1) * 860,
+              pointerEvents: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              zIndex: 5,
+            }}
+          >
+            <div style={{ flex: 1, borderTop: '2px dashed #94a3b8' }} />
+            <span className="badge bg-primary text-white shadow-sm" style={{ fontSize: 10 }}>Page {i + 2} Starts</span>
+            <div style={{ flex: 1, borderTop: '2px dashed #94a3b8' }} />
+          </div>
+        ))}
+      </div>
+
+      <style jsx global>{`
+        .sc-quot-prose h1 { color: #5c4d9a; font-size: 1.45rem; font-weight: 700; margin: 0 0 10px; }
+        .sc-quot-prose h2 { color: #5c4d9a; font-size: 1.2rem; font-weight: 700; margin: 14px 0 8px; }
+        .sc-quot-prose h3 { color: #1e293b; font-size: 1.05rem; font-weight: 700; margin: 10px 0 6px; }
+        .sc-quot-prose p { margin: 0 0 8px; }
+        .sc-quot-prose ul { list-style: disc; padding-left: 22px; margin: 0 0 10px; }
+        .sc-quot-prose ol { list-style: decimal; padding-left: 22px; margin: 0 0 10px; }
+        .sc-quot-prose li { margin-bottom: 3px; }
+        .sc-quot-prose table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13.5px; }
+        .sc-quot-prose th, .sc-quot-prose td { border: 1px solid #cbd5e1; padding: 6px 10px; text-align: left; }
+        .sc-quot-prose th { background: #f1f5f9; font-weight: 700; }
+      `}</style>
+    </div>
+  );
+}

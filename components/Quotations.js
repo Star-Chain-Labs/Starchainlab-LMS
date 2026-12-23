@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { crmCache } from '../lib/waCache';
 import { inr } from '../lib/store';
@@ -9,6 +9,7 @@ import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBar, Pri, Td, Tr } from './ui';
 import QuotationSendModal from './QuotationSendModal';
+import QuotationEditor from './QuotationEditor';
 
 const DEFAULT_HTML = `<h2><b>SOFTWARE DEVELOPMENT QUOTATION</b></h2><p>Paste your quotation from ChatGPT or start typing here...</p>`;
 
@@ -116,30 +117,25 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
   );
 }
 
-function LetterheadSheet({ editorRef, initialHtml, onInput, previewMode, title, amount, leadName, html }) {
-  useEffect(() => {
-    if (!previewMode && editorRef.current && editorRef.current.innerHTML !== initialHtml) {
-      editorRef.current.innerHTML = initialHtml || DEFAULT_HTML;
-    }
-  }, [initialHtml, previewMode]);
-
+function LetterheadSheet({ html, plainText, onEditorChange, previewMode, title, amount, leadName, toolbarExtra }) {
   if (previewMode) {
-    const pages = paginateQuotationBlocks({ title, amount, leadName, html, plainText: '' });
+    const pages = paginateQuotationBlocks({ title, amount, leadName, html, plainText });
     return (
       <div className="p-2 p-md-4 rounded-3 d-flex flex-column gap-4" style={{ background: '#e2e8f0' }}>
         {pages.map((blocks, pi) => (
           <LetterheadPageShell key={pi} pageNum={pi + 1} totalPages={pages.length}>
             <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', fontSize: 14.5, lineHeight: 1.65, color: '#1e293b', zIndex: 1 }}>
-              {pi === 0 && title && <h3 className="fw-bold mb-1" style={{ color: '#584caf' }}>{title}</h3>}
+              {pi === 0 && title && <h3 className="fw-bold mb-1" style={{ color: '#5c4d9a' }}>{title}</h3>}
               {pi === 0 && (leadName || Number(amount) > 0) && (
                 <div className="small fw-semibold text-muted mb-3">
                   {[leadName ? `Prepared For: ${leadName}` : '', Number(amount) > 0 ? `Quotation Value: ₹${Number(amount).toLocaleString('en-IN')}` : ''].filter(Boolean).join('  |  ')}
                 </div>
               )}
               {blocks.map((b, bi) => {
-                if (b.kind === 'h1') return <h4 key={bi} className="fw-bold mt-3 mb-2" style={{ color: '#584caf' }}>{b.text}</h4>;
+                if (b.kind === 'h1') return <h4 key={bi} className="fw-bold mt-3 mb-2" style={{ color: '#5c4d9a' }}>{b.text}</h4>;
                 if (b.kind === 'h2') return <h5 key={bi} className="fw-bold mt-2 mb-1">{b.text}</h5>;
                 if (b.kind === 'li') return <div key={bi} className="d-flex gap-2 ps-2 mb-1"><span>•</span><span>{b.text}</span></div>;
+                if (b.kind === 'oli') return <div key={bi} className="d-flex gap-2 ps-2 mb-1"><span>{b.num || 1}.</span><span>{b.text}</span></div>;
                 if (b.kind === 'row') return <div key={bi} className={`d-grid gap-2 py-1 ${b.isHeader ? 'fw-bold border-bottom' : ''}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, b.cells.length)}, minmax(0, 1fr))` }}>{b.cells.map((c, ci) => <span key={ci}>{c}</span>)}</div>;
                 return <p key={bi} className="mb-2">{b.text}</p>;
               })}
@@ -153,25 +149,9 @@ function LetterheadSheet({ editorRef, initialHtml, onInput, previewMode, title, 
   return (
     <div className="p-2 p-md-4 rounded-3" style={{ background: '#e2e8f0' }}>
       <LetterheadPageShell pageNum={1} totalPages={0}>
-        {/* Middle Clean Writing / Paste Area (Google Docs Style) */}
-        <div
-          ref={editorRef}
-          contentEditable
-          suppressContentEditableWarning
-          onInput={onInput}
-          className="position-relative"
-          style={{
-            flex: '1 1 auto',
-            width: '100%',
-            padding: '10px 54px 32px',
-            outline: 'none',
-            fontSize: 15,
-            lineHeight: 1.65,
-            color: '#1e293b',
-            zIndex: 1,
-            wordBreak: 'break-word',
-          }}
-        />
+        <div className="position-relative" style={{ flex: '1 1 auto', width: '100%', padding: '10px 54px 32px', zIndex: 1 }}>
+          <QuotationEditor value={html} onChange={onEditorChange} toolbarExtra={toolbarExtra} />
+        </div>
       </LetterheadPageShell>
     </div>
   );
@@ -190,13 +170,13 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
   const [title, setTitle] = useState('Software Development Quotation');
   const [amount, setAmount] = useState('');
   const [html, setHtml] = useState(DEFAULT_HTML);
+  const [plainText, setPlainText] = useState('');
   const [busy, setBusy] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
   const [sendModal, setSendModal] = useState(null);
   const [q, setQ] = useState('');
   const [stFlt, setStFlt] = useState('');
   const dq = useDebounce(q, 200);
-  const editorRef = useRef(null);
 
   useEffect(() => {
     if (initialLeadId) {
@@ -243,12 +223,8 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
     setMode('edit');
   };
 
-  const curHtml = () => editorRef.current?.innerHTML ?? html;
-  const curText = () => editorRef.current?.innerText || '';
-  const exec = (cmd, val = null) => {
-    editorRef.current?.focus();
-    document.execCommand(cmd, false, val);
-  };
+  const curHtml = () => html;
+  const curText = () => plainText || html.replace(/<[^>]+>/g, ' ').trim();
 
   const saveOrSend = async (action, channel = '') => {
     const contentHtml = curHtml();
@@ -303,7 +279,6 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
       const r = await crm.api('/quotations', { method: 'POST', body: { action: 'ai_format', plainText: contentText } });
       if (r.html) {
         setHtml(r.html);
-        if (editorRef.current) editorRef.current.innerHTML = r.html;
         toast.success('AI formatted cleanly for A4 pages!');
       }
     } catch (e) { toast.error(e.msg || 'AI format failed'); }
@@ -369,25 +344,25 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
               </div>
             </div>
 
-            <div className="d-flex align-items-center gap-1 flex-wrap pt-2 border-top">
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2 fw-bold" onClick={() => exec('bold')} title="Bold">B</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2 fst-italic" onClick={() => exec('italic')} title="Italic">I</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('formatBlock', 'H1')} title="Heading 1">H1</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('formatBlock', 'H2')} title="Heading 2">H2</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('formatBlock', 'P')} title="Paragraph">P</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('insertUnorderedList')} title="Bullet List">• List</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('insertOrderedList')} title="Numbered List">1. List</button>
-              <button type="button" className="btn btn-sm btn-outline-secondary py-0 px-2" onClick={() => exec('removeFormat')} title="Clear Formatting">Clear</button>
-              <button type="button" className="btn btn-sm btn-outline-primary py-0 px-2 ms-1" disabled={!!busy} onClick={aiFormat} title="Clean & structure pasted text with AI for A4 pages"><i className="ti ti-sparkles me-1" />{busy === 'aifmt' ? 'Formatting…' : 'AI Format'}</button>
-              <button type="button" className={`btn btn-sm py-0 px-2 ${previewMode ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => { if (!previewMode) setHtml(curHtml()); setPreviewMode(p => !p); }}>
-                {previewMode ? 'Back to Edit' : `Page Preview (${paginateQuotationBlocks({ title, amount: Number(amount) || 0, leadName: selectedLead?.name || '', html }).length}p)`}
+            <div className="d-flex align-items-center gap-2 flex-wrap pt-2 border-top">
+              <button type="button" className="btn btn-sm btn-outline-primary py-0 px-2" disabled={!!busy} onClick={aiFormat} title="Clean & structure pasted text with AI for A4 pages"><i className="ti ti-sparkles me-1" />{busy === 'aifmt' ? 'Formatting…' : 'AI Format'}</button>
+              <button type="button" className={`btn btn-sm py-0 px-2 ${previewMode ? 'btn-primary' : 'btn-outline-secondary'}`} onClick={() => setPreviewMode(p => !p)}>
+                {previewMode ? 'Back to Edit' : `Page-by-Page Preview (${paginateQuotationBlocks({ title, amount: Number(amount) || 0, leadName: selectedLead?.name || '', html, plainText }).length} Pages)`}
               </button>
-              <small className="text-muted ms-auto">Tip: ChatGPT se copy karke seedha niche paste karein — PDF automatic pages me split hoga.</small>
+              <small className="text-muted ms-auto">ChatGPT se copy karke seedha niche paste karein — TipTap formatting preserve rakhega aur har A4 page par proper letterhead dikhega.</small>
             </div>
           </div>
         </div>
 
-        <LetterheadSheet editorRef={editorRef} initialHtml={html} onInput={() => setHtml(curHtml())} previewMode={previewMode} title={title} amount={amount} leadName={selectedLead?.name || ''} html={html} />
+        <LetterheadSheet
+          html={html}
+          plainText={plainText}
+          onEditorChange={(h, t) => { setHtml(h); setPlainText(t); }}
+          previewMode={previewMode}
+          title={title}
+          amount={amount}
+          leadName={selectedLead?.name || ''}
+        />
         {sendModal && (
           <QuotationSendModal
             quotation={sendModal.quotation}
