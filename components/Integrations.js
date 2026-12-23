@@ -27,10 +27,14 @@ export default function Integrations({crm}){
    <div className="p-2 rounded bg-light border">
     <div className="d-flex align-items-center gap-2 mb-1">
      <input type="checkbox" id="waweb-ai" checked={!!waSes.ai} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai',{on:ev.target.checked})} style={{width:17,height:17,accentColor:'#16a34a',cursor:'pointer'}}/>
-     <label className="fw-medium mb-0" htmlFor="waweb-ai" style={{cursor:'pointer'}}>AI auto-reply for my leads</label>
-     {waSes.aiNight&&!waSes.ai&&<span className="badge badge-soft-success ms-auto">Auto ON (7 PM – 10 AM IST)</span>}
+     <label className="fw-medium mb-0" htmlFor="waweb-ai" style={{cursor:'pointer'}}>AI auto-reply for my leads (All hours)</label>
     </div>
-    <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Between <b>7:00 PM – 10:00 AM IST</b>, Admin AI auto-reply runs automatically even when this switch is OFF. If you reply yourself, AI stops for that lead.</small>
+    <div className="d-flex align-items-center gap-2 mb-2 mt-2">
+     <input type="checkbox" id="waweb-ai-night" checked={waSes.aiNightEnabled!==false} disabled={!waSes.configured||!!bz} onChange={ev=>actWaWeb('ai_night',{on:ev.target.checked})} style={{width:17,height:17,accentColor:'#16a34a',cursor:'pointer'}}/>
+     <label className="fw-medium mb-0" htmlFor="waweb-ai-night" style={{cursor:'pointer'}}>Auto AI reply (7:00 PM – 10:00 AM IST)</label>
+     {waSes.aiNight&&!waSes.ai&&<span className="badge badge-soft-success ms-auto">Active Now</span>}
+    </div>
+    <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Synced with WhatsApp Web settings. If you reply yourself, AI stops for that lead.</small>
     {waSes.ai&&waSes.metaError&&<small className="text-danger d-block mt-1">Meta lead fetch failed: {waSes.metaError}</small>}
    </div>
   </div>

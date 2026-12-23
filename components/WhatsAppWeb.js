@@ -738,10 +738,14 @@ export default function WhatsAppWeb({crm,filter,openNav}){
        <div className="p-3 rounded bg-light">
         <div className="d-flex align-items-center gap-2 mb-1">
          <input type="checkbox" id="waweb-modal-ai" checked={!!ses.ai} disabled={!ses.configured||!!bz} onChange={async ev=>{const v=ev.target.checked;setSes(s=>s?{...s,ai:v}:s);const ok=await act('ai',{on:v});if(ok)toast.success(v?'AI auto-reply enabled':'AI auto-reply disabled');else{setSes(s=>s?{...s,ai:!v}:s);toast.error('Failed to update AI auto-reply')}}} style={{width:17,height:17,accentColor:'#16a34a',cursor:'pointer'}}/>
-         <label className="fw-medium mb-0" htmlFor="waweb-modal-ai" style={{cursor:'pointer'}}>AI auto-reply for my leads</label>
-         {ses.aiNight&&!ses.ai&&<span className="badge badge-soft-success ms-auto">Auto ON (7 PM – 10 AM IST)</span>}
+         <label className="fw-medium mb-0" htmlFor="waweb-modal-ai" style={{cursor:'pointer'}}>AI auto-reply for my leads (All hours)</label>
         </div>
-        <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Between <b>7:00 PM – 10:00 AM IST</b>, Admin AI auto-reply runs automatically even when this switch is OFF. If you reply yourself, AI stops for that lead.</small>
+        <div className="d-flex align-items-center gap-2 mb-2 mt-2">
+         <input type="checkbox" id="waweb-modal-ai-night" checked={ses.aiNightEnabled!==false} disabled={!ses.configured||!!bz} onChange={async ev=>{const v=ev.target.checked;setSes(s=>s?{...s,aiNightEnabled:v}:s);const ok=await act('ai_night',{on:v});if(ok)toast.success(v?'Night AI auto-reply (7 PM – 10 AM IST) enabled':'Night AI auto-reply (7 PM – 10 AM IST) disabled');else{setSes(s=>s?{...s,aiNightEnabled:!v}:s);toast.error('Failed to update night AI auto-reply')}}} style={{width:17,height:17,accentColor:'#16a34a',cursor:'pointer'}}/>
+         <label className="fw-medium mb-0" htmlFor="waweb-modal-ai-night" style={{cursor:'pointer'}}>Auto AI reply (7:00 PM – 10:00 AM IST)</label>
+         {ses.aiNight&&!ses.ai&&<span className="badge badge-soft-success ms-auto">Active Now</span>}
+        </div>
+        <small className="text-muted d-block">Messages new leads assigned to you and answers their replies. Night option is synced with Integrations. If you reply yourself, AI stops for that lead.</small>
         {ses.ai&&ses.metaError&&<small className="text-danger d-block mt-2">Meta lead fetch failed: {ses.metaError}</small>}
        </div>
       </div>

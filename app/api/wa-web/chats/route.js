@@ -1,7 +1,7 @@
 import {after} from 'next/server';
 import {route} from '@/lib/server/auth';
 import {sessionOf,listChats,listContacts,listLabels,contactProfile} from '@/lib/server/waha';
-import {aiSince,handleIncoming,isAdminRole,isAdminNightIst} from '@/lib/server/wa-ai';
+import {aiSince,aiNightEnabled,handleIncoming,isAdminRole,isAdminNightIst} from '@/lib/server/wa-ai';
 import {db} from '@/lib/server/db';
 import {scope} from '@/lib/server/services';
 import {last10} from '@/lib/server/util';
@@ -85,7 +85,7 @@ export const GET=route(async({user,url})=>{
   });
   if(seenDirty)await db.setting.upsert({where:{key:`wa:seen:${user.id}`},update:{value:JSON.stringify(seenMap)},create:{key:`wa:seen:${user.id}`,value:JSON.stringify(seenMap)}}).catch(()=>{});
   if(unreadDirty)await db.setting.upsert({where:{key:`wa:unread:${user.id}`},update:{value:JSON.stringify(unreadMap)},create:{key:`wa:unread:${user.id}`,value:JSON.stringify(unreadMap)}}).catch(()=>{});
-  const aiOn=!!(await aiSince(user.id))||(isAdminRole(user.role)&&isAdminNightIst());
+  const aiOn=!!(await aiSince(user.id))||(isAdminRole(user.role)&&isAdminNightIst()&&(await aiNightEnabled(user.id)));
   if(aiOn){
    const recentIn=chats.filter(c=>!c.lastFromMe&&c.last&&c.at&&Date.now()-c.at<5*60000&&/@(c\.us|lid|s\.whatsapp\.net)$/.test(c.id)).slice(0,2);
    if(recentIn.length){
