@@ -1,13 +1,15 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {crmCache} from '../lib/waCache';
 import {playSync} from '../lib/sound';
 import {toast} from '../lib/toast';
 import {PageHead,PageSkeleton,Btn} from './ui';
 import BusinessCatalogModal from './BusinessCatalogModal';
+import AiQrModal from './AiQrModal';
 export default function Integrations({crm}){
- const [res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[autoWa,setAutoWa]=useState(false),[waSes,setWaSes]=useState(null),[gm,setGm]=useState(null),[totpCode,setTotpCode]=useState('');
+ const qc=useQueryClient();
+ const [res,setRes]=useState({}),[bz,setBz]=useState(''),[e,setE]=useState(''),[cat,setCat]=useState(false),[qrOpen,setQrOpen]=useState(false),[autoWa,setAutoWa]=useState(false),[waSes,setWaSes]=useState(null),[gm,setGm]=useState(null),[totpCode,setTotpCode]=useState('');
  const [autoAi,setAutoAi]=useState(false),[sales,setSales]=useState({SALES_1:'',SALES_2:'',SALES_3:'',SALES_4:''}),[testNum,setTestNum]=useState(''),[testBz,setTestBz]=useState(false);
  const [winCfg,setWinCfg]=useState({callWindowStart:'10:00',callWindowEnd:'19:00',afterHoursWaTemplate:'hello_world',afterHoursWaLang:'en',afterHoursWaEnabled:true});
  const {data:intRes,error:intErr}=useQuery({queryKey:['integrations'],queryFn:()=>crm.api('/integrations')},crmCache);
@@ -27,6 +29,7 @@ export default function Integrations({crm}){
  const disableTotp=async()=>{if(!window.confirm('Disable Microsoft Authenticator login?'))return;setBz('totp');try{await crm.api('/auth/totp',{method:'POST',body:{action:'disable'}});setTotp(await crm.api('/auth/totp').catch(()=>null));toast.success('Authenticator disabled')}catch(x){toast.error(x.msg||'Failed')}setBz('')};
  const actWaWeb=async(action,extra)=>{setBz('waweb_'+action);try{await crm.api('/wa-web/session',{method:'POST',body:{action,...extra}});const w=await crm.api('/wa-web/session').catch(()=>null);setWaSes(w);playSync();toast.success(action==='logout'?'WhatsApp Web disconnected':'WhatsApp Web setting updated')}catch(x){toast.error(x.msg||'Action failed')}setBz('')};
  const toggleAutoWa=async v=>{setAutoWa(v);try{await crm.api('/settings',{method:'PUT',body:{autoWaReply:v}});playSync()}catch(x){setAutoWa(!v);setE(x.msg||'Failed to update setting')}};
+ const saveQrCfg=async nextCfg=>{const r=await crm.api('/settings',{method:'PUT',body:{aiQrConfig:nextCfg}});qc.setQueryData(['settings'],r);playSync();toast.success('Payment QR settings saved!')};
  const saveExotelCfg=async()=>{setBz('save_exo');try{await crm.api('/settings',{method:'PUT',body:{autoAiCallEnabled:autoAi,...sales,...winCfg}});playSync();toast.success('Sales numbers, hours & AI settings saved')}catch(x){toast.error(x.msg||'Failed to save settings')}setBz('')};
  const runTestCall=async()=>{if(!testNum.trim())return toast.error('Enter a 10-digit number to test call');setTestBz(true);try{const r=await crm.api('/exotel/test-call',{method:'POST',body:{phone:testNum}});toast.success(`Test call initiated to +91 ${r.to}`)}catch(x){toast.error(x.msg||'Test call failed')}setTestBz(false)};
  useEffect(()=>{ld()},[]);
@@ -68,6 +71,24 @@ export default function Integrations({crm}){
    {gm.configured&&!gm.connected&&<a href="/api/gmail/auth?mode=connect" className="btn btn-sm btn-primary"><i className="ti ti-mail me-1"/>Connect Gmail</a>}
    {gm.connected&&(gm.calError||gm.hasCalScope===false)&&<a href="/api/gmail/auth?mode=connect" className="btn btn-sm btn-warning"><i className="ti ti-calendar-plus me-1"/>Reconnect for Calendar</a>}
    {gm.connected&&<Btn i="logout" disabled={!!bz} onClick={async()=>{await crm.api('/gmail/messages',{method:'POST',body:{action:'disconnect'}});ld()}}>Disconnect Gmail</Btn>}
+  </div>
+ </div></div></div>}
+ {s?.aiQrConfig&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body d-flex flex-column justify-content-between gap-3">
+  <div>
+   <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">Payment QRs (AI &amp; Leads)</h5><span className={'badge badge-soft-'+(s.aiQrConfig.enabled?'success':'secondary')}>{s.aiQrConfig.enabled?`Enabled · ${(s.aiQrConfig.qrs||[]).filter(q=>q.active!==false).length} active`:'Off (Follow-up + Calendar)'}</span></div>
+   <div className="p-2 rounded bg-light border mb-2">
+    <div className="d-flex align-items-center gap-2 mb-1">
+     <input id="aiqr-card-on" type="checkbox" checked={!!s.aiQrConfig.enabled} disabled={!!bz} onChange={ev=>saveQrCfg({...s.aiQrConfig,enabled:ev.target.checked}).catch(x=>toast.error(x.msg||'Failed'))} style={{width:17,height:17,accentColor:'#16a34a',cursor:'pointer'}}/>
+     <label className="fw-medium mb-0" htmlFor="aiqr-card-on" style={{cursor:'pointer'}}>Allow AI to send Payment QRs in WhatsApp</label>
+    </div>
+    <small className="text-muted d-block">When <b>OFF</b>, AI never sends any QR — it creates a Lead Follow-up &amp; syncs to Google Calendar. When <b>ON</b>, AI sends UPI by default (or BEP20/Token if asked) and auto-switches by priority if a QR fails.</small>
+   </div>
+   <div className="d-flex gap-1 flex-wrap">
+    {(s.aiQrConfig.qrs||[]).filter(q=>q.active!==false).slice(0,6).map(q=><span key={q.id} className="badge badge-soft-info">#{q.priority} {q.label} ({q.category.toUpperCase()})</span>)}
+   </div>
+  </div>
+  <div className="pt-2 border-top d-flex gap-2 flex-wrap">
+   <Btn i="qrcode" onClick={()=>setQrOpen(true)}>Set / Manage QRs</Btn>
   </div>
  </div></div></div>}
  {totp&&<div className="col-12 col-lg-6"><div className="card h-100 mb-0"><div className="card-body" style={{display:'flex',flexDirection:'column',justifyContent:'space-between',gap:16}}>
@@ -114,4 +135,5 @@ export default function Integrations({crm}){
    </div><div className="pt-2 border-top"><div className="d-flex gap-2 flex-wrap"><Btn i="plug-connected" disabled={!!bz} onClick={()=>test(r.key)}>{bz==='t'+r.key?'Testing…':'Test'}</Btn>{r.key==='sarvam'&&<Btn i="table" onClick={()=>setCat(true)}>Business & Product Sheet</Btn>}{r.task&&r.connected&&<Btn i="refresh" disabled={!!bz} onClick={()=>run(r.key,r.task)}>{bz==='r'+r.key?'Syncing…':'Sync now'}</Btn>}{(r.key==='sheet'||r.key==='drive')&&r.url&&<a href={r.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-light shadow"><i className="ti ti-external-link me-1"/>{r.key==='drive'?'Open Drive':'Open Sheet'}</a>}</div>
    {x&&<p className={'mt-2 mb-0 fw-medium '+(x.ok?'text-success':'text-danger')}>{x.ok?'OK — '+(x.detail||''):x.error}</p>}</div></div></div></div>})}</div>}
   {cat&&<BusinessCatalogModal crm={crm} onClose={()=>setCat(false)}/>}
+  {qrOpen&&<AiQrModal config={s?.aiQrConfig} onSave={saveQrCfg} onClose={()=>setQrOpen(false)}/>}
   </>}

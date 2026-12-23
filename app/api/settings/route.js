@@ -1,5 +1,5 @@
 import {route} from '@/lib/server/auth';
-import {settingsObj,setSetting,parseBusinessCatalog} from '@/lib/server/services';
+import {settingsObj,setSetting,parseBusinessCatalog,parseAiQrConfig} from '@/lib/server/services';
 import {phone10,bad} from '@/lib/server/util';
 export const dynamic='force-dynamic';export const runtime='nodejs';
 const hhmm=(v,lbl)=>{const s=String(v||'').trim();if(!/^\d{2}:\d{2}$/.test(s))throw bad(`${lbl} must be HH:MM (e.g. 10:00)`);const[h,m]=s.split(':').map(Number);if(h>23||m>59)throw bad(`${lbl} is invalid`);return s};
@@ -20,5 +20,6 @@ export const PUT=route(async({body})=>{
   }
  }
  if('businessCatalog' in body)await setSetting('businessCatalog',JSON.stringify(parseBusinessCatalog(JSON.stringify(body.businessCatalog))));
+ if('aiQrConfig' in body)await setSetting('aiQrConfig',JSON.stringify(parseAiQrConfig(body.aiQrConfig)));
  return settingsObj();
 },{role:'admin'});
