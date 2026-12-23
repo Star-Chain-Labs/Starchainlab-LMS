@@ -57,7 +57,8 @@ function WaLinkPreview({url,crm}){
 }
 
 function WaAudioBubble({src}){
- const [pct,setPct]=useState(null),[blobUrl,setBlobUrl]=useState(''),[playing,setPlaying]=useState(false),audRef=useRef(null);
+ const [pct,setPct]=useState(null),[blobUrl,setBlobUrl]=useState(''),[playing,setPlaying]=useState(false),[cur,setCur]=useState(0),[dur,setDur]=useState(0),audRef=useRef(null);
+ const fmtT=s=>{const t=Math.max(0,Math.floor(Number.isFinite(s)?s:0));return `${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`};
  const startDl=async e=>{
   e.stopPropagation();
   if(pct!==null||blobUrl)return;
@@ -85,13 +86,32 @@ function WaAudioBubble({src}){
   <div className="wa-audio-track"><div className="wa-audio-bar" style={{width:(pct||0)+'%'}}/></div>
   <small className="wa-web-sub">{pct!==null?'Downloading…':'Voice note'}</small>
  </div>;
- return <div className="wa-audio-dl">
-  <audio ref={audRef} src={blobUrl} onEnded={()=>setPlaying(false)}/>
-  <button type="button" className="wa-audio-btn" onClick={togglePlay} aria-label={playing?'Pause':'Play'}>
+ const prog=dur>0?Math.min(100,(cur/dur)*100):0;
+ const seek=e=>{
+  e.stopPropagation();
+  const a=audRef.current;if(!a||!dur)return;
+  const r=e.currentTarget.getBoundingClientRect();
+  const ratio=Math.max(0,Math.min(1,(e.clientX-r.left)/Math.max(1,r.width)));
+  a.currentTime=ratio*dur;setCur(a.currentTime);
+ };
+ return <div className="wa-audio-dl" style={{minWidth:210,gap:10}}>
+  <audio ref={audRef} src={blobUrl} preload="metadata" onLoadedMetadata={e=>setDur(e.currentTarget.duration||0)} onDurationChange={e=>setDur(e.currentTarget.duration||0)} onTimeUpdate={e=>setCur(e.currentTarget.currentTime||0)} onEnded={()=>{setPlaying(false);setCur(0)}}/>
+  <button type="button" className="wa-audio-btn flex-shrink-0" onClick={togglePlay} aria-label={playing?'Pause':'Play'}>
    {playing?<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
    :<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>}
   </button>
-  <audio src={blobUrl} controls className="wa-media-audio flex-1"/>
+  <div className="flex-grow-1 min-width-0 d-flex flex-column gap-1">
+   <div onClick={seek} role="slider" aria-label="Audio progress" aria-valuemin={0} aria-valuemax={Math.round(dur||0)} aria-valuenow={Math.round(cur||0)} tabIndex={0} style={{position:'relative',height:16,display:'flex',alignItems:'center',cursor:dur?'pointer':'default'}}>
+    <div style={{width:'100%',height:4,borderRadius:99,background:'rgba(15,23,42,0.16)',overflow:'hidden'}}>
+     <div style={{width:`${prog}%`,height:'100%',borderRadius:99,background:'#00a884',transition:'width .1s linear'}}/>
+    </div>
+    <span style={{position:'absolute',left:`calc(${prog}% - 6px)`,width:12,height:12,borderRadius:'50%',background:'#00a884',boxShadow:'0 1px 3px rgba(0,0,0,0.28)',pointerEvents:'none',transition:'left .1s linear'}}/>
+   </div>
+   <div className="d-flex justify-content-between align-items-center" style={{fontSize:11,lineHeight:1,color:'#64748b',fontVariantNumeric:'tabular-nums'}}>
+    <span>{fmtT(cur)}</span>
+    <span>{fmtT(dur)}</span>
+   </div>
+  </div>
  </div>;
 }
 
