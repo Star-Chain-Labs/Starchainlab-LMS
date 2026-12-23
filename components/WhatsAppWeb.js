@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {waCache} from '../lib/waCache';
 import {day,last10} from '../lib/store';
+import {preloadLeadDetail} from '../lib/preload';
 import {toast} from '../lib/toast';
 import {Avatar,Modal,Field,Btn} from './ui';
 import WhatsAppIcon from './WhatsAppIcon';
@@ -189,11 +190,14 @@ function WaAvatar({name,pic,ring}){
  return ring?<span className="wa-av-ring" style={{border:`2px solid ${ring}`}}><Avatar n={name}/></span>:<Avatar n={name}/>;
 }
 
-export default function WhatsAppWeb({crm,filter,openNav}){
+export default function WhatsAppWeb({crm,filter,openNav,openLead}){
  const sesQ=useQuery({queryKey:['wa','ses'],queryFn:()=>crm.api('/wa-web/session'),refetchInterval:x=>x.state.data?.status==='WORKING'?20000:3000},waCache);
  const ses=sesQ.data||null,on=ses?.status==='WORKING';
  const setSes=useCallback(v=>waCache.setQueryData(['wa','ses'],v),[]);
  const chatsQ=useQuery({queryKey:['wa','chats'],queryFn:()=>crm.api('/wa-web/chats'),enabled:on,refetchInterval:5000},waCache);
+ const bcQ=useQuery({queryKey:['wa','broadcasts'],queryFn:()=>crm.api('/wa-web/broadcasts').then(r=>r.broadcasts||[]),enabled:on},waCache);
+ const broadcasts=bcQ.data||EMPTY;
+ const setBroadcasts=useCallback(v=>waCache.setQueryData(['wa','broadcasts'],d=>typeof v==='function'?v(d||[]):v),[]);
  const chats=chatsQ.data?.chats||EMPTY,chatColors=chatsQ.data?.colors||NONE,chatGroups=chatsQ.data?.groups||EMPTY,pins=chatsQ.data?.pins||EMPTY,chatsSyncing=on&&chatsQ.isPending;
  const patch=useCallback((k,v)=>waCache.setQueryData(['wa','chats'],d=>({...d,[k]:typeof v==='function'?v(d?.[k]||[]):v})),[]);
  const setChats=useCallback(v=>patch('chats',v),[patch]),setChatColors=useCallback(v=>patch('colors',v),[patch]),setChatGroups=useCallback(v=>patch('groups',v),[patch]),setPins=useCallback(v=>patch('pins',v),[patch]);
@@ -201,15 +205,16 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   [sel,setSel]=useState(null),[q,setQ]=useState(''),[txt,setTxt]=useState(''),[er,setEr]=useState(''),[bz,setBz]=useState(false),
   [files,setFiles]=useState([]),[fIdx,setFIdx]=useState(0),[ctx,setCtx]=useState(null),[msgCtx,setMsgCtx]=useState(null),[replyTo,setReplyTo]=useState(null),
   [selMode,setSelMode]=useState(false),[picked,setPicked]=useState([]),[delModal,setDelModal]=useState(null),[chatDel,setChatDel]=useState(null),
-  [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[rec,setRec]=useState(null),
+  [nameModal,setNameModal]=useState(null),[newChat,setNewChat]=useState(null),[grpModal,setGrpModal]=useState(null),[bcModal,setBcModal]=useState(null),[rec,setRec]=useState(null),
   [zoomImg,setZoomImg]=useState(null),[picModal,setPicModal]=useState(null),[profModal,setProfModal]=useState(null),[setModal,setSetModal]=useState(null),[draftOg,setDraftOg]=useState(null),[skipUrl,setSkipUrl]=useState(''),
   [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
   [waCall,setWaCall]=useState(null),
   [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null),prevPhone=useRef('');
 
- const msgsQ=useQuery({queryKey:['wa','msgs',sel?.id],queryFn:()=>crm.api('/wa-web/messages?chatId='+encodeURIComponent(sel.id)).then(r=>r.messages||[]),enabled:on&&!!sel?.id,refetchInterval:3000,staleTime:0},waCache);
- const msgs=msgsQ.data||EMPTY,msgsLoading=!!sel?.id&&on&&msgsQ.isPending;
+ const msgsQ=useQuery({queryKey:['wa','msgs',sel?.id],queryFn:()=>crm.api('/wa-web/messages?chatId='+encodeURIComponent(sel.id)).then(r=>r.messages||[]),enabled:on&&!!sel?.id&&!sel?.isBroadcast,refetchInterval:3000,staleTime:0},waCache);
+ const curBc=sel?.isBroadcast?broadcasts.find(b=>b.id===sel.id)||sel:null;
+ const msgs=curBc?(curBc.messages||EMPTY):(msgsQ.data||EMPTY),msgsLoading=!!sel?.id&&!sel?.isBroadcast&&on&&msgsQ.isPending;
  const setMsgs=useCallback(v=>waCache.setQueryData(['wa','msgs',selId.current],d=>typeof v==='function'?v(d||[]):v),[]);
  const {status:callingSt}=useCallingStatus(on);
  selId.current=sel?.id;
@@ -390,6 +395,16 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   if(!txt.trim()||!sel)return;
   const msgTxt=txt.trim(),curReply=replyTo,cid=sel.id,tmpId='tmp_'+Date.now();
   setEr('');setTxt('');setReplyTo(null);
+  if(sel.isBroadcast){
+   const tmpMsg={id:tmpId,body:msgTxt,out:true,ack:0,at:Date.now(),media:null};
+   setBroadcasts(bs=>bs.map(b=>b.id===cid?{...b,messages:[...(b.messages||[]),tmpMsg],last:msgTxt,at:tmpMsg.at}:b));
+   try{
+    const r=await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'send',broadcastId:cid,text:msgTxt}});
+    if(Array.isArray(r.broadcasts))setBroadcasts(r.broadcasts);
+    toast.success(`Broadcast sent to ${r.sent||0} contact(s) personally`);
+   }catch(e){setEr(e.msg||'Broadcast failed')}
+   return;
+  }
   setMsgs(prev=>[...prev,{id:tmpId,body:msgTxt,out:true,ack:0,at:Date.now(),media:null}]);
   const ok=await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:cid,text:msgTxt,...(curReply?{replyTo:curReply.id}:{})}}));
   if(ok){setMsgs(prev=>prev.map(m=>m.id===tmpId?{...m,ack:1}:m));loadMsgs()}
@@ -399,6 +414,17 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   if(!files.length||!sel||bz)return;
   const batch=[...files],cid=sel.id;
   setFiles([]);setBz(true);
+  if(sel.isBroadcast){
+   for(const f of batch){
+    try{
+     const r=await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'send',broadcastId:cid,text:(f.caption||'').trim(),media:{data:f.data,mime:f.mime,name:f.name}}});
+     if(Array.isArray(r.broadcasts))setBroadcasts(r.broadcasts);
+    }catch(e){setEr(e.msg||'Broadcast media failed')}
+   }
+   setBz(false);
+   toast.success('Broadcast media sent personally');
+   return;
+  }
   for(const f of batch){
    await run(()=>crm.api('/wa-web/messages',{method:'POST',body:{chatId:cid,text:(f.caption||'').trim(),media:{data:f.data,mime:f.mime,name:f.name}}}));
   }
@@ -485,15 +511,15 @@ export default function WhatsAppWeb({crm,filter,openNav}){
  const chatPhones=new Set(chats.map(c=>last10(phoneOf(c.id))).filter(p=>p.length===10));
  const extraContacts=ql?allContacts.filter(c=>{const p=last10(phoneOf(c.id));return p.length===10&&!chatPhones.has(p)}):[];
  const base=activeGrp?chats.filter(c=>inGroup(activeGrp,c))
-  :tab==='contacts'?allContacts
+  :tab==='contacts'?[...broadcasts,...allContacts]
   :tab==='unread'?chats.filter(c=>c.unread>0)
   :tab==='hot'?chats.filter(c=>isHotMsg(c.last))
   :tab==='leads'?(ql?[...chats.filter(c=>!!findLead(c)),...extraContacts.filter(c=>!!findLead(c))]:chats.filter(c=>!!findLead(c)))
   :tab==='new'?chats.filter(c=>c.at&&Date.now()-c.at<864e5)
   :tab==='other'?chats.filter(c=>!findLead(c))
-  :(ql?[...chats,...extraContacts]:chats);
+  :(ql?[...broadcasts,...chats,...extraContacts]:[...broadcasts,...chats]);
  const list=base.filter(c=>{if(!ql)return true;const ld=findLead(c);return [c.name,dispName(c,ld),ld?.name,c.id,phoneOf(c.id),fmtPhone(phoneOf(c.id))].filter(Boolean).join(' ').toLowerCase().includes(ql)}).sort((a,b)=>(pins.includes(b.id)?1:0)-(pins.includes(a.id)?1:0));
- const selLead=sel?findLead(sel):null;
+ const selLead=sel&&!sel.isBroadcast?findLead(sel):null;
  const mobMenuBtn=openNav?<button type="button" className="btn btn-sm btn-outline-light shadow d-lg-none position-fixed" style={{top:12,left:12,zIndex:1050}} onClick={openNav} aria-label="Open menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>:null;
 
  return <>
@@ -524,6 +550,7 @@ export default function WhatsAppWeb({crm,filter,openNav}){
         </div>
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
+        <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setBcModal({name:'',members:[],q:''})} title="New Broadcast" aria-label="New Broadcast"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setGrpModal({step:1,name:'',members:[],q:'',color:'#2563eb'})} title="New list" aria-label="New list"><i className="ti ti-tag fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={()=>setNewChat({phone:'',name:''})} title="New contact / chat" aria-label="New chat"><i className="ti ti-message-plus fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 p-1 wa-web-iconbtn" onClick={openSettings} title="WhatsApp Profile & Settings" aria-label="Settings"><i className="ti ti-settings fs-18"/></button>
@@ -536,8 +563,8 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       </div>
      </div>
      <div className="wa-scroll">
-      {list.map(c=>{const ld=findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onMouseEnter={()=>prefetchMsgs(c.id)} onClick={()=>openChat(c)} onContextMenu={e=>{e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>{prefetchMsgs(c.id);startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))}} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&openChat(c)}>
-        <span onClick={e=>{e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}><WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/></span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{dispName(c,ld)}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</span></div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{pins.includes(c.id)&&<PinIcon size={13} className="text-muted" title="Pinned"/>}{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</span></div></div>
+      {list.map(c=>{const ld=c.isBroadcast?null:findLead(c);return <div key={c.id} className={'wa-item'+(sel?.id===c.id?' active':'')} role="button" tabIndex={0} onMouseEnter={()=>!c.isBroadcast&&prefetchMsgs(c.id)} onClick={()=>c.isBroadcast?setSel(c):openChat(c)} onContextMenu={e=>{if(c.isBroadcast)return;e.preventDefault();setCtx({x:Math.min(e.clientX,window.innerWidth-200),y:Math.min(e.clientY,window.innerHeight-150),chat:c})}} onTouchStart={e=>{if(c.isBroadcast)return;prefetchMsgs(c.id);startHold(e,(x,y)=>setCtx({x:Math.min(x,window.innerWidth-200),y:Math.min(y,window.innerHeight-150),chat:c}))}} onTouchEnd={endHold} onTouchMove={endHold} onKeyDown={e=>e.key==='Enter'&&(c.isBroadcast?setSel(c):openChat(c))}>
+        <span onClick={e=>{if(c.isBroadcast)return;e.stopPropagation();openProfile(c)}} style={{cursor:'pointer'}}>{c.isBroadcast?<span className="avatar rounded-circle bg-soft-success flex-shrink-0 me-2"><span className="avatar-title text-success"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span></span>:<WaAvatar name={dispName(c,ld)} pic={c.pic} ring={ringOf(c)}/>}</span><div className="wa-t"><div className="wa-item-top"><span className="wa-item-name text-truncate">{c.isBroadcast?c.name:dispName(c,ld)}{c.isBroadcast&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Broadcast · {c.members?.length||0}</span>}{ld&&<span className="badge badge-soft-success ms-1" style={{fontSize:9.5}}>Lead</span>}{c.tag==='Team'&&<span className="badge badge-soft-info ms-1" style={{fontSize:9.5}}>Team</span>}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{c.at?<span className={'wa-time'+(c.unread>0?' unread':'')}>{chatWhen(c.at)}</span>:null}</span></div><div className="wa-item-bottom"><span className={'wa-item-sub text-truncate'+(c.unread>0?' unread':'')}>{c.isBroadcast?(c.last||`${c.members?.length||0} recipients`):tab==='contacts'?fmtPhone(phoneOf(c.id)):c.last}</span><span className="d-inline-flex align-items-center gap-1 flex-shrink-0">{pins.includes(c.id)&&<PinIcon size={13} className="text-muted" title="Pinned"/>}{c.unread>0&&<span className="wa-unread-badge">{c.unread}</span>}</span></div></div>
        </div>})}
       {!list.length&&(tab==='contacts'&&contactsLoading
        ?<div className="p-4 text-center"><div className="spin mx-auto mb-2"/><div className="wa-web-sub">Loading contacts…</div></div>
@@ -558,19 +585,20 @@ export default function WhatsAppWeb({crm,filter,openNav}){
       <div className="wa-head d-flex align-items-center justify-content-between gap-2">
        <div className="d-flex align-items-center gap-2 min-width-0">
         <button type="button" className="btn btn-sm border-0 p-1 d-lg-none wa-web-iconbtn" onClick={()=>setSel(null)} aria-label="Back to chats"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
-        <div className="d-flex align-items-center gap-2 min-width-0" style={{cursor:'pointer'}} onClick={()=>openProfile(sel)}>
-         <WaAvatar name={dispName(sel,selLead)} pic={sel.pic} ring={ringOf(sel)}/>
+        <div className="d-flex align-items-center gap-2 min-width-0" style={{cursor:sel.isBroadcast?'default':'pointer'}} onClick={()=>!sel.isBroadcast&&openProfile(sel)}>
+         {sel.isBroadcast?<span className="avatar rounded-circle bg-soft-success flex-shrink-0"><span className="avatar-title text-success"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg></span></span>:<WaAvatar name={dispName(sel,selLead)} pic={sel.pic} ring={ringOf(sel)}/>}
          <div className="min-width-0">
-          <div className="wa-head-name text-truncate">{dispName(sel,selLead)}</div>
-          <small className="wa-web-sub d-block text-truncate">{fmtPhone(phoneOf(sel.id))}</small>
+          <div className="wa-head-name text-truncate">{sel.isBroadcast?sel.name:dispName(sel,selLead)}</div>
+          <small className="wa-web-sub d-block text-truncate">{sel.isBroadcast?`Broadcast · ${(curBc?.members||sel.members||[]).map(m=>m.name).slice(0,4).join(', ')}${(curBc?.members||sel.members||[]).length>4?'…':''} (1-to-1 personal)`:fmtPhone(phoneOf(sel.id))}</small>
          </div>
         </div>
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
-        {selLead?<span className="badge badge-soft-success">In Leads</span>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
+        {sel.isBroadcast?<button type="button" className="btn btn-sm btn-outline-danger py-1 px-2" onClick={async()=>{if(!window.confirm(`Delete broadcast "${sel.name}"?`))return;const r=await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'delete',id:sel.id}});if(Array.isArray(r.broadcasts))setBroadcasts(r.broadcasts);setSel(null);toast.success('Broadcast deleted')}}>Delete Broadcast</button>:<>
+        {selLead?<button type="button" className="btn btn-sm border-0 badge badge-soft-success px-2 py-1" style={{cursor:'pointer',fontSize:12}} onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail} onClick={()=>openLead?.(selLead.id)} title="Open Lead Detail">In Leads <i className="ti ti-external-link ms-1"/></button>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
         {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>setWaCall({lead:{...(selLead||{}),name:dispName(sel,selLead),pic:sel.pic||''},phone:last10(phoneOf(sel.id))})} title="WhatsApp Voice Call (Recorded)" aria-label="WhatsApp Voice Call"><i className="ti ti-phone-calling me-1"/>WA Call</button>}
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
-        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button>
+        <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button></>}
        </div>
       </div>
       <div className="wa-msgs">
@@ -827,6 +855,32 @@ export default function WhatsAppWeb({crm,filter,openNav}){
    <div className="d-flex justify-content-end gap-2">
     <Btn onClick={()=>setNewChat(null)}>Cancel</Btn>
     <button type="button" className="btn btn-primary" onClick={()=>{const p=last10(newChat.phone);if(p.length!==10)return toast.error('Enter a valid 10-digit number');const c={id:`91${p}@c.us`,name:newChat.name.trim()||p,last:'',at:Date.now(),unread:0};setContacts(prev=>[c,...prev.filter(x=>x.id!==c.id)]);openChat(c);setNewChat(null)}}>Start Chat</button>
+   </div>
+  </Modal>}
+  {bcModal&&<Modal title="New Broadcast" onClose={()=>!bz&&setBcModal(null)}>
+   <small className="text-muted d-block mb-2">Select contacts below. Messages you send here appear like one chat for you, and are delivered <b>1-to-1 personally</b> to each client.</small>
+   <Field l="Broadcast Name (optional)"><input className="form-control form-control-sm" placeholder="e.g. Diwali Offer / Follow-up Batch" value={bcModal.name} onChange={e=>setBcModal(b=>({...b,name:e.target.value}))}/></Field>
+   {bcModal.members.length>0&&<div className="d-flex gap-1 flex-wrap mb-2">{bcModal.members.map(m=><span key={m.phone} className="badge badge-soft-success d-inline-flex align-items-center gap-1">{m.name}<button type="button" className="btn-close" style={{fontSize:8}} onClick={()=>setBcModal(b=>({...b,members:b.members.filter(x=>x.phone!==m.phone)}))} aria-label="Remove"/></span>)}</div>}
+   <input className="form-control form-control-sm mb-2" placeholder="Search contacts by name or phone…" value={bcModal.q} onChange={e=>setBcModal(b=>({...b,q:e.target.value}))} autoFocus/>
+   <div className="border rounded p-1 mb-3" style={{maxHeight:260,overflowY:'auto'}}>
+    {[...new Map([...chats.filter(c=>!c.isBroadcast),...allContacts].map(x=>[last10(phoneOf(x.id)),{id:x.id,phone:last10(phoneOf(x.id)),name:dispName(x),pic:x.pic}])).entries()]
+     .filter(([p,x])=>p.length===10&&(!bcModal.q.trim()||(x.name+' '+p).toLowerCase().includes(bcModal.q.trim().toLowerCase())))
+     .slice(0,80)
+     .map(([p,x])=>{const chk=bcModal.members.some(m=>m.phone===p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-2 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setBcModal(b=>({...b,members:chk?b.members.filter(m=>m.phone!==p):[...b.members,x]}))}/><WaAvatar name={x.name} pic={x.pic}/><span className="text-truncate">{x.name}</span><small className="text-muted ms-auto">{p}</small></label>})}
+   </div>
+   <div className="d-flex justify-content-end gap-2">
+    <Btn onClick={()=>setBcModal(null)}>Cancel</Btn>
+    <button type="button" className="btn btn-primary" disabled={bz||!bcModal.members.length} onClick={async()=>{
+     setBz(true);
+     try{
+      const r=await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'create',name:bcModal.name,members:bcModal.members}});
+      if(Array.isArray(r.broadcasts))setBroadcasts(r.broadcasts);
+      if(r.broadcast){setSel(r.broadcast);setTab('contacts')}
+      setBcModal(null);
+      toast.success(`Broadcast "${r.broadcast?.name}" created!`);
+     }catch(e){toast.error(e.msg||'Failed to create broadcast')}
+     setBz(false);
+    }}>{bz?'Creating…':`Create Broadcast (${bcModal.members.length})`}</button>
    </div>
   </Modal>}
   {grpModal&&<Modal title={grpModal.step===2?'Add to list':'New list'} onClose={()=>setGrpModal(null)}>
