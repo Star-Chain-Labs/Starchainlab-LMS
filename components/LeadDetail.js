@@ -39,9 +39,9 @@ export default function LeadDetail({crm,id,back,go}){
    {(l.aiCallOutcome||l.transferredTo)&&<div className="crm-dt-card-row"><span className="text-muted"><i className="ti ti-sparkles me-1"/>AI Call</span><span><b>{l.aiCallOutcome||l.aiCallStatus}</b>{l.transferredTo?` → ${l.transferredTo}`:''}</span></div>}
   </div>
   <div style={{padding:'0 14px 14px'}}>
-   <label className="d-flex align-items-center gap-2 px-2 py-2 rounded border mb-3" htmlFor="opt-out" style={{background:'#fef2f2',borderColor:'#fecaca',cursor:'pointer'}}>
-    <input id="opt-out" type="checkbox" checked={!!l.optedOut} onChange={e=>crm.updateLead(l.id,{optedOut:e.target.checked})} style={{width:16,height:16,accentColor:'#e41f07',margin:0}}/>
-    <span className="text-danger fw-medium small">Opted out (Do Not Call)</span>
+   <label className="d-flex align-items-center justify-content-between gap-2 px-3 py-2 rounded border mb-3" htmlFor="opt-out" style={{background:l.optedOut?'#fef2f2':'#f8fafc',borderColor:l.optedOut?'#fecaca':'#e2e8f0',cursor:'pointer'}}>
+    <span className={l.optedOut?'text-danger fw-medium small':'text-muted fw-medium small'}><i className="ti ti-phone-off me-1"/>Opted out (Do Not Call)</span>
+    <input id="opt-out" type="checkbox" checked={!!l.optedOut} onChange={e=>crm.updateLead(l.id,{optedOut:e.target.checked})} style={{width:17,height:17,accentColor:'#e41f07',margin:0,cursor:'pointer'}}/>
    </label>
    <label className="form-label small text-muted mb-1">Stage</label>
    <select className="form-select mb-3" value={l.stage} onChange={e=>setMv(e.target.value)}>{STAGES.map(s=><option key={s}>{s}</option>)}</select>
