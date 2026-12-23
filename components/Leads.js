@@ -289,7 +289,7 @@ export default function Leads({ crm, openLead, filter }) {
         >
           Export
         </Btn>
-        <Btn i="upload" onClick={() => setImp(true)}>
+        <Btn i="file-import" onClick={() => setImp(true)}>
           Import
         </Btn>
         <Pri onClick={() => setNw(true)}>Add Lead</Pri>
