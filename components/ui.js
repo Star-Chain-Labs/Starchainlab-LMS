@@ -31,7 +31,7 @@ export function DataTable({head,children}){
   const cells=Children.toArray(row.props?.children),onClk=row.props?.onClick;
   const selCell=selI>=0?cells[selI]:null,actCell=actI>=0?cells[actI]:null,titleCell=titleI>=0?cells[titleI]:null;
   const rest=head.map((h,i)=>({h,c:cells[i],i})).filter(x=>x.i!==selI&&x.i!==actI&&x.i!==titleI&&x.c!=null);
-  return <div key={row.key||idx} className={'card mb-0 border shadow-sm h-100'+(onClk?' crm-click':'')} onClick={onClk}>
+  return <div key={row.key||idx} className={'card crm-dt-card mb-0 border shadow-sm h-100'+(onClk?' crm-click':'')} onClick={onClk}>
    <div className="crm-dt-card-body">
     <div className="crm-dt-card-head">
      <div style={{display:'flex',alignItems:'flex-start',gap:8,minWidth:0,flex:1}}>

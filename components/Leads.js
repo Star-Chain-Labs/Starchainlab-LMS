@@ -294,14 +294,15 @@ export default function Leads({ crm, openLead, filter }) {
         </Btn>
         <Pri onClick={() => setNw(true)}>Add Lead</Pri>
       </PageHead>
-      <div className="d-flex align-items-center gap-2 flex-wrap mb-3">
+      <div className="card mb-3 border shadow-sm">
+        <div className="card-body p-2 p-md-3 crm-leads-filters">
         <Search
           value={q}
           onChange={(e) => setQ(e.target.value)}
           ph="Search by name or phone"
         />
         <select
-          className="form-select w-auto"
+          className="form-select"
           aria-label="Owner"
           value={o}
           onChange={(e) => setO(e.target.value)}
@@ -312,7 +313,7 @@ export default function Leads({ crm, openLead, filter }) {
           ))}
         </select>
         <select
-          className="form-select w-auto"
+          className="form-select"
           aria-label="Stage"
           value={st}
           onChange={(e) => setSt(e.target.value)}
@@ -323,7 +324,7 @@ export default function Leads({ crm, openLead, filter }) {
           ))}
         </select>
         <select
-          className="form-select w-auto"
+          className="form-select"
           aria-label="Ad Set"
           value={adF}
           onChange={(e) => setAdF(e.target.value)}
@@ -334,7 +335,7 @@ export default function Leads({ crm, openLead, filter }) {
           ))}
         </select>
         <select
-          className="form-select w-auto"
+          className="form-select"
           aria-label="Created filter"
           value={crF}
           onChange={(e) => setCrF(e.target.value)}
@@ -347,7 +348,7 @@ export default function Leads({ crm, openLead, filter }) {
           <option value="month">Created: This month</option>
         </select>
         <select
-          className="form-select w-auto"
+          className="form-select"
           aria-label="Sort leads"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value)}
@@ -368,6 +369,7 @@ export default function Leads({ crm, openLead, filter }) {
             Clear ({selIds.length})
           </button>
         )}
+        </div>
       </div>
       {rows.length ? (
         <>
@@ -411,7 +413,7 @@ export default function Leads({ crm, openLead, filter }) {
                   </div>
                 </Td>
                 <Td>
-                  <span className="d-flex align-items-center" onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}>
+                  <span className="d-flex align-items-start" onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}>
                     <Avatar n={l.name} />
                     <div>
                       <div className="fw-medium">{l.name}</div>
