@@ -68,9 +68,9 @@ function LetterheadPageShell({ children, pageNum, totalPages }) {
         <polyline points="154,110 154,442 126,472 18,708" fill="none" stroke="#dbeafe" strokeWidth="1.5" opacity="0.85" />
       </svg>
 
-      {/* Faint center StarChain star-only watermark */}
-      <svg width="360" height="360" viewBox="0 0 200 200" fill="none" style={{ position: 'absolute', top: '54%', left: '66%', transform: 'translate(-50%,-50%)', opacity: 0.055, pointerEvents: 'none', userSelect: 'none' }} aria-hidden="true">
-        <polygon points="100,10 124,72 190,72 138,112 158,176 100,138 42,176 62,112 10,72 76,72" stroke="#4f46e5" strokeWidth="18" strokeLinejoin="round" fill="none" />
+      {/* Faint center StarChain logo-style sharp tilted star watermark */}
+      <svg width="390" height="390" viewBox="0 0 200 200" fill="none" style={{ position: 'absolute', top: '54%', left: '68%', transform: 'translate(-50%,-50%) rotate(12deg)', opacity: 0.055, pointerEvents: 'none', userSelect: 'none' }} aria-hidden="true">
+        <polygon points="100,8 122,72 192,72 135,112 157,178 100,136 43,178 65,112 8,72 78,72" stroke="#4f46e5" strokeWidth="14" strokeLinejoin="miter" fill="none" />
       </svg>
 
       {children}
