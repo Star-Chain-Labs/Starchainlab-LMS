@@ -494,20 +494,21 @@ export default function WhatsAppWeb({crm,filter,openNav}){
   :(ql?[...chats,...extraContacts]:chats);
  const list=base.filter(c=>{if(!ql)return true;const ld=findLead(c);return [c.name,dispName(c,ld),ld?.name,c.id,phoneOf(c.id),fmtPhone(phoneOf(c.id))].filter(Boolean).join(' ').toLowerCase().includes(ql)}).sort((a,b)=>(pins.includes(b.id)?1:0)-(pins.includes(a.id)?1:0));
  const selLead=sel?findLead(sel):null;
+ const mobMenuBtn=openNav?<button type="button" className="btn btn-sm btn-outline-light shadow d-lg-none position-fixed" style={{top:12,left:12,zIndex:1050}} onClick={openNav} aria-label="Open menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>:null;
 
  return <>
   {er&&<div className="alert alert-warning m-2" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><span>{er}</span><button className="btn btn-sm border-0 p-1" onClick={()=>setEr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-  {!ses?<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span className="text-muted">Checking connection…</span></div></div>
-  :ses.offline?<div style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',textAlign:'center',gap:12,minHeight:'calc(100dvh - 70px)',width:'100%',padding:24,background:'#fff'}}><WhatsAppIcon style={{width:56,height:56}}/><h5 className="mb-0">WhatsApp Web (WAHA) server unreachable</h5><p className="text-muted mb-1" style={{maxWidth:400}}>{ses.error||'Unable to reach WAHA server right now.'}</p><button type="button" className="btn btn-primary" onClick={loadSes}>Retry</button></div>
-  :!ses.configured?<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}>WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div>
-  :!on?<div style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',textAlign:'center',gap:12,minHeight:'calc(100dvh - 70px)',width:'100%',padding:24,background:'#fff'}}>
+  {!ses?<>{mobMenuBtn}<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}><div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10}}><div className="spin"/><span className="text-muted">Checking connection…</span></div></div></>
+  :ses.offline?<>{mobMenuBtn}<div style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',textAlign:'center',gap:12,minHeight:'calc(100dvh - 70px)',width:'100%',padding:24,background:'#fff'}}><WhatsAppIcon style={{width:56,height:56}}/><h5 className="mb-0">WhatsApp Web (WAHA) server unreachable</h5><p className="text-muted mb-1" style={{maxWidth:400}}>{ses.error||'Unable to reach WAHA server right now.'}</p><button type="button" className="btn btn-primary" onClick={loadSes}>Retry</button></div></>
+  :!ses.configured?<>{mobMenuBtn}<div style={{display:'grid',placeItems:'center',minHeight:'calc(100dvh - 70px)',width:'100%',background:'#fff',padding:24,textAlign:'center'}}>WhatsApp Web is not set up yet. Deploy the WAHA server on Render (see render.yaml), then add WAHA_URL and WAHA_API_KEY to your environment variables and redeploy.</div></>
+  :!on?<>{mobMenuBtn}<div style={{display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',textAlign:'center',gap:12,minHeight:'calc(100dvh - 70px)',width:'100%',padding:24,background:'#fff'}}>
     <WhatsAppIcon style={{width:56,height:56}}/>
     <h5 className="mb-0">Link your WhatsApp</h5>
     <p className="text-muted mb-1" style={{maxWidth:380}}>On your phone, open WhatsApp → Linked devices → Link a device, then scan the QR code.</p>
     {ses.status==='SCAN_QR_CODE'&&ses.qr?<img src={ses.qr} alt="WhatsApp login QR code" width={264} height={264} style={{background:'#fff',padding:8,borderRadius:10,border:'1px solid #e9edef',maxWidth:'80vw',height:'auto'}}/>
     :ses.status==='STARTING'||ses.status==='SCAN_QR_CODE'?<div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8}}><div className="spin"/><p className="text-muted mb-0">Preparing QR code…</p></div>
     :<button className="btn btn-primary" disabled={bz} onClick={()=>act('start')}>Show QR code</button>}
-   </div>
+   </div></>
   :<div className={'wa-wrap wa-web-full mb-0'+(sel?' has-sel':'')} style={{'--wa-list-w':`${listW}px`}}>
     <div className="wa-list">
      <div className="wa-side-top">
