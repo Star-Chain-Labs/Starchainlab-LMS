@@ -53,7 +53,7 @@ export default function Calls({crm,openLead}){
      <div className="crm-dt-card-head">
       <div style={{minWidth:0,flex:1}}>
        <div className="fw-semibold text-truncate"><Lnk onClick={()=>openLead(a.leadId)}>{nm(a.leadId)}</Lnk></div>
-       <small className="text-muted d-block text-truncate">{new Date(a.at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})} · {a.by}</small>
+       <small className="text-muted d-block text-truncate"><i className="ti ti-clock me-1"/>Call: {new Date(a.at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})} · {a.by}</small>
       </div>
       <div className="text-end flex-shrink-0"><span className={`badge badge-soft-${stCls}`}>{rawSt}</span>{c?.transferredTo&&<small className="d-block text-muted mt-1">→ {c.transferredTo}</small>}</div>
      </div>
