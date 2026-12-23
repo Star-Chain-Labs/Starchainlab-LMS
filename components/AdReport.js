@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {playSync} from '../lib/sound';
-import {PageHead,Empty,Btn,DataTable,Tr,Td} from './ui';
+import {PageHead,PageSkeleton,Empty,Btn,DataTable,Tr,Td} from './ui';
 const money=(n,c)=>n==null?'—':new Intl.NumberFormat('en-IN',{style:'currency',currency:c||'INR',maximumFractionDigits:0}).format(n);
 export default function AdReport({crm}){
  const [d,setD]=useState(null),[e,setE]=useState(''),[open,setOpen]=useState({}),[bz,setBz]=useState(false);
@@ -12,7 +12,7 @@ export default function AdReport({crm}){
  return <><PageHead title="Ad Report"><Btn i="refresh" disabled={bz} onClick={sync}>{bz?'Syncing…':'Sync from Meta'}</Btn></PageHead>
   {e&&<div className="alert alert-warning">{e}</div>}
   {d&&!d.connected&&<div className="alert alert-warning"><i className="ti ti-plug-off me-1"/>Not connected: Add META_ACCESS_TOKEN and META_AD_ACCOUNT_ID to .env. Ad spend will not load until then, though Ad IDs for WhatsApp leads are shown below.</div>}
-  {!d?<div className="center"><div className="spin"/></div>:<>
+  {!d?<PageSkeleton/>:<>
    <div className="stat-grid">{[['Spend',money(T.spend,c),'report-money','warning'],['Meta leads',T.metaLeads||0,'chart-bar','info'],['CRM leads',T.adLeads,'chart-arcs','info'],['Cost per lead',money(T.cpl,c),'target','primary'],['Won leads',T.won,'trophy','success'],['Won revenue',money(T.revenue,'INR'),'report-money','success']].map(([l,v,i,k])=><div key={l} className="card mb-0"><div className="card-body d-flex align-items-center justify-content-between"><div><span className="text-muted fs-13">{l}</span><h4 className="mb-0 mt-1">{v}</h4></div><span className={`avatar rounded bg-soft-${k}`}><span className={'avatar-title text-'+k}><i className={'ti ti-'+i+' fs-20'}/></span></span></div></div>)}</div>
    <small className="text-muted d-block my-3">Spend &amp; Meta leads from Meta (up to the last 37 months){c?` in ${c}`:''}; CRM leads are those with a Click-to-WhatsApp referral Ad ID. Leads without an ad: {T.noAdLeads}. {d.syncedAt?'Last sync: '+new Date(d.syncedAt).toLocaleString('en-IN'):'Not synced yet.'}</small>
    {d.campaigns.length?<DataTable head={['Campaign / Ad','Spend','Meta Leads','CRM Leads','Cost per lead','Won','Won revenue']}>{d.campaigns.map(k=>[

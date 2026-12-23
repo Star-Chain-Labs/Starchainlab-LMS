@@ -1,12 +1,15 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { inr, USE_API } from '../lib/store';
+import { preloadPage, preloadLeadDetail } from '../lib/preload';
 import { Badge } from './ui';
 
 const PAGES = [
   ['dashboard', 'Dashboard'],
   ['leads', 'Leads'],
   ['inbox', 'WhatsApp Inbox'],
+  ['waweb', 'WhatsApp Web'],
+  ['gmail', 'Gmail'],
   ['pipeline', 'Pipeline'],
   ['follow', 'Follow-ups'],
   ['calls', 'Calls'],
@@ -15,6 +18,7 @@ const PAGES = [
   ['adreport', 'Ad Report'],
   ['users', 'Team & Numbers'],
   ['integrations', 'Integrations'],
+  ['trash', 'Trash'],
 ];
 
 function editDist(a, b) {
@@ -166,7 +170,7 @@ export default function HeaderSearch({ crm, openLead, go }) {
               <div className="mb-2">
                 <small className="text-muted px-2 fw-semibold">Leads</small>
                 {leadHits.map(l => (
-                  <div key={l.id} className="p-2 border-bottom d-flex justify-content-between align-items-center crm-click" onClick={() => pickLead(l.id)}>
+                  <div key={l.id} className="p-2 border-bottom d-flex justify-content-between align-items-center crm-click" onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail} onClick={() => pickLead(l.id)}>
                     <div><b className="fs-13">{l.name}</b><small className="text-muted d-block">{l.phone} · {l.owner} · {inr(l.value)}</small></div>
                     <Badge s={l.stage} />
                   </div>

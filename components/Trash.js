@@ -2,7 +2,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {inr} from '../lib/store';
 import {toast} from '../lib/toast';
-import {PageHead,Empty,DataTable,Tr,Td,Badge,Avatar} from './ui';
+import {PageHead,PageSkeleton,Empty,DataTable,Tr,Td,Badge,Avatar} from './ui';
 
 const when=a=>a?new Date(a).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 
@@ -30,7 +30,7 @@ export default function Trash({crm}){
    <button type="button" className={'btn btn-sm '+(tab==='leads'?'btn-primary':'btn-outline-light text-dark')} onClick={()=>setTab('leads')}>Deleted Leads ({leads.length})</button>
    <button type="button" className={'btn btn-sm '+(tab==='wa'?'btn-primary':'btn-outline-light text-dark')} onClick={()=>setTab('wa')}>WhatsApp ({wa.length})</button>
   </div>
-  {!data?<div className="center"><div className="spin"/></div>
+  {!data?<PageSkeleton/>
   :tab==='leads'?(leads.length?<DataTable head={['Lead','Phone','Stage','Value','Deleted At','Action']}>{leads.map(l=><Tr key={l.id}>
     <Td><span className="d-flex align-items-center"><Avatar n={l.name}/><span><b>{l.name}</b><br/><small className="text-muted">{l.ownerName}</small></span></span></Td>
     <Td>{l.phone}</Td>

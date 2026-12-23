@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {Children,isValidElement,useEffect,useRef,useState} from 'react';
 import {COUNTRIES} from '../lib/countries';
 export const STG={New:['info','rgb(13,202,240)'],Contacted:['warning','rgb(247,185,36)'],Interested:['primary','rgb(228,31,7)'],Proposal:['secondary','rgb(123,75,214)'],Won:['success','rgb(25,157,91)'],Lost:['danger','rgb(100,100,100)']};
 const DS={Draft:'secondary',Sent:'info',Converted:'warning',Paid:'success',Estimate:'warning',Invoice:'info'};
@@ -23,7 +23,36 @@ export const PageHead=({title,count,children})=><div className="d-flex align-ite
 export const Btn=({i,children,...p})=><button className="btn btn-outline-light shadow" {...p}>{i&&<i className={'ti ti-'+i+' me-1'}/>}{children}</button>;
 export const Pri=({i='square-rounded-plus-filled',children,...p})=><button className="btn btn-primary" {...p}><i className={'ti ti-'+i+' me-1'}/>{children}</button>;
 export const Search=({value,onChange,ph='Search'})=><div className="input-icon input-icon-start position-relative"><span className="input-icon-addon text-dark"><i className="ti ti-search"/></span><input className="form-control" placeholder={ph} value={value} onChange={onChange}/></div>;
-export function DataTable({head,children}){return <div className="card"><div className="card-body p-0"><div className="table-responsive table-nowrap custom-table"><div className="ant-table-wrapper css-1odpy5d"><div className="ant-table css-1odpy5d"><div className="ant-table-container"><div className="ant-table-content"><table style={{tableLayout:'auto'}}><thead className="ant-table-thead"><tr>{head.map(h=><th key={h} className="ant-table-cell" scope="col">{h}</th>)}</tr></thead><tbody className="ant-table-tbody">{children}</tbody></table></div></div></div></div></div></div></div>}
+const flatRows=(nodes,out=[])=>{Children.forEach(nodes,n=>{if(Array.isArray(n))flatRows(n,out);else if(isValidElement(n))out.push(n)});return out};
+export function DataTable({head,children}){
+ const rows=flatRows(children),selI=head.findIndex(h=>/^select$/i.test(String(h))),actI=head.findIndex(h=>/^action$/i.test(String(h)));
+ const titleI=head.findIndex((_,i)=>i!==selI&&i!==actI);
+ const renderCard=(row,idx)=>{
+  const cells=Children.toArray(row.props?.children),onClk=row.props?.onClick;
+  const selCell=selI>=0?cells[selI]:null,actCell=actI>=0?cells[actI]:null,titleCell=titleI>=0?cells[titleI]:null;
+  const rest=head.map((h,i)=>({h,c:cells[i],i})).filter(x=>x.i!==selI&&x.i!==actI&&x.i!==titleI&&x.c!=null);
+  return <div key={row.key||idx} className={'card mb-0 border shadow-sm h-100'+(onClk?' crm-click':'')} onClick={onClk}>
+   <div className="card-body p-3 d-flex flex-column gap-2">
+    <div className="d-flex align-items-start justify-content-between gap-2">
+     <div className="d-flex align-items-start gap-2 min-width-0" style={{minWidth:0,flex:1}}>
+      {selCell&&<div className="pt-1 flex-shrink-0" onClick={e=>e.stopPropagation()}>{selCell.props?.children}</div>}
+      <div className="fw-semibold min-width-0" style={{minWidth:0,wordBreak:'break-word'}}>{titleCell?.props?.children}</div>
+     </div>
+    </div>
+    {rest.length>0&&<div className="d-flex flex-column gap-1 pt-1 border-top">{rest.map(x=><div key={x.h} className="d-flex align-items-start justify-content-between gap-2 small">
+     <span className="text-muted flex-shrink-0">{x.h}</span>
+     <span className="text-end" style={{minWidth:0,wordBreak:'break-word'}}>{x.c?.props?.children}</span>
+    </div>)}</div>}
+    {actCell&&<div className="d-flex justify-content-end gap-2 pt-2 border-top mt-auto" onClick={e=>e.stopPropagation()}>{actCell.props?.children}</div>}
+   </div>
+  </div>;
+ };
+ return <>
+  <div className="card d-none d-lg-block"><div className="card-body p-0"><div className="table-responsive table-nowrap custom-table"><div className="ant-table-wrapper css-1odpy5d"><div className="ant-table css-1odpy5d"><div className="ant-table-container"><div className="ant-table-content"><table style={{tableLayout:'auto'}}><thead className="ant-table-thead"><tr>{head.map(h=><th key={h} className="ant-table-cell" scope="col">{h}</th>)}</tr></thead><tbody className="ant-table-tbody">{children}</tbody></table></div></div></div></div></div></div></div>
+  <div className="d-none d-md-block d-lg-none mb-3"><div className="row g-2">{rows.map((r,i)=><div key={r.key||i} className="col-md-6">{renderCard(r,i)}</div>)}</div></div>
+  <div className="d-md-none d-flex flex-column gap-2 mb-3">{rows.map((r,i)=>renderCard(r,i))}</div>
+ </>;
+}
 export const Tr=({children,onClick})=><tr className={'ant-table-row ant-table-row-level-0'+(onClick?' crm-click':'')} onClick={onClick}>{children}</tr>;
 export const Td=({children,wrap,className=''})=><td className={'ant-table-cell '+className} style={wrap?{whiteSpace:'normal',minWidth:220}:undefined}>{children}</td>;
 export const Lnk=({onClick,children})=><a href="#" className="fw-medium" onClick={e=>{e.preventDefault();e.stopPropagation();onClick()}}>{children}</a>;
