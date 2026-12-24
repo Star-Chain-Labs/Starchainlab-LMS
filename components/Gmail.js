@@ -63,7 +63,7 @@ export default function Gmail({crm,openNav,filter}){
    const nm=filter.composeName||'';
    setComp({to:filter.composeTo||'',cc:'',bcc:'',subject:nm?`Regarding StarChain Labs — ${nm}`:'',body:`Namaste ${nm||"Sir/Ma'am"},\n\n`});
   }
- },[filter?.composeOpen,filter?.composeTo,filter?.composeName]);
+ },[filter?.composeKey,filter?.composeOpen,filter?.composeTo,filter?.composeName]);
  useEffect(()=>{
   if(compOpen&&edRef.current)edRef.current.innerHTML=comp?.html||(comp?.body?escHtml(comp.body):'');
  },[compOpen]);
