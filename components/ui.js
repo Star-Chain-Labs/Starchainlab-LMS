@@ -139,7 +139,7 @@ export function PageSkeleton(){
 export function PaginationBar({page,totalPages,total,pageSize,onPage,onPageSize}){
  if(!total)return null;
  const start=(page-1)*pageSize+1,end=Math.min(total,page*pageSize);
- return <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 border-top">
+ return <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 py-2 border-top" style={{background:'#f8fafc'}}>
   <small className="text-muted">Showing <b>{start}</b>–<b>{end}</b> of <b>{total}</b></small>
   <div className="d-flex align-items-center gap-2">
    {onPageSize&&<select className="form-select form-select-sm w-auto" aria-label="Rows per page" value={pageSize} onChange={e=>onPageSize(+e.target.value)}>{[10,20,50,100].map(n=><option key={n} value={n}>{n} / page</option>)}</select>}

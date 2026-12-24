@@ -50,8 +50,8 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
 
   return (
     <>
-      <div className="card mt-3 mb-0">
-        <div className="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
+      <div className="card mb-0 border shadow-sm" style={{ overflow: 'hidden' }}>
+        <div className="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap" style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
           <h5 className="mb-0">
             Payment Verifications ({requests.length})
             {requests.filter(r => r.status === 'Pending').length > 0 && (
