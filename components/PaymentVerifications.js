@@ -6,8 +6,8 @@ import { inr } from '../lib/store';
 import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { usePagination } from '../lib/hooks';
-import { DataTable, Tr, Td, Lnk, Modal, Empty, PaginationBar, Btn } from './ui';
-import { buildShotSrc } from './PaymentDetailModal';
+import { DataTable, Tr, Td, Lnk, Empty, PaginationBar, Btn } from './ui';
+import PaymentDetailModal from './PaymentDetailModal';
 
 export default function PaymentVerifications({ crm, openLead, leadId = '', compact = false }) {
   const isAdmin = String(crm?.me?.role || '').toLowerCase() === 'admin';
@@ -131,54 +131,14 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
         </div>
       </div>
 
-      {viewReq && (
-        <Modal title={`Payment Screenshot — ${viewReq.lead?.name || viewReq.payerName || 'Client'}`} wide onClose={() => setViewReq(null)}>
-          <div className="row g-3">
-            <div className="col-12 col-md-6 text-center">
-              {buildShotSrc(viewReq) ? (
-                <img src={buildShotSrc(viewReq)} alt="Payment Screenshot" className="img-fluid rounded border shadow-sm" style={{ maxHeight: 420, objectFit: 'contain' }} />
-              ) : (
-                <div className="p-4 border rounded text-muted">Local preview unavailable</div>
-              )}
-              {viewReq.driveUrl && (
-                <div className="mt-2">
-                  <a href={viewReq.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-primary">
-                    <i className="ti ti-external-link me-1" />Open in Google Drive (payment folder)
-                  </a>
-                </div>
-              )}
-            </div>
-            <div className="col-12 col-md-6">
-              <div className="p-3 rounded bg-light border mb-3">
-                <h6 className="fw-bold mb-2">AI Scanned Details</h6>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  <div>Status: <span className={`badge badge-soft-${badge(viewReq.status)}`}>{viewReq.status}</span></div>
-                  <div>Amount: <b>{inr(viewReq.amount)}</b></div>
-                  <div>UTR / Ref No.: <b>{viewReq.utr || 'Not detected'}</b></div>
-                  <div>Paid To Our UPI: {viewReq.scan?.paidToUs === true ? <b className="text-success">Yes (Verified)</b> : viewReq.scan?.paidToUs === false ? <b className="text-danger">No (Mismatch!)</b> : <span className="text-muted">Not shown</span>}</div>
-                  {viewReq.scan?.payeeName && <div>Payee Name: <b>{viewReq.scan.payeeName}</b></div>}
-                  {viewReq.scan?.payeeUpi && <div>Payee UPI: <b>{viewReq.scan.payeeUpi}</b></div>}
-                  {viewReq.scan?.payerName && <div>Payer: <b>{viewReq.scan.payerName}</b> {viewReq.scan?.payerUpi ? `(${viewReq.scan.payerUpi})` : ''}</div>}
-                  {viewReq.scan?.app && <div>App: <b>{viewReq.scan.app}</b></div>}
-                  {viewReq.scan?.txDate && <div>Tx Date/Time: <b>{viewReq.scan.txDate}</b></div>}
-                  {viewReq.payerEmail && <div>Customer Email: <b>{viewReq.payerEmail}</b></div>}
-                  {viewReq.scan?.summary && <div className="mt-1 text-muted"><i>{viewReq.scan.summary}</i></div>}
-                </div>
-              </div>
-              {viewReq.status === 'Pending' && isAdmin && (
-                <div className="d-flex gap-2 flex-wrap">
-                  <button type="button" className="btn btn-success flex-grow-1" disabled={busyId === viewReq.id} onClick={() => act(viewReq, 'approve')}>
-                    {busyId === viewReq.id ? 'Approving…' : 'Approve & Send Invoice'}
-                  </button>
-                  <button type="button" className="btn btn-outline-danger" disabled={busyId === viewReq.id} onClick={() => act(viewReq, 'reject')}>
-                    Reject
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </Modal>
-      )}
+      <PaymentDetailModal
+        detail={viewReq ? { lead: viewReq.lead, req: viewReq, status: viewReq.status, utr: viewReq.utr, amount: viewReq.amount } : null}
+        onClose={() => setViewReq(null)}
+        onOpenLead={openLead}
+        busy={!!viewReq && busyId === viewReq.id}
+        onApprove={isAdmin && viewReq?.status === 'Pending' ? () => act(viewReq, 'approve') : undefined}
+        onReject={isAdmin && viewReq?.status === 'Pending' ? () => act(viewReq, 'reject') : undefined}
+      />
     </>
   );
 }
