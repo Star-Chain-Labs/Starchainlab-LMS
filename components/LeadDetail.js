@@ -1,11 +1,11 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {crmCache} from '../lib/waCache';
 import {downloadQuotationPdf} from '../lib/quotation-pdf';
 import {STAGES,isOpen,inr,last10,LINES,USE_API,toDialogue,fmtFollow} from '../lib/store';
-import {usePagination} from '../lib/hooks';
-import {Badge,DataTable,Tr,Td,Empty,Avatar,PageHead,Btn,Modal,Field,PaginationBar,fmtPhone} from './ui';
+import {useDebounce,usePagination} from '../lib/hooks';
+import {Badge,DataTable,Tr,Td,Empty,Avatar,PageHead,Btn,Modal,Field,PaginationBar,Search,fmtPhone} from './ui';
 import {StageModal,ActModal,EstimateModal} from './Modals';
 import {LeadForm,DeleteLeadModal} from './Leads';
 import DocPreview from './DocPreview';
@@ -14,7 +14,8 @@ import PaymentDetailModal from './PaymentDetailModal';
 import {WaCallModal,useCallingStatus} from './WaCalling';
 const IC={chat:['message-circle-2','info'],call:['phone-check','success'],note:['note','warning'],stage:['route','primary'],payment:['cash','success'],email:['mail','info']};
 export default function LeadDetail({crm,id,back,go}){
- const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[delOpen,setDelOpen]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[payDetail,setPayDetail]=useState(null),[payTab,setPayTab]=useState('all');
+ const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[delOpen,setDelOpen]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[payDetail,setPayDetail]=useState(null),[payTab,setPayTab]=useState('all'),[payQ,setPayQ]=useState(''),[payStatus,setPayStatus]=useState(''),[paySort,setPaySort]=useState('newest');
+ const dPayQ=useDebounce(payQ,180);
  const {status:callingSt}=useCallingStatus(USE_API);
  const loadCalls=()=>{if(!USE_API||!id)return;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>setCalls(r.calls||[])).catch(()=>{});crm.api('/leads/'+encodeURIComponent(id)).then(r=>setCalRem(r?.calendarReminder||null)).catch(()=>{})};
  useEffect(()=>{loadCalls();const t=setTimeout(loadCalls,1500);return()=>clearTimeout(t)},[id,l?.follow]);
@@ -26,6 +27,37 @@ export default function LeadDetail({crm,id,back,go}){
  const leadQuots=Array.isArray(qData?.quotations)?qData.quotations:[];
  const {data:reqData}=useQuery({queryKey:['paymentRequests',id],queryFn:()=>crm.api('/payments/requests?leadId='+encodeURIComponent(id))},crmCache);
  const leadReqs=Array.isArray(reqData?.requests)?reqData.requests:[];
+ const sortItems=(arr,getTs,getAmt)=>{
+  const list=[...arr];
+  if(paySort==='oldest')return list.sort((a,b)=>(getTs(a)||0)-(getTs(b)||0));
+  if(paySort==='amount_desc')return list.sort((a,b)=>(getAmt(b)||0)-(getAmt(a)||0));
+  if(paySort==='amount_asc')return list.sort((a,b)=>(getAmt(a)||0)-(getAmt(b)||0));
+  return list.sort((a,b)=>(getTs(b)||0)-(getTs(a)||0));
+ };
+ const filteredDocs=useMemo(()=>{
+  const q=dPayQ.trim().toLowerCase(),st=payStatus.trim().toLowerCase();
+  return sortItems(docs.filter(d=>{
+   if(st&&String(d.status||'').toLowerCase()!==st)return false;
+   if(!q)return true;
+   return `${d.id} ${d.type} ${d.amount} ${d.status} ${new Date(d.at).toLocaleString('en-IN')}`.toLowerCase().includes(q);
+  }),d=>new Date(d.at||0).getTime(),d=>+d.amount||0);
+ },[docs,dPayQ,payStatus,paySort]);
+ const filteredQuots=useMemo(()=>{
+  const q=dPayQ.trim().toLowerCase(),st=payStatus.trim().toLowerCase();
+  return sortItems(leadQuots.filter(qt=>{
+   if(st&&String(qt.status||'').toLowerCase()!==st)return false;
+   if(!q)return true;
+   return `${qt.title||''} ${qt.amount||''} ${qt.status||''} ${(qt.sentVia||[]).join(' ')}`.toLowerCase().includes(q);
+  }),qt=>qt.sentAt||qt.updatedAt||qt.createdAt||0,qt=>+qt.amount||0);
+ },[leadQuots,dPayQ,payStatus,paySort]);
+ const filteredPays=useMemo(()=>{
+  const q=dPayQ.trim().toLowerCase(),st=payStatus.trim().toLowerCase();
+  return sortItems(pays.filter(p=>{
+   if(st&&st!=='approved')return false;
+   if(!q)return true;
+   return `${p.amount||''} ${p.method||''} ${p.note||''} ${p.documentId||''}`.toLowerCase().includes(q);
+  }),p=>new Date(p.at||0).getTime(),p=>+p.amount||0);
+ },[pays,dPayQ,payStatus,paySort]);
  const leadPayList=[
   ...leadReqs.map(r=>({key:'req-'+r.id,at:r.createdAt||0,amount:Number(r.amount)||0,status:r.status||'Pending',utr:r.utr||'',req:r,lp0:null})),
   ...pays.filter(p=>{const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return !u||!leadReqs.some(r=>r.utr===u)}).map(p=>({key:'pay-'+p.id,at:new Date(p.at||0).getTime(),amount:Number(p.amount)||0,status:'Approved',utr:p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'',req:null,lp0:p})),
@@ -128,28 +160,52 @@ export default function LeadDetail({crm,id,back,go}){
     </div>
    </div>
    <div className="card-body">
-    <div className="d-flex gap-2 flex-wrap mb-3 pb-2 border-bottom">
-     {[
-      ['all', 'All'],
-      ['verify', `Payments & Verifications (${leadReqs.length || pays.length})`],
-      ['docs', `Estimates & Invoices (${docs.length})`],
-      ['quots', `Quotations (${leadQuots.length})`],
-     ].map(([k, lbl]) => (
-      <button key={k} type="button" className={`btn btn-sm ${payTab === k ? 'btn-primary' : 'btn-outline-light text-dark shadow-sm'}`} onClick={() => setPayTab(k)}>
-       {lbl}
-      </button>
-     ))}
+    <div className="d-flex gap-2 flex-wrap mb-3 pb-2 border-bottom align-items-center justify-content-between">
+     <div className="d-flex gap-2 flex-wrap">
+      {[
+       ['all', 'All'],
+       ['verify', `Payments & Verifications (${leadReqs.length || pays.length})`],
+       ['docs', `Estimates & Invoices (${docs.length})`],
+       ['quots', `Quotations (${leadQuots.length})`],
+      ].map(([k, lbl]) => (
+       <button key={k} type="button" className={`btn btn-sm ${payTab === k ? 'btn-primary' : 'btn-outline-light text-dark shadow-sm'}`} onClick={() => setPayTab(k)}>
+        {lbl}
+       </button>
+      ))}
+     </div>
+     <div className="d-flex gap-2 flex-wrap align-items-center" style={{flex:'1 1 360px',justifyContent:'flex-end'}}>
+      <div style={{minWidth:180,flex:'1 1 190px',maxWidth:260}}>
+       <Search value={payQ} onChange={e=>setPayQ(e.target.value)} ph="Search UTR, amount, title…"/>
+      </div>
+      <select className="form-select form-select-sm w-auto" value={payStatus} onChange={e=>setPayStatus(e.target.value)} aria-label="Filter by status">
+       <option value="">All Status</option>
+       <option value="Approved">Approved</option>
+       <option value="Pending">Pending</option>
+       <option value="Rejected">Rejected</option>
+       <option value="Sent">Sent</option>
+       <option value="Paid">Paid</option>
+       <option value="Converted">Converted</option>
+       <option value="Draft">Draft</option>
+      </select>
+      <select className="form-select form-select-sm w-auto" value={paySort} onChange={e=>setPaySort(e.target.value)} aria-label="Sort by">
+       <option value="newest">Newest First</option>
+       <option value="oldest">Oldest First</option>
+       <option value="amount_desc">Amount: High → Low</option>
+       <option value="amount_asc">Amount: Low → High</option>
+      </select>
+      {(payQ||payStatus||paySort!=='newest')&&<button type="button" className="btn btn-sm btn-outline-secondary" onClick={()=>{setPayQ('');setPayStatus('');setPaySort('newest')}}>Reset</button>}
+     </div>
     </div>
 
     {(payTab === 'all' || payTab === 'verify') && (
      <div className={payTab === 'all' ? 'mb-4' : ''}>
-      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payments &amp; Verifications ({leadReqs.length || pays.length})</h6>}
-      {leadReqs.length > 0 || !pays.length ? (
-       <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} embedded />
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payments &amp; Verifications ({leadReqs.length || filteredPays.length})</h6>}
+      {leadReqs.length > 0 || !filteredPays.length ? (
+       <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} embedded searchQuery={dPayQ} statusFilter={payStatus} sortBy={paySort} />
       ) : (
        <div className="border rounded overflow-hidden">
         <DataTable head={['Amount', 'Method', 'UTR No.', 'For', 'Date & Time']}>
-         {pays.map(p => {
+         {filteredPays.map(p => {
           const doc = docs.find(d => d.id === p.documentId);
           const utr = p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || '';
           return (
@@ -170,11 +226,11 @@ export default function LeadDetail({crm,id,back,go}){
 
     {(payTab === 'all' || payTab === 'docs') && (
      <div className={payTab === 'all' ? 'mb-4' : ''}>
-      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Estimates &amp; Invoices ({docs.length})</h6>}
-      {docs.length ? (
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Estimates &amp; Invoices ({filteredDocs.length})</h6>}
+      {filteredDocs.length ? (
        <div className="border rounded overflow-hidden">
         <DataTable head={['Type', 'Amount', 'Date & Time', 'Status', 'PDF']}>
-         {docs.map(d => (
+         {filteredDocs.map(d => (
           <Tr key={d.id}>
            <Td><Badge s={d.type} /></Td>
            <Td><b>{inr(d.amount)}</b></Td>
@@ -189,17 +245,17 @@ export default function LeadDetail({crm,id,back,go}){
          ))}
         </DataTable>
        </div>
-      ) : <div className="text-muted small py-2">No estimates or invoices yet.</div>}
+      ) : <div className="text-muted small py-2">No matching estimates or invoices.</div>}
      </div>
     )}
 
     {(payTab === 'all' || payTab === 'quots') && (
      <div>
-      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Quotations ({leadQuots.length})</h6>}
-      {leadQuots.length ? (
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Quotations ({filteredQuots.length})</h6>}
+      {filteredQuots.length ? (
        <div className="border rounded overflow-hidden">
         <DataTable head={['Title', 'Amount', 'Date & Time', 'Sent Via', 'Status', 'PDF']}>
-         {leadQuots.map(qt => (
+         {filteredQuots.map(qt => (
           <Tr key={qt.id}>
            <Td className="fw-semibold">{qt.title}</Td>
            <Td>{qt.amount > 0 ? <b className="text-primary">{inr(qt.amount)}</b> : '-'}</Td>
@@ -215,7 +271,7 @@ export default function LeadDetail({crm,id,back,go}){
          ))}
         </DataTable>
        </div>
-      ) : <div className="text-muted small py-2">No quotations sent yet.</div>}
+      ) : <div className="text-muted small py-2">No matching quotations.</div>}
      </div>
     )}
    </div>

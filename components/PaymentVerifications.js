@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { crmCache } from '../lib/waCache';
 import { inr } from '../lib/store';
@@ -9,7 +9,7 @@ import { usePagination } from '../lib/hooks';
 import { DataTable, Tr, Td, Lnk, Empty, PaginationBar, Btn, RowContextMenu } from './ui';
 import PaymentDetailModal from './PaymentDetailModal';
 
-export default function PaymentVerifications({ crm, openLead, leadId = '', compact = false, embedded = false }) {
+export default function PaymentVerifications({ crm, openLead, leadId = '', compact = false, embedded = false, searchQuery = '', statusFilter = '', sortBy = 'newest' }) {
   const isAdmin = String(crm?.me?.role || '').toLowerCase() === 'admin';
   const qKey = ['paymentRequests', leadId || 'all'];
   const { data, isPending, refetch } = useQuery({
@@ -17,10 +17,26 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
     queryFn: () => crm.api('/payments/requests' + (leadId ? `?leadId=${encodeURIComponent(leadId)}` : '')),
   }, crmCache);
   const requests = Array.isArray(data?.requests) ? data.requests : [];
+  const filteredRequests = useMemo(() => {
+    const q = String(searchQuery || '').trim().toLowerCase();
+    const st = String(statusFilter || '').trim().toLowerCase();
+    const list = requests.filter((r) => {
+      if (st && String(r.status || '').toLowerCase() !== st) return false;
+      if (!q) return true;
+      const hay = `${r.utr || ''} ${r.amount || ''} ${r.status || ''} ${r.documentId || ''} ${r.document?.type || ''} ${r.scan?.app || ''} ${r.scan?.payeeUpi || ''} ${r.payerName || ''} ${r.payerEmail || ''} ${r.lead?.name || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+    const out = [...list];
+    if (sortBy === 'oldest') out.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    else if (sortBy === 'amount_desc') out.sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
+    else if (sortBy === 'amount_asc') out.sort((a, b) => (Number(a.amount) || 0) - (Number(b.amount) || 0));
+    else out.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return out;
+  }, [requests, searchQuery, statusFilter, sortBy]);
   const [viewReq, setViewReq] = useState(null);
   const [ctxMenu, setCtxMenu] = useState(null);
   const [busyId, setBusyId] = useState('');
-  const pg = usePagination(requests, compact ? 5 : 15);
+  const pg = usePagination(filteredRequests, compact ? 5 : 15);
 
   const act = async (req, action) => {
     let reason = '';
@@ -51,8 +67,8 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
 
   const bodyContent = isPending && !requests.length ? (
     <div className="p-3 text-center text-muted small">Loading payment verifications…</div>
-  ) : !requests.length ? (
-    embedded ? <div className="text-muted small py-2">No payment screenshots submitted yet.</div> : <Empty t="No payment screenshots submitted yet." />
+  ) : !filteredRequests.length ? (
+    embedded ? <div className="text-muted small p-3 text-center">No matching payment verifications.</div> : <Empty t="No payment screenshots submitted yet." />
   ) : (
     <>
       <DataTable head={leadId ? ['Doc & Amount', 'UTR & AI Scan', 'Screenshot', 'Status', 'Action'] : ['Lead', 'Doc & Amount', 'UTR & AI Scan', 'Screenshot', 'Status', 'Action']}>
