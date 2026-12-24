@@ -21,10 +21,13 @@ export default function Billing({crm,openLead,go}){
  const payByLead=useMemo(()=>{const m=new Map();for(const p of crm.payments||[]){const c=m.get(p.leadId)||{total:0,latest:p};c.total+=+p.amount||0;m.set(p.leadId,c)}return m},[crm.payments]);
  const paidTotal=useMemo(()=>(crm.payments||[]).reduce((a,p)=>a+(+p.amount||0),0),[crm.payments]);
  const lead=id=>leadById.get(id),T=(t,f=()=>1)=>crm.inv.filter(d=>d.type===t&&f(d)).reduce((a,d)=>a+(+d.amount||0),0);
+ const paidLeadIds=useMemo(()=>[...new Set((paidTotal>0?(crm.payments||[]):crm.inv.filter(d=>d.type==='Invoice'&&d.status==='Paid')).map(x=>x.leadId).filter(Boolean))],[crm.payments,crm.inv,paidTotal]);
+ const invoicedLeadIds=useMemo(()=>[...new Set((crm.inv||[]).filter(d=>d.type==='Invoice').map(d=>d.leadId).filter(Boolean))],[crm.inv]);
+ const estimateLeadIds=useMemo(()=>[...new Set((crm.inv||[]).filter(d=>d.type==='Estimate').map(d=>d.leadId).filter(Boolean))],[crm.inv]);
  const F=[
-  ['Payment Received',paidTotal||T('Invoice',d=>d.status==='Paid'),'report-money','success','#16a34a','Paid',crm.payments||[],{leadFilter:{hasPaid:true},waTab:'leads'}],
-  ['Invoiced',T('Invoice'),'file-invoice','info','#0284c7','Invoice',crm.inv.filter(d=>d.type==='Invoice'),{leadFilter:{stage:'Won'},waTab:'leads'}],
-  ['Estimate',T('Estimate'),'file-report','warning','#d97706','Estimate',crm.inv.filter(d=>d.type==='Estimate'),{leadFilter:{stage:'Proposal'},waTab:'leads'}],
+  ['Payment Received',paidTotal||T('Invoice',d=>d.status==='Paid'),'report-money','success','#16a34a','Paid',crm.payments||[],{leadFilter:{hasPaid:true},waTab:'leads',pipelineHighlight:{label:'Payment Received',leadIds:paidLeadIds,accentColor:'#16a34a',amountLabel:inr(paidTotal||T('Invoice',d=>d.status==='Paid'))}}],
+  ['Invoiced',T('Invoice'),'file-invoice','info','#0284c7','Invoice',crm.inv.filter(d=>d.type==='Invoice'),{leadFilter:{stage:'Won'},waTab:'leads',pipelineHighlight:{label:'Invoiced',leadIds:invoicedLeadIds,accentColor:'#0284c7',amountLabel:inr(T('Invoice'))}}],
+  ['Estimate',T('Estimate'),'file-report','warning','#d97706','Estimate',crm.inv.filter(d=>d.type==='Estimate'),{leadFilter:{stage:'Proposal'},waTab:'leads',pipelineHighlight:{label:'Estimate',leadIds:estimateLeadIds,accentColor:'#d97706',amountLabel:inr(T('Estimate'))}}],
  ];
  const rows=crm.inv.filter(d=>!flt||(flt==='Paid'?d.type==='Invoice'&&d.status==='Paid':d.type===flt));
  const act=d=>{const L=lead(d.leadId);

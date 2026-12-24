@@ -1,5 +1,5 @@
 'use client';
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {crmCache} from '../lib/waCache';
 import {STAGES,OWNERS,inr,day,last10,followDay,fmtFollow} from '../lib/store';
@@ -8,8 +8,11 @@ import {StageModal,EstimateModal} from './Modals';
 import {PageHead,Avatar,Badge,STG,Lnk,RowContextMenu,fmtPhone} from './ui';
 import PaymentDetailModal from './PaymentDetailModal';
 
-export default function Pipeline({crm,openLead,go}){
- const [drag,setDrag]=useState(null),[mv,setMv]=useState(null),[est,setEst]=useState(null),[o,setO]=useState(''),[payDetail,setPayDetail]=useState(null),[ctxMenu,setCtxMenu]=useState(null),t=day();
+export default function Pipeline({crm,openLead,go,filter}){
+ const [drag,setDrag]=useState(null),[mv,setMv]=useState(null),[est,setEst]=useState(null),[o,setO]=useState(''),[payDetail,setPayDetail]=useState(null),[ctxMenu,setCtxMenu]=useState(null),[hlFilter,setHlFilter]=useState(()=>filter?.filterKey?filter:null),t=day();
+ useEffect(()=>{
+  if(filter?.filterKey)setHlFilter(filter);
+ },[filter]);
  const {data:reqData}=useQuery({queryKey:['paymentRequests','all'],queryFn:()=>crm.api('/payments/requests')},crmCache);
  const {data:quotData}=useQuery({queryKey:['quotations'],queryFn:()=>crm.api('/quotations')},crmCache);
 
@@ -76,27 +79,61 @@ export default function Pipeline({crm,openLead,go}){
  },[crm.leads,payByLead,reqsByLead,quotsByLead]);
 
  const ls=crm.leads.filter(l=>!o||l.owner===o);
+ const hlAccent=hlFilter?.accentColor||'#e41f07';
+ const hlLeadSet=useMemo(()=>Array.isArray(hlFilter?.leadIds)?new Set(hlFilter.leadIds):null,[hlFilter]);
+ const isLeadHighlighted=useMemo(()=>{
+  if(!hlFilter)return ()=>false;
+  return l=>{
+   if(hlLeadSet)return hlLeadSet.has(l.id);
+   const lf=hlFilter.leadFilter;
+   if(!lf)return false;
+   if(lf.hasPaid&&!(payByLead.get(l.id)?.total>0))return false;
+   if(lf.stage&&l.stage!==lf.stage)return false;
+   if(lf.owner&&l.owner!==lf.owner)return false;
+   if(lf.source&&l.source!==lf.source)return false;
+   if(lf.openOnly&&(l.stage==='Won'||l.stage==='Lost'))return false;
+   if(lf.createdToday&&String(l.createdAt||'').slice(0,10)!==t)return false;
+   if(lf.followToday&&followDay(l.follow)!==t)return false;
+   if(lf.followOverdue&&(!l.follow||followDay(l.follow)>=t||l.stage==='Won'||l.stage==='Lost'))return false;
+   return true;
+  };
+ },[hlFilter,hlLeadSet,payByLead,t]);
+ const matchedCount=useMemo(()=>hlFilter?ls.filter(isLeadHighlighted).length:0,[hlFilter,ls,isLeadHighlighted]);
  return <><PageHead title="Pipeline"><select className="form-select w-auto" aria-label="Owner" value={o} onChange={e=>setO(e.target.value)}><option value="">All owners</option>{OWNERS.map(x=><option key={x}>{x}</option>)}</select></PageHead>
+  {hlFilter&&<div className="d-flex align-items-center justify-content-between flex-wrap gap-2 rounded-2 px-3 py-2 mb-3" style={{background:`${hlAccent}12`,border:`1px solid ${hlAccent}44`}}>
+   <div className="d-flex align-items-center gap-2">
+    <span style={{width:10,height:10,borderRadius:'50%',background:hlAccent,display:'inline-block'}}/>
+    <span className="fw-semibold" style={{color:hlAccent}}>{hlFilter.label||hlFilter.filterLabel}</span>
+    {hlFilter.amountLabel&&<span className="badge bg-white text-dark border fw-semibold">{hlFilter.amountLabel}</span>}
+    <span className="text-muted fs-13">· {matchedCount} matching lead{matchedCount===1?'':'s'} highlighted</span>
+   </div>
+   <button type="button" className="btn btn-sm btn-outline-light bg-white shadow-sm" onClick={()=>setHlFilter(null)}><i className="ti ti-x me-1"/>Clear Highlight</button>
+  </div>}
   <div className="d-flex overflow-x-auto align-items-start gap-3 pb-3">{STAGES.map(s=>{
    const c=ls.filter(l=>l.stage===s);
+   const colMatched=hlFilter?c.filter(isLeadHighlighted):[];
+   const colHasMatch=colMatched.length>0||(hlFilter?.leadFilter?.stage===s);
+   const sortedC=hlFilter?[...c].sort((a,b)=>(isLeadHighlighted(b)?1:0)-(isLeadHighlighted(a)?1:0)):c;
    const stageVal=c.reduce((a,l)=>a+(metaByLead.get(l.id)?.latestValue??(+l.value||0)),0);
    const stagePaid=c.reduce((a,l)=>a+(metaByLead.get(l.id)?.paid||0),0);
    const stageDue=c.reduce((a,l)=>a+(metaByLead.get(l.id)?.due||0),0);
-   return <div key={s} className="kanban-list-items p-2 rounded border" onDragOver={e=>e.preventDefault()} onDrop={()=>{const l=crm.leads.find(x=>x.id===drag);if(l&&l.stage!==s)setMv({l,to:s});setDrag(null)}}>
+   return <div key={s} className="kanban-list-items p-2 rounded border" style={hlFilter?(colHasMatch?{border:`2px solid ${hlAccent}`,background:`${hlAccent}08`,transition:'all .2s ease'}:{opacity:0.55,filter:'blur(1px)',transition:'all .2s ease'}):undefined} onDragOver={e=>e.preventDefault()} onDrop={()=>{const l=crm.leads.find(x=>x.id===drag);if(l&&l.stage!==s)setMv({l,to:s});setDrag(null)}}>
    <div className="card mb-0 border-0 shadow crm-click" onClick={()=>go?.('leads',{stage:s})}><div className="card-body p-2">
-    <h6 className="d-flex align-items-center mb-1"><i className="ti ti-circle-filled fs-10 me-1" style={{color:STG[s][1]}}/>{s}</h6>
+    <h6 className="d-flex align-items-center mb-1"><i className="ti ti-circle-filled fs-10 me-1" style={{color:STG[s][1]}}/>{s}{hlFilter&&colMatched.length>0&&<span className="badge ms-auto" style={{background:hlAccent,color:'#fff',fontSize:10.5}}>{colMatched.length} match</span>}</h6>
     <div className="fw-medium">{c.length} Leads · {inr(stageVal)}</div>
     {(stagePaid>0||stageDue>0)&&stageVal>0&&<div className="d-flex align-items-center gap-2 mt-1" style={{fontSize:11}}>
      {stagePaid>0&&<span className="text-success fw-semibold">Paid: {inr(stagePaid)}</span>}
      {stageDue>0&&<span className="text-danger fw-semibold">Due: {inr(stageDue)}</span>}
     </div>}
    </div></div>
-   <div className="kanban-drag-wrap">{c.map(l=>{
+   <div className="kanban-drag-wrap">{sortedC.map(l=>{
     const pm=metaByLead.get(l.id)||{paid:0,latestValue:+l.value||0,due:+l.value||0,lp0:null,req:null,status:'',utr:'',latestAmt:0};
     const hasPay=pm.paid>0||pm.status||pm.utr;
+    const isMatch=hlFilter?isLeadHighlighted(l):false;
     return <div
      key={l.id}
      className="card kanban-card border mb-0 mt-3 shadow crm-click"
+     style={hlFilter?(isMatch?{border:`2px solid ${hlAccent}`,boxShadow:`0 0 0 3px ${hlAccent}22, 0 8px 20px rgba(15,23,42,0.08)`,transition:'all .2s ease'}:{filter:'blur(1.5px)',opacity:0.42,transition:'all .2s ease'}):undefined}
      draggable
      onDragStart={(e)=>{setDrag(l.id);startCrmDrag(e,{leadId:l.id,name:l.name,phone:l.phone,email:l.email,stage:l.stage,source:l.source})}}
      onDragEnd={clearCrmDrag}
