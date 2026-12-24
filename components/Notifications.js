@@ -357,11 +357,10 @@ export default function Notifications({ crm, openLead }) {
                       <small className="text-muted">{fmtAt(n.at)}</small>
                     </Td>
                     <Td>
-                      <div className="d-flex align-items-center gap-1">
+                      <div className="d-flex align-items-center justify-content-end gap-2">
                         {n.leadId && (
                           <button
                             type="button"
-                            className="btn btn-sm btn-outline-primary"
                             onMouseEnter={preloadLeadDetail}
                             onTouchStart={preloadLeadDetail}
                             onClick={(e) => {
@@ -369,48 +368,74 @@ export default function Notifications({ crm, openLead }) {
                               markOneRead(n);
                               openLead?.(n.leadId);
                             }}
-                          >
-                            Open Lead
-                          </button>
-                        )}
-                        {!n.read ? (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-light shadow-sm"
-                            title="Mark as read"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              markOneRead(n);
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              padding: '4px 10px',
+                              borderRadius: 8,
+                              border: '1px solid #bfdbfe',
+                              background: '#eff6ff',
+                              color: '#1d4ed8',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
                             }}
                           >
-                            <i className="ti ti-check" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-light shadow-sm"
-                            title="Mark as unread"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              markOneUnread(n);
-                            }}
-                          >
-                            <i className="ti ti-mail" />
+                            <i className="ti ti-external-link" style={{ fontSize: 13 }} />
+                            <span>Open Lead</span>
                           </button>
                         )}
-                        {n.kind !== 'dismissed' && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-light text-danger shadow-sm"
-                            title="Dismiss from Bell"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              dismissOne(n.id);
-                            }}
-                          >
-                            <i className="ti ti-x" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          title={n.read ? 'Mark as unread' : 'Mark as read'}
+                          aria-label={n.read ? 'Mark as unread' : 'Mark as read'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (n.read) markOneUnread(n);
+                            else markOneRead(n);
+                          }}
+                          style={{
+                            width: 30,
+                            height: 30,
+                            borderRadius: 8,
+                            border: n.read ? '1px solid #e2e8f0' : '1px solid #bbf7d0',
+                            background: n.read ? '#ffffff' : '#f0fdf4',
+                            color: n.read ? '#475569' : '#16a34a',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <i className={`ti ti-${n.read ? 'mail' : 'check'}`} style={{ fontSize: 15 }} />
+                        </button>
+                        <button
+                          type="button"
+                          title="Delete notification"
+                          aria-label="Delete notification"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDelModal({ mode: 'selected', ids: [n.id] });
+                          }}
+                          style={{
+                            width: 30,
+                            height: 30,
+                            borderRadius: 8,
+                            border: '1px solid #fecaca',
+                            background: '#fef2f2',
+                            color: '#dc2626',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <i className="ti ti-trash" style={{ fontSize: 15 }} />
+                        </button>
                       </div>
                     </Td>
                   </Tr>
