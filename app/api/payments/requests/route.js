@@ -101,12 +101,20 @@ export const POST = route(async ({ user, body }) => {
         await tx.document.update({ where: { id: doc.id }, data: { status: 'Paid', paidAt: new Date(), u: t } });
       }
 
-      if (fullyPaid) {
+      if (reqObj.payerEmail && !doc.lead?.email) {
         await tx.lead.update({
           where: { id: doc.leadId },
-          data: { stage: 'Won', follow: '', ...(reqObj.payerEmail && !doc.lead?.email ? { email: reqObj.payerEmail } : {}), u: t },
+          data: { email: reqObj.payerEmail, u: t },
         });
       }
+      const { autoAdvanceStage } = await import('@/lib/server/pipeline-auto');
+      await autoAdvanceStage(tx, {
+        leadId: doc.leadId,
+        targetStage: 'Won',
+        reason: `Payment ₹${applyAmt.toLocaleString('en-IN')} approved${reqObj.utr ? ` (UTR: ${reqObj.utr})` : ''}`,
+        userId: user.id,
+        byName: user.name || 'Admin',
+      });
 
       const utrTag = reqObj.utr ? ` • UTR: ${reqObj.utr}` : '';
       const note = `Approved by ${user.name || 'Admin'} (${reqObj.payerName || 'Client'}${utrTag})`.slice(0, 300);
