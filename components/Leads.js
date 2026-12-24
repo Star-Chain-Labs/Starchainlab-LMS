@@ -695,19 +695,21 @@ export default function Leads({ crm, openLead, filter }) {
                       {s.paidToUs === false && row("AI Check", <span className="badge badge-soft-danger">UPI Mismatch</span>)}
                       {row("When", <b>{paidWhen ? new Date(paidWhen).toLocaleString("en-IN") : "-"}</b>)}
                       {req?.reviewedBy && row("Reviewed By", <b>{req.reviewedBy}{req?.reviewedAt ? ` (${new Date(req.reviewedAt).toLocaleString("en-IN")})` : ""}</b>)}
-                      {req?.reason && row("Rejection Reason", <b className="text-danger">{req.reason}</b>)}
+                      {(req?.rejectReason || req?.reason) && row("Rejection Reason", <b className="text-danger">{req.rejectReason || req.reason}</b>)}
                       {s.summary && <div className="text-muted pt-1" style={{ fontSize: 12 }}><i>{s.summary}</i></div>}
                     </div>
                   </div>
                 </div>
                 <div className="col-12 col-lg-5 text-center">
                   {req?.screenshotUrl ? (
-                    <img
-                      src={req.screenshotUrl}
-                      alt="Payment Screenshot"
-                      className="img-fluid rounded border shadow-sm"
-                      style={{ maxHeight: 380, objectFit: "contain" }}
-                    />
+                    <div className="p-2 rounded border bg-white">
+                      <img
+                        src={req.screenshotUrl}
+                        alt="Payment Screenshot"
+                        className="img-fluid rounded"
+                        style={{ maxHeight: 380, width: "100%", objectFit: "contain" }}
+                      />
+                    </div>
                   ) : (
                     <div className="p-4 border rounded text-muted h-100 d-flex align-items-center justify-content-center">
                       No screenshot attached for this payment.

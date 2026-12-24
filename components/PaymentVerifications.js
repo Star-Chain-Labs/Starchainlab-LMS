@@ -150,7 +150,7 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
             <div className="col-12 col-md-6">
               <div className="p-3 rounded bg-light border mb-3">
                 <h6 className="fw-bold mb-2">AI Scanned Details</h6>
-                <div className="small d-flex flex-column gap-1">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
                   <div>Status: <span className={`badge badge-soft-${badge(viewReq.status)}`}>{viewReq.status}</span></div>
                   <div>Amount: <b>{inr(viewReq.amount)}</b></div>
                   <div>UTR / Ref No.: <b>{viewReq.utr || 'Not detected'}</b></div>
