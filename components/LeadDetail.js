@@ -29,7 +29,7 @@ export default function LeadDetail({crm,id,back,go}){
   ...leadReqs.map(r=>({key:'req-'+r.id,at:r.createdAt||0,amount:Number(r.amount)||0,status:r.status||'Pending',utr:r.utr||'',req:r,lp0:null})),
   ...pays.filter(p=>{const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return !u||!leadReqs.some(r=>r.utr===u)}).map(p=>({key:'pay-'+p.id,at:new Date(p.at||0).getTime(),amount:Number(p.amount)||0,status:'Approved',utr:p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'',req:null,lp0:p})),
  ].sort((a,b)=>(b.at||0)-(a.at||0));
- return <><PageHead title="Lead detail"><Btn i="edit" onClick={()=>setEd(true)}>Edit</Btn><button type="button" className="btn btn-outline-danger" onClick={async()=>{if(window.confirm(`Move lead "${l.name}" to Trash?`)&&await crm.deleteLead?.(l.id)){back?.()}}}><i className="ti ti-trash me-1"/>Delete</button><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
+ return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
  <div className="crm-two"><div style={{display:'flex',flexDirection:'column',gap:16}}><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
   <div className="crm-dt-card-head">
    <div style={{display:'flex',alignItems:'center',gap:10,minWidth:0,flex:1}}>
@@ -42,6 +42,7 @@ export default function LeadDetail({crm,id,back,go}){
    <div className="d-flex align-items-center gap-1 flex-shrink-0">
     <a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow" aria-label={`Call ${l.name}`} title="Call"><i className="ti ti-phone-call text-success"/></a>
     <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setEd(true)} title="Edit Lead" aria-label="Edit Lead"><i className="ti ti-edit"/></button>
+    <button type="button" className="btn btn-sm btn-outline-danger" style={{border:'1px solid #fecaca',background:'#fef2f2',color:'#dc2626'}} onClick={async()=>{if(window.confirm(`Move lead "${l.name}" to Trash?`)&&await crm.deleteLead?.(l.id)){back?.()}}} title="Delete Lead" aria-label="Delete Lead"><i className="ti ti-trash"/></button>
    </div>
   </div>
   <div className="crm-dt-card-rows" style={{padding:'12px 14px',gap:8}}>
