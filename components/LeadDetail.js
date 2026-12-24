@@ -111,7 +111,8 @@ export default function LeadDetail({crm,id,back,go}){
  </div></div>
  <div style={{display:'flex',flexDirection:'column',gap:20}}>
   <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Timeline</h5><span className="badge badge-soft-primary">{tl.length}</span></div><div className="card-body">{tl.length?<><ul className="tl">{tlPg.pagedItems.map(a=>{const c=byAct.get(a.id),ic=IC[a.type]||IC.note;return <li key={a.id}><span className={`avatar avatar-sm rounded-circle bg-soft-${ic[1]} flex-shrink-0`}><span className={'avatar-title text-'+ic[1]}><i className={'ti ti-'+ic[0]}/></span></span><div>{a.text}{(a.rec||c?.rec)&&<> · <a href={a.rec||c.rec} target="_blank" rel="noopener noreferrer">Recording</a></>}{c&&(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<> · <a href="#" onClick={e=>{e.preventDefault();setView(c)}}>{c.summary||c.transcript?'Summary & Transcript':c.status==='pending'?'Processing…':'AI Error'}</a></>}<small className="text-muted d-block">{new Date(a.at).toLocaleString('en-IN')} · {a.by}</small></div></li>})}</ul><PaginationBar page={tlPg.page} totalPages={tlPg.totalPages} total={tlPg.total} pageSize={tlPg.pageSize} onPage={tlPg.setPage} onPageSize={tlPg.setPageSize}/></>:<Empty t="No notes recorded yet."/>}</div></div>
-  <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Call Recordings &amp; Summaries</h5><span className="badge badge-soft-primary">{calls.length}</span></div><div className="card-body">{calls.length?<><ul className="tl">{callsPg.pagedItems.map(c=><li key={c.id} className="justify-content-between align-items-center flex-wrap gap-2"><div><b>{c.direction}</b> · {Math.floor(c.duration/60)}m {c.duration%60}s<small className="text-muted d-block">{new Date(c.at).toLocaleString('en-IN')}</small></div><div className="d-flex align-items-center gap-2">{c.rec&&<a className="btn btn-sm btn-outline-light shadow" href={c.rec} target="_blank" rel="noopener noreferrer"><i className="ti ti-phone-call me-1"/>Listen</a>}{(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setView(c)}><i className="ti ti-sparkles me-1"/>{c.summary||c.transcript?'Summary':c.status==='pending'?'Processing…':'Error'}</button>}</div></li>)}</ul><PaginationBar page={callsPg.page} totalPages={callsPg.totalPages} total={callsPg.total} pageSize={callsPg.pageSize} onPage={callsPg.setPage} onPageSize={callsPg.setPageSize}/></>:<Empty t="No synced calls yet."/>}</div></div>
+ </div></div>
+ <div style={{display:'flex',flexDirection:'column',gap:20,marginTop:20}}>
   <div className="card mb-0">
    <div className="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
     <h5 className="mb-0">Payment Activity</h5>
@@ -125,9 +126,9 @@ export default function LeadDetail({crm,id,back,go}){
     <div className="d-flex gap-2 flex-wrap mb-3 pb-2 border-bottom">
      {[
       ['all', 'All'],
+      ['verify', `Payments & Verifications (${leadReqs.length || pays.length})`],
       ['docs', `Estimates & Invoices (${docs.length})`],
       ['quots', `Quotations (${leadQuots.length})`],
-      ['verify', `Payments & Verifications (${leadReqs.length || pays.length})`],
      ].map(([k, lbl]) => (
       <button key={k} type="button" className={`btn btn-sm ${payTab === k ? 'btn-primary' : 'btn-outline-light text-dark shadow-sm'}`} onClick={() => setPayTab(k)}>
        {lbl}
@@ -135,59 +136,8 @@ export default function LeadDetail({crm,id,back,go}){
      ))}
     </div>
 
-    {(payTab === 'all' || payTab === 'docs') && (
-     <div className="mb-4">
-      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Estimates &amp; Invoices ({docs.length})</h6>}
-      {docs.length ? (
-       <div className="border rounded overflow-hidden">
-        <DataTable head={['Type', 'Amount', 'Date & Time', 'Status', 'PDF']}>
-         {docs.map(d => (
-          <Tr key={d.id}>
-           <Td><Badge s={d.type} /></Td>
-           <Td><b>{inr(d.amount)}</b></Td>
-           <Td className="text-muted text-nowrap">{new Date(d.at).toLocaleString('en-IN')}</Td>
-           <Td><Badge s={d.status} /></Td>
-           <Td>
-            <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={() => setPrv(d)} title="View PDF">
-             <i className="ti ti-file-type-pdf text-danger" />PDF
-            </button>
-           </Td>
-          </Tr>
-         ))}
-        </DataTable>
-       </div>
-      ) : <div className="text-muted small py-2">No estimates or invoices yet.</div>}
-     </div>
-    )}
-
-    {(payTab === 'all' || payTab === 'quots') && (
-     <div className="mb-4">
-      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Quotations ({leadQuots.length})</h6>}
-      {leadQuots.length ? (
-       <div className="border rounded overflow-hidden">
-        <DataTable head={['Title', 'Amount', 'Date & Time', 'Sent Via', 'Status', 'PDF']}>
-         {leadQuots.map(qt => (
-          <Tr key={qt.id}>
-           <Td className="fw-semibold">{qt.title}</Td>
-           <Td>{qt.amount > 0 ? <b className="text-primary">{inr(qt.amount)}</b> : '-'}</Td>
-           <Td className="text-muted text-nowrap">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString('en-IN')}</Td>
-           <Td>{Array.isArray(qt.sentVia) && qt.sentVia.length ? qt.sentVia.join(', ') : '-'}</Td>
-           <Td><Badge s={qt.status} /></Td>
-           <Td>
-            <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={() => downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: l.name, html: qt.html, plainText: qt.plainText })} title="Download Quotation PDF">
-             <i className="ti ti-file-type-pdf text-danger" />PDF
-            </button>
-           </Td>
-          </Tr>
-         ))}
-        </DataTable>
-       </div>
-      ) : <div className="text-muted small py-2">No quotations sent yet.</div>}
-     </div>
-    )}
-
     {(payTab === 'all' || payTab === 'verify') && (
-     <div>
+     <div className={payTab === 'all' ? 'mb-4' : ''}>
       {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payments &amp; Verifications ({leadReqs.length || pays.length})</h6>}
       {leadReqs.length > 0 || !pays.length ? (
        <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} embedded />
@@ -212,9 +162,61 @@ export default function LeadDetail({crm,id,back,go}){
       )}
      </div>
     )}
+
+    {(payTab === 'all' || payTab === 'docs') && (
+     <div className={payTab === 'all' ? 'mb-4' : ''}>
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Estimates &amp; Invoices ({docs.length})</h6>}
+      {docs.length ? (
+       <div className="border rounded overflow-hidden">
+        <DataTable head={['Type', 'Amount', 'Date & Time', 'Status', 'PDF']}>
+         {docs.map(d => (
+          <Tr key={d.id}>
+           <Td><Badge s={d.type} /></Td>
+           <Td><b>{inr(d.amount)}</b></Td>
+           <Td className="text-muted text-nowrap">{new Date(d.at).toLocaleString('en-IN')}</Td>
+           <Td><Badge s={d.status} /></Td>
+           <Td>
+            <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={() => setPrv(d)} title="View PDF">
+             <i className="ti ti-file-type-pdf text-danger" />PDF
+            </button>
+           </Td>
+          </Tr>
+         ))}
+        </DataTable>
+       </div>
+      ) : <div className="text-muted small py-2">No estimates or invoices yet.</div>}
+     </div>
+    )}
+
+    {(payTab === 'all' || payTab === 'quots') && (
+     <div>
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Quotations ({leadQuots.length})</h6>}
+      {leadQuots.length ? (
+       <div className="border rounded overflow-hidden">
+        <DataTable head={['Title', 'Amount', 'Date & Time', 'Sent Via', 'Status', 'PDF']}>
+         {leadQuots.map(qt => (
+          <Tr key={qt.id}>
+           <Td className="fw-semibold">{qt.title}</Td>
+           <Td>{qt.amount > 0 ? <b className="text-primary">{inr(qt.amount)}</b> : '-'}</Td>
+           <Td className="text-muted text-nowrap">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString('en-IN')}</Td>
+           <Td>{Array.isArray(qt.sentVia) && qt.sentVia.length ? qt.sentVia.join(', ') : '-'}</Td>
+           <Td><Badge s={qt.status} /></Td>
+           <Td>
+            <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={() => downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: l.name, html: qt.html, plainText: qt.plainText })} title="Download Quotation PDF">
+             <i className="ti ti-file-type-pdf text-danger" />PDF
+            </button>
+           </Td>
+          </Tr>
+         ))}
+        </DataTable>
+       </div>
+      ) : <div className="text-muted small py-2">No quotations sent yet.</div>}
+     </div>
+    )}
    </div>
   </div>
- </div></div>
+  <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Call Recordings &amp; Summaries</h5><span className="badge badge-soft-primary">{calls.length}</span></div><div className="card-body">{calls.length?<><ul className="tl">{callsPg.pagedItems.map(c=><li key={c.id} className="justify-content-between align-items-center flex-wrap gap-2"><div><b>{c.direction}</b> · {Math.floor(c.duration/60)}m {c.duration%60}s<small className="text-muted d-block">{new Date(c.at).toLocaleString('en-IN')}</small></div><div className="d-flex align-items-center gap-2">{c.rec&&<a className="btn btn-sm btn-outline-light shadow" href={c.rec} target="_blank" rel="noopener noreferrer"><i className="ti ti-phone-call me-1"/>Listen</a>}{(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setView(c)}><i className="ti ti-sparkles me-1"/>{c.summary||c.transcript?'Summary':c.status==='pending'?'Processing…':'Error'}</button>}</div></li>)}</ul><PaginationBar page={callsPg.page} totalPages={callsPg.totalPages} total={callsPg.total} pageSize={callsPg.pageSize} onPage={callsPg.setPage} onPageSize={callsPg.setPageSize}/></>:<Empty t="No synced calls yet."/>}</div></div>
+ </div>
   {view&&<Modal title={`Call Summary — ${l.name}`} onClose={()=>setView(null)}><p className="text-muted fs-13 mb-3">{view.direction} · {Math.floor(view.duration/60)}m {view.duration%60}s · {new Date(view.at).toLocaleString('en-IN')}</p><div className="mb-3"><h6 className="mb-2">Summary</h6>{view.summary?<div className="p-2 rounded border bg-light" style={{whiteSpace:'pre-wrap'}}>{view.summary}</div>:<p className="text-muted mb-0">{view.error||(view.status==='pending'?'Summary is being generated…':'No summary available yet.')}</p>}</div><div><h6 className="mb-2">Transcription</h6>{view.transcript?<div className="p-2 rounded border bg-light" style={{maxHeight:260,overflowY:'auto'}}>{toDialogue(view.transcript).map((d,i)=><div key={i} className="mb-2"><b>{d.who}:</b> <span>{d.text}</span></div>)}</div>:<p className="text-muted mb-0">No transcription available yet.</p>}</div></Modal>}
   {est&&<EstimateModal lead={l} crm={crm} forceNew onClose={()=>{setEst(false);setMsg('Estimate PDF sent & WhatsApp opened.')}}/>}
   {ed&&<LeadForm crm={crm} lead={l} onClose={()=>setEd(false)}/>}

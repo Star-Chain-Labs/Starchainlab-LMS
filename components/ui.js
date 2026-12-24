@@ -77,8 +77,9 @@ export function RowContextMenu({menu,onClose}){
  if(!menu||!menu.items?.length)return null;
  const vw=typeof window!=='undefined'?window.innerWidth:1200;
  const vh=typeof window!=='undefined'?window.innerHeight:800;
- const left=Math.min(menu.x,Math.max(8,vw-215));
- const top=Math.min(menu.y,Math.max(8,vh-(menu.items.length*36+16)));
+ const menuW=205,menuH=menu.items.length*38+14;
+ const left=menu.x+menuW>vw-8?Math.max(8,menu.x-menuW):Math.max(8,menu.x);
+ const top=menu.y+menuH>vh-8?Math.max(8,menu.y-menuH):Math.max(8,menu.y);
  const el=(
   <div
    className="bg-white border rounded-3 py-1"
@@ -134,17 +135,21 @@ export function PhoneInput({value='',onChange,placeholder='98260 00001'}){
  };
  useEffect(()=>{
   if(!o)return;
+  const upd=()=>{
+   if(!wrap.current)return;
+   const r=wrap.current.getBoundingClientRect();
+   setPos(computeDropdownPos(r,280,260));
+  };
+  upd();
   const onK=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27){e.stopPropagation();setO(false)}};
   const onM=e=>{if(wrap.current&&!wrap.current.contains(e.target)&&(!drop.current||!drop.current.contains(e.target)))setO(false)};
   document.addEventListener('keydown',onK,true);document.addEventListener('mousedown',onM);
-  return()=>{document.removeEventListener('keydown',onK,true);document.removeEventListener('mousedown',onM)};
+  window.addEventListener('resize',upd);window.addEventListener('scroll',upd,true);
+  return()=>{document.removeEventListener('keydown',onK,true);document.removeEventListener('mousedown',onM);window.removeEventListener('resize',upd);window.removeEventListener('scroll',upd,true)};
  },[o]);
  const toggle=()=>{
   if(o){setO(false);return}
-  if(wrap.current){
-   const r=wrap.current.getBoundingClientRect(),spaceBelow=window.innerHeight-r.bottom;
-   setPos({left:Math.max(12,Math.min(r.left,window.innerWidth-Math.min(300,window.innerWidth-24)-12)),width:Math.min(Math.max(r.width,260),window.innerWidth-24),top:spaceBelow<240?Math.max(12,r.top-258):r.bottom+6});
-  }
+  if(wrap.current)setPos(computeDropdownPos(wrap.current.getBoundingClientRect(),280,260));
   setQ('');setHi(0);setO(true);
  };
  const ql=q.trim().toLowerCase(),list=ql?COUNTRIES.filter(([c,iso,name])=>c.includes(ql)||iso.toLowerCase().includes(ql)||name.toLowerCase().includes(ql)):COUNTRIES;
@@ -160,10 +165,10 @@ export function PhoneInput({value='',onChange,placeholder='98260 00001'}){
    <span className="fw-semibold">{cur[1]}</span><span>{cc}</span><i className={'ti ti-chevron-'+(o?'up':'down')+' fs-12 text-muted'}/>
   </button>
   <input ref={inp} type="tel" inputMode="numeric" className="form-control crm-phone-inp" placeholder={placeholder} value={fmt(dig)} onChange={onNum}/>
-  {o&&pos&&<div ref={drop} className="card crm-cc-drop" style={{left:pos.left,top:pos.top,width:pos.width}}>
+  {o&&pos&&(typeof document!=='undefined'?createPortal(<div ref={drop} className="card crm-cc-drop" style={{position:'fixed',left:pos.left,top:pos.top,bottom:pos.bottom,width:pos.width,zIndex:10050}}>
    <div className="p-2 border-bottom"><div className="input-icon input-icon-start position-relative"><span className="input-icon-addon text-muted"><i className="ti ti-search"/></span><input type="search" className="form-control form-control-sm" placeholder="Search country or +code…" value={q} onChange={e=>{setQ(e.target.value);setHi(0)}} onKeyDown={onSearchKey} autoFocus/></div></div>
-   <div className="crm-cc-list">{list.length?list.map(([c,iso,name],idx)=><button key={iso+c} type="button" className={'crm-cc-item'+((idx===hi)||(c===cc&&iso===cur[1])?' active':'')} onClick={()=>pick(c)}><span className="text-truncate"><b className="me-2">{iso}</b>{name}</span><span className="text-muted fw-medium flex-shrink-0">{c}</span></button>):<div className="text-muted text-center p-3 fs-13">No country found</div>}</div>
-  </div>}
+   <div className="crm-cc-list" style={{maxHeight:Math.max(110,pos.maxHeight-48),overflowY:'auto'}}>{list.length?list.map(([c,iso,name],idx)=><button key={iso+c} type="button" className={'crm-cc-item'+((idx===hi)||(c===cc&&iso===cur[1])?' active':'')} onClick={()=>pick(c)}><span className="text-truncate"><b className="me-2">{iso}</b>{name}</span><span className="text-muted fw-medium flex-shrink-0">{c}</span></button>):<div className="text-muted text-center p-3 fs-13">No country found</div>}</div>
+  </div>,document.body):null)}
  </div>;
 }
 
