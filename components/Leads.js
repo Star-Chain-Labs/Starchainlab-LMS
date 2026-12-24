@@ -5,6 +5,7 @@ import { crmCache } from "../lib/waCache";
 import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen, followDay, fmtFollow } from "../lib/store";
 import { useDebounce, usePagination } from "../lib/hooks";
 import { preloadLeadDetail } from "../lib/preload";
+import { startCrmDrag, clearCrmDrag } from "../lib/drag";
 import { downloadQuotationPdf } from "../lib/quotation-pdf";
 import { toast } from "../lib/toast";
 import PaymentDetailModal from "./PaymentDetailModal";
@@ -612,6 +613,9 @@ export default function Leads({ crm, openLead, go, filter }) {
               return (
               <Tr
                 key={l.id}
+                draggable
+                onDragStart={(e) => startCrmDrag(e, { leadId: l.id, name: l.name, phone: l.phone, email: l.email, stage: l.stage, source: l.source })}
+                onDragEnd={clearCrmDrag}
                 onClick={() => openLead(l.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();

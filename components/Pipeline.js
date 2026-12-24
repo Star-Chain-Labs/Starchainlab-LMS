@@ -3,6 +3,7 @@ import {useMemo,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {crmCache} from '../lib/waCache';
 import {STAGES,OWNERS,inr,day,last10,followDay,fmtFollow} from '../lib/store';
+import {startCrmDrag,clearCrmDrag} from '../lib/drag';
 import {StageModal,EstimateModal} from './Modals';
 import {PageHead,Avatar,Badge,STG,Lnk,RowContextMenu,fmtPhone} from './ui';
 import PaymentDetailModal from './PaymentDetailModal';
@@ -97,7 +98,8 @@ export default function Pipeline({crm,openLead,go}){
      key={l.id}
      className="card kanban-card border mb-0 mt-3 shadow crm-click"
      draggable
-     onDragStart={()=>setDrag(l.id)}
+     onDragStart={(e)=>{setDrag(l.id);startCrmDrag(e,{leadId:l.id,name:l.name,phone:l.phone,email:l.email,stage:l.stage,source:l.source})}}
+     onDragEnd={clearCrmDrag}
      onClick={()=>openLead(l.id)}
      onContextMenu={ev=>{
       ev.preventDefault();

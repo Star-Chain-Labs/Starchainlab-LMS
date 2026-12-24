@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { STAGES, OWNERS, isOpen, day, followDay, fmtFollow, inr, last10 } from '../lib/store';
 import { useDebounce, usePagination } from '../lib/hooks';
+import { startCrmDrag, clearCrmDrag } from '../lib/drag';
 import { Empty, PageHead, Avatar, Badge, Lnk, Search, DataTable, Tr, Td, PaginationBar, RowContextMenu, DynamicSelect, fmtPhone } from './ui';
 import { ActModal } from './Modals';
 import WhatsAppIcon from './WhatsAppIcon';
@@ -154,6 +155,9 @@ export default function FollowUps({ crm, openLead }) {
                   return (
                     <Tr
                       key={l.id}
+                      draggable
+                      onDragStart={(e) => startCrmDrag(e, { leadId: l.id, name: l.name, phone: l.phone, email: l.email, stage: l.stage, source: l.source })}
+                      onDragEnd={clearCrmDrag}
                       onClick={() => openLead(l.id)}
                       onContextMenu={(ev) => {
                         ev.preventDefault();

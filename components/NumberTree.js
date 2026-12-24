@@ -1,5 +1,6 @@
 'use client';
 import {STAGES,LINES,OWNERS,inr} from '../lib/store';
+import {startCrmDrag,clearCrmDrag} from '../lib/drag';
 import {Empty,PageHead,Badge,Avatar,Lnk,fmtPhone} from './ui';
 const NOAD='No ad (organic / manual)';
 const IC={chat:'message-circle-2',call:'phone-call',note:'note',stage:'route'};
@@ -39,7 +40,7 @@ export default function NumberTree({crm,openLead}){
         <div className="crm-tree-grid">
          {c.map(l=>{
           const h=crm.acts.filter(a=>a.leadId===l.id).sort((a,b)=>a.at<b.at?1:-1).slice(0,3);
-          return <div key={l.id} className="crm-tree-lead" onClick={()=>openLead(l.id)}>
+          return <div key={l.id} className="crm-tree-lead" draggable onDragStart={e=>startCrmDrag(e,{leadId:l.id,name:l.name,phone:l.phone,email:l.email,stage:l.stage,source:l.source})} onDragEnd={clearCrmDrag} onClick={()=>openLead(l.id)}>
            <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
             <div className="d-flex align-items-center min-width-0"><Avatar n={l.name}/><div className="min-width-0"><div className="text-truncate"><Lnk onClick={()=>openLead(l.id)}>{l.name}</Lnk></div><small className="text-muted d-block">{fmtPhone(l.phone)}</small></div></div>
             {l.value>0&&<span className="badge badge-soft-success flex-shrink-0">{inr(l.value)}</span>}
