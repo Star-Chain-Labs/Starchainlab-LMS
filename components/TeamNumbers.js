@@ -17,7 +17,7 @@ function NumForm({n,users,onClose,onDone,crm}){
   <Field l="Callyzer Base URL (optional)"><input className="form-control" value={f.callyzerBaseUrl} onChange={s('callyzerBaseUrl')} placeholder="https://api1.callyzer.co/api/v2.2"/></Field>
   <Field l="Owner (default owner for new leads on this number)"><select className="form-select" value={f.ownerId} onChange={s('ownerId')}><option value="">— None —</option>{users.filter(u=>u.active).map(u=><option key={u.id} value={u.id}>{u.name} ({u.role})</option>)}</select></Field>
   {n&&<div className="form-check mb-3"><input className="form-check-input" id="na" type="checkbox" checked={f.active} onChange={x=>setF({...f,active:x.target.checked})}/><label className="form-check-label" htmlFor="na"> Active</label></div>}
-  {(e||numErr?.msg)&&<p className="text-danger fw-medium">{e||numErr?.msg}</p>}<button data-sound="none" className="btn btn-primary" onClick={go}>Save</button></Modal>}
+  {e&&<p className="text-danger fw-medium">{e}</p>}<button data-sound="none" className="btn btn-primary" onClick={go}>Save</button></Modal>}
 function Numbers({crm}){
  const [ed,setEd]=useState(null),[dl,setDl]=useState(null),[bz,setBz]=useState(false),[e,setE]=useState('');
  const {data:numRes,error:numErr,refetch:refetchNums}=useQuery({queryKey:['numbers'],queryFn:()=>crm.api('/numbers')},crmCache);

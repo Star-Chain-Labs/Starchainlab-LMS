@@ -43,7 +43,6 @@ export function EstimateModal({lead,leads,crm,forceNew=false,onClose}){
  const cur=lead||list.find(x=>x.id===lid);
  const paidDocIds=new Set((crm?.payments||[]).map(p=>p.documentId).filter(Boolean));
  const editableDoc=(!forceNew&&cur)?(crm?.inv||[]).find(d=>d.leadId===cur.id&&d.type==='Estimate'&&d.status!=='Converted'&&d.status!=='Paid'&&!paidDocIds.has(d.id)):null;
- const paidSum=cur?(crm?.payments||[]).filter(p=>p.leadId===cur.id).reduce((s,p)=>s+(+p.amount||0),0):0;
  const [amt,setAmt]=useState(editableDoc?.amount||lead?.value||''),[mail,setMail]=useState(lead?.email||''),[e,setE]=useState(''),[bz,setBz]=useState(false);
  const needMail=cur&&!cur.email;
  const go=async()=>{
@@ -65,7 +64,7 @@ export function EstimateModal({lead,leads,crm,forceNew=false,onClose}){
   {editableDoc&&<div className="alert alert-info py-2 mb-3 fs-13"><div><b>Pending unpaid estimate</b> — updating its amount before payment.</div></div>}
   <Field l="Estimate Amount (INR) *"><input className="form-control" type="text" inputMode="numeric" value={amt} onChange={x=>setAmt(x.target.value.replace(/[^0-9]/g,''))} onKeyDown={x=>x.key==='Enter'&&go()} placeholder="e.g. 25000" autoFocus={!!lead}/></Field>
   {needMail&&<div className="alert alert-warning py-2 mb-3"><small className="d-block fw-semibold mb-1"><i className="ti ti-alert-triangle me-1"/>Lead email is missing — enter email to auto-save &amp; send PDF:</small><input type="email" className="form-control form-control-sm" placeholder="client@example.com" value={mail} onChange={x=>setMail(x.target.value)}/></div>}
-  {e&&<p className="text-danger fw-medium">{e}</p>}<button data-sound="none" className="btn btn-primary" disabled={bz} onClick={go}>{bz?'Sending Due Mail & PDF…':(existingDoc?(paidSum>0&&newDue>0?`Update & Send Due Mail (₹${newDue.toLocaleString('en-IN')})`:'Update & Send Mail'):'Create & Send Estimate')}</button></Modal>}
+  {e&&<p className="text-danger fw-medium">{e}</p>}<button data-sound="none" className="btn btn-primary" disabled={bz} onClick={go}>{bz?'Sending Estimate PDF…':(editableDoc?'Update & Send Estimate':'Create & Send Estimate')}</button></Modal>}
 export function SendDocModal({doc,lead,crm,onClose,onSent}){
  const [mail,setMail]=useState(lead?.email||''),[e,setE]=useState(''),[bz,setBz]=useState(false);
  const go=async()=>{
