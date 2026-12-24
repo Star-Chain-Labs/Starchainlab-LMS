@@ -128,8 +128,7 @@ export default function LeadDetail({crm,id,back,go}){
       ['all', 'All'],
       ['docs', `Estimates & Invoices (${docs.length})`],
       ['quots', `Quotations (${leadQuots.length})`],
-      ['pays', `Payments Received (${pays.length})`],
-      ['verify', `Payment Verifications (${leadReqs.length})`],
+      ['verify', `Payments & Verifications (${leadReqs.length || pays.length})`],
      ].map(([k, lbl]) => (
       <button key={k} type="button" className={`btn btn-sm ${payTab === k ? 'btn-primary' : 'btn-outline-light text-dark shadow-sm'}`} onClick={() => setPayTab(k)}>
        {lbl}
@@ -193,27 +192,22 @@ export default function LeadDetail({crm,id,back,go}){
      </div>
     )}
 
-    {(payTab === 'all' || payTab === 'pays') && (
-     <div className="mb-4">
-      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payments Received ({pays.length})</h6>}
-      {pays.length ? (
+    {(payTab === 'all' || payTab === 'verify') && (
+     <div>
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payments &amp; Verifications ({leadReqs.length || pays.length})</h6>}
+      {leadReqs.length > 0 || !pays.length ? (
+       <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} embedded />
+      ) : (
        <div className="border rounded overflow-hidden">
         <DataTable head={['Amount', 'Method', 'UTR No.', 'For', 'Date & Time']}>
          {pays.map(p => {
           const doc = docs.find(d => d.id === p.documentId);
           const utr = p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || '';
-          const req = (utr && leadReqs.find(r => r.utr === utr)) || null;
           return (
-           <Tr key={p.id} onClick={() => setPayDetail({ lead: l, req, lp0: p, status: 'Approved', utr, amount: p.amount })}>
+           <Tr key={p.id} onClick={() => setPayDetail({ lead: l, req: null, lp0: p, status: 'Approved', utr, amount: p.amount })}>
             <Td><b className="text-success">{inr(p.amount)}</b></Td>
             <Td><span className="badge badge-soft-info">{p.method}</span></Td>
-            <Td>
-             {utr ? (
-              <button type="button" className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline" onClick={(e) => { e.stopPropagation(); setPayDetail({ lead: l, req, lp0: p, status: 'Approved', utr, amount: p.amount }); }}>
-               {utr}
-              </button>
-             ) : '-'}
-            </Td>
+            <Td>{utr ? <button type="button" className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline" onClick={(e) => { e.stopPropagation(); setPayDetail({ lead: l, req: null, lp0: p, status: 'Approved', utr, amount: p.amount }); }}>{utr}</button> : '-'}</Td>
             <Td className="text-muted">{doc ? `${doc.type} (${doc.id})` : `Doc ${p.documentId}`}</Td>
             <Td className="text-muted text-nowrap">{new Date(p.at).toLocaleString('en-IN')}</Td>
            </Tr>
@@ -221,14 +215,7 @@ export default function LeadDetail({crm,id,back,go}){
          })}
         </DataTable>
        </div>
-      ) : <div className="text-muted small py-2">No payments recorded yet.</div>}
-     </div>
-    )}
-
-    {(payTab === 'all' || payTab === 'verify') && (
-     <div>
-      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payment Verifications ({leadReqs.length})</h6>}
-      <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} embedded />
+      )}
      </div>
     )}
    </div>
