@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {inr,USE_API} from '../lib/store';
 import {downloadDocPdf,waDocUrl} from '../lib/pdf';
 import {UPI_ID,upiPayUrl,upiQrDataUrl} from '../lib/upi';
@@ -11,17 +12,44 @@ export default function DocPreview({doc,lead,crm,onClose}){
  const [mail,setMail]=useState(lead?.email||''),[bz,setBz]=useState(false),[msg,setMsg]=useState(''),[err,setErr]=useState('');
  const [qr,setQr]=useState(''),[showPay,setShowPay]=useState(false),[pAmt,setPAmt]=useState(''),[pBy,setPBy]=useState(lead?.name||''),[pUtr,setPUtr]=useState('');
  const [payDropOpen,setPayDropOpen]=useState(false);
+ const [paySearch,setPaySearch]=useState('');
+ const [payPos,setPayPos]=useState(null);
  const payDropRef=useRef(null);
+ const payMenuRef=useRef(null);
+ const payInputRef=useRef(null);
  const amt=Number(doc.amount||0),wa=waDocUrl({doc,lead}),isEst=doc.type==='Estimate';
  const pays=useMemo(()=>[...(crm?.payments||[])].filter(p=>p.leadId===doc.leadId||p.documentId===doc.id).sort((a,b)=>new Date(b.at||0)-new Date(a.at||0)),[crm?.payments,doc.leadId,doc.id]);
  const [selPayId,setSelPayId]=useState(()=>pays[0]?.id||'all');
  const selPays=useMemo(()=>selPayId==='all'?pays:pays.filter(p=>p.id===selPayId),[pays,selPayId]);
  const paid=pays.reduce((s,p)=>s+(+p.amount||0),0),left=Math.max(0,amt-paid);
+ const filteredPays=useMemo(()=>{
+  const q=paySearch.trim().toLowerCase();
+  if(!q)return pays;
+  return pays.filter(p=>`${p.amount||''} ${p.method||''} ${p.note||''} ${p.at?new Date(p.at).toLocaleString('en-IN'):''}`.toLowerCase().includes(q));
+ },[pays,paySearch]);
  useEffect(()=>{
   if(!payDropOpen)return;
-  const onDoc=e=>{if(payDropRef.current&&!payDropRef.current.contains(e.target))setPayDropOpen(false)};
+  const upd=()=>{
+   const r=payDropRef.current?.getBoundingClientRect();
+   if(r)setPayPos({left:r.left,top:r.bottom+6,width:r.width});
+  };
+  upd();
+  setTimeout(()=>payInputRef.current?.focus(),20);
+  const onDoc=e=>{
+   if(payDropRef.current?.contains(e.target)||payMenuRef.current?.contains(e.target))return;
+   setPayDropOpen(false);
+  };
+  const onKey=e=>{if(e.key==='Escape')setPayDropOpen(false)};
   document.addEventListener('mousedown',onDoc);
-  return()=>document.removeEventListener('mousedown',onDoc);
+  document.addEventListener('keydown',onKey);
+  window.addEventListener('resize',upd);
+  window.addEventListener('scroll',upd,true);
+  return()=>{
+   document.removeEventListener('mousedown',onDoc);
+   document.removeEventListener('keydown',onKey);
+   window.removeEventListener('resize',upd);
+   window.removeEventListener('scroll',upd,true);
+  };
  },[payDropOpen]);
  const needQr=(isEst||left>0)&&doc.status!=='Paid';
  const upiLink=upiPayUrl({doc,lead,amount:left||amt});
@@ -81,37 +109,51 @@ export default function DocPreview({doc,lead,crm,onClose}){
       <i className={`ti ti-chevron-${payDropOpen?'up':'down'}`}/>
      </span>
     </button>
-    {payDropOpen&&(
-     <div className="position-absolute start-0 end-0 bg-white border rounded-3" style={{zIndex:2050,marginTop:6,maxHeight:240,overflowY:'auto',boxShadow:'0 14px 32px rgba(15,23,42,0.22)',borderColor:'#94a3b8'}}>
-      <table className="table table-sm table-hover mb-0" style={{fontSize:12,borderCollapse:'collapse',width:'100%'}}>
-       <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
-        <tr>
-         <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',color:'#475569'}}>Amount</th>
-         <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #e2e8f0',color:'#475569'}}>UTR / Note</th>
-         <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #e2e8f0',color:'#475569'}}>Date &amp; Time</th>
-        </tr>
-       </thead>
-       <tbody>
-        {pays.map((p,idx)=>{
-         const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';
-         const active=selPayId===p.id;
-         return (
-          <tr key={p.id} className={active?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId(p.id);setPayDropOpen(false)}}>
-           <td className="py-2 px-3 fw-semibold text-success" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0'}}>{inr(p.amount)} {idx===0&&<span className="badge badge-soft-primary ms-1">Recent</span>}</td>
-           <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>{u?`UTR: ${u}`:(p.note||p.method)}</td>
-           <td className="py-2 px-3 text-muted text-nowrap" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>{new Date(p.at).toLocaleString('en-IN')}</td>
+    {payDropOpen&&payPos&&(typeof document!=='undefined'?createPortal(
+     <div ref={payMenuRef} className="bg-white border rounded-3" style={{position:'fixed',left:payPos.left,top:payPos.top,width:payPos.width,zIndex:10050,overflow:'hidden',boxShadow:'0 14px 32px rgba(15,23,42,0.24)',borderColor:'#94a3b8'}} onClick={e=>e.stopPropagation()}>
+      <div className="p-2 border-bottom" style={{background:'#f8fafc'}}>
+       <div className="input-group input-group-sm">
+        <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted"/></span>
+        <input ref={payInputRef} type="text" className="form-control border-start-0" placeholder="Search by amount, UTR, method, date..." value={paySearch} onChange={e=>setPaySearch(e.target.value)}/>
+        {paySearch&&<button type="button" className="btn btn-outline-secondary" onClick={()=>setPaySearch('')}><i className="ti ti-x"/></button>}
+       </div>
+      </div>
+      <div style={{maxHeight:240,overflowY:'auto'}}>
+       <table className="table table-sm table-hover mb-0" style={{fontSize:12,borderCollapse:'collapse',width:'100%'}}>
+        <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
+         <tr>
+          <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',color:'#475569'}}>Amount</th>
+          <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #e2e8f0',color:'#475569'}}>UTR / Note</th>
+          <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #e2e8f0',color:'#475569'}}>Date &amp; Time</th>
+         </tr>
+        </thead>
+        <tbody>
+         {!filteredPays.length?(
+          <tr><td colSpan={3} className="p-3 text-center text-muted small">No matching payments found</td></tr>
+         ):filteredPays.map((p,idx)=>{
+          const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';
+          const active=selPayId===p.id;
+          return (
+           <tr key={p.id} className={active?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId(p.id);setPayDropOpen(false);setPaySearch('')}}>
+            <td className="py-2 px-3 fw-semibold text-success" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0'}}>{inr(p.amount)} {idx===0&&!paySearch&&<span className="badge badge-soft-primary ms-1">Recent</span>}</td>
+            <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>{u?`UTR: ${u}`:(p.note||p.method)}</td>
+            <td className="py-2 px-3 text-muted text-nowrap" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>{new Date(p.at).toLocaleString('en-IN')}</td>
+           </tr>
+          );
+         })}
+         {!paySearch&&(
+          <tr className={selPayId==='all'?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId('all');setPayDropOpen(false)}}>
+           <td className="py-2 px-3 fw-semibold" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0'}}>All ({inr(paid)})</td>
+           <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>All {pays.length} payment{pays.length>1?'s':''} combined</td>
+           <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>—</td>
           </tr>
-         );
-        })}
-        <tr className={selPayId==='all'?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId('all');setPayDropOpen(false)}}>
-         <td className="py-2 px-3 fw-semibold" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0'}}>All ({inr(paid)})</td>
-         <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>All {pays.length} payment{pays.length>1?'s':''} combined</td>
-         <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>—</td>
-        </tr>
-       </tbody>
-      </table>
-     </div>
-    )}
+         )}
+        </tbody>
+       </table>
+      </div>
+     </div>,
+     document.body
+    ):null)}
    </div>
   )}
   {showPay&&doc.status!=='Draft'&&doc.status!=='Converted'&&left>0&&crm?.addPayment&&<form onSubmit={ev=>{recordPay(ev);setShowPay(false)}} className="mb-3 p-2 rounded border bg-light" style={{fontSize:12}}>
