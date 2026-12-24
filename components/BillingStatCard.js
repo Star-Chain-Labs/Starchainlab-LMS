@@ -2,6 +2,7 @@
 import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { inr } from '../lib/store';
+import { startCrmDrag, clearCrmDrag } from '../lib/drag';
 
 function buildSeries(items) {
   const nowMs = Date.now();
@@ -47,7 +48,7 @@ function buildSeries(items) {
   return { days, thisWeek, prevWeek, diff, pct, weekCount, olderCount };
 }
 
-export default function BillingStatCard({ index, label, total, items, icon, color, hex, active, onClick }) {
+export default function BillingStatCard({ index, label, total, items, icon, color, hex, active, onClick, dragMeta }) {
   const [hoverIdx, setHoverIdx] = useState(null);
   const chartRef = useRef(null);
   const { days, thisWeek, prevWeek, diff, pct, weekCount, olderCount } = buildSeries(items);
@@ -77,6 +78,9 @@ export default function BillingStatCard({ index, label, total, items, icon, colo
       className={`card mb-0 crm-click border shadow-sm${active ? ' border-primary' : ''}`}
       role="button"
       tabIndex={0}
+      draggable={!!dragMeta}
+      onDragStart={(e) => dragMeta && startCrmDrag(e, { type: 'stat_filter', name: label, meta: dragMeta })}
+      onDragEnd={clearCrmDrag}
       onClick={onClick}
       onKeyDown={(e) => e.key === 'Enter' && onClick?.()}
       style={{ transition: 'transform .14s ease, box-shadow .14s ease' }}

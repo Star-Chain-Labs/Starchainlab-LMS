@@ -7,6 +7,7 @@ import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { usePagination } from '../lib/hooks';
 import { DataTable, Tr, Td, Lnk, Empty, PaginationBar, Btn, RowContextMenu } from './ui';
+import { startCrmDrag, clearCrmDrag } from '../lib/drag';
 import PaymentDetailModal from './PaymentDetailModal';
 
 export default function PaymentVerifications({ crm, openLead, leadId = '', compact = false, embedded = false, searchQuery = '', statusFilter = '', sortBy = 'newest' }) {
@@ -77,6 +78,20 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
           return (
             <Tr
               key={r.id}
+              draggable={!!(r.leadId || r.lead?.phone)}
+              onDragStart={(e) => {
+                const ld = r.lead || (crm?.leads || []).find((x) => x.id === r.leadId);
+                startCrmDrag(e, {
+                  type: ld ? 'lead' : 'contact',
+                  leadId: ld?.id || r.leadId || '',
+                  name: ld?.name || r.payerName || 'Client',
+                  phone: ld?.phone || '',
+                  email: ld?.email || r.payerEmail || '',
+                  stage: ld?.stage || '',
+                  source: 'Billing',
+                });
+              }}
+              onDragEnd={clearCrmDrag}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setCtxMenu({

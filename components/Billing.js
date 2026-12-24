@@ -22,9 +22,9 @@ export default function Billing({crm,openLead,go}){
  const paidTotal=useMemo(()=>(crm.payments||[]).reduce((a,p)=>a+(+p.amount||0),0),[crm.payments]);
  const lead=id=>leadById.get(id),T=(t,f=()=>1)=>crm.inv.filter(d=>d.type===t&&f(d)).reduce((a,d)=>a+(+d.amount||0),0);
  const F=[
-  ['Payment Received',paidTotal||T('Invoice',d=>d.status==='Paid'),'report-money','success','#16a34a','Paid',crm.payments||[]],
-  ['Invoiced',T('Invoice'),'file-invoice','info','#0284c7','Invoice',crm.inv.filter(d=>d.type==='Invoice')],
-  ['Estimate',T('Estimate'),'file-report','warning','#d97706','Estimate',crm.inv.filter(d=>d.type==='Estimate')],
+  ['Payment Received',paidTotal||T('Invoice',d=>d.status==='Paid'),'report-money','success','#16a34a','Paid',crm.payments||[],{leadFilter:{hasPaid:true},waTab:'leads'}],
+  ['Invoiced',T('Invoice'),'file-invoice','info','#0284c7','Invoice',crm.inv.filter(d=>d.type==='Invoice'),{leadFilter:{stage:'Won'},waTab:'leads'}],
+  ['Estimate',T('Estimate'),'file-report','warning','#d97706','Estimate',crm.inv.filter(d=>d.type==='Estimate'),{leadFilter:{stage:'Proposal'},waTab:'leads'}],
  ];
  const rows=crm.inv.filter(d=>!flt||(flt==='Paid'?d.type==='Invoice'&&d.status==='Paid':d.type===flt));
  const act=d=>{const L=lead(d.leadId);
@@ -62,7 +62,7 @@ export default function Billing({crm,openLead,go}){
  return <><PageHead title="Billing" count={rows.length}><Btn i="package-export" onClick={()=>csv('billing.csv',[['Type','Lead','Amount','Status','Date'],...rows.map(d=>[d.type,lead(d.leadId)?.name,d.amount,d.status,d.at])])}>Export</Btn><Btn i="file-text" onClick={()=>go?.('quotations')}>Quotation</Btn><Pri onClick={()=>setNw(true)}>Estimate</Pri></PageHead>
   <div style={{display:'flex',flexDirection:'column',gap:22}}>
    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit, minmax(280px, 1fr))',gap:16}}>
-    {F.map(([l,v,i,c,hex,fk,items],k)=>(
+    {F.map(([l,v,i,c,hex,fk,items,dragMeta],k)=>(
      <BillingStatCard
       key={l}
       index={k+1}
@@ -73,6 +73,7 @@ export default function Billing({crm,openLead,go}){
       color={c}
       hex={hex}
       active={flt===fk}
+      dragMeta={dragMeta}
       onClick={()=>setFlt(flt===fk?'':fk)}
      />
     ))}
