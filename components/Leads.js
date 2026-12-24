@@ -538,7 +538,7 @@ export default function Leads({ crm, openLead, go, filter }) {
                     <div className="crm-dt-card-foot" onClick={(e) => e.stopPropagation()}>
                       <a href={`tel:+91${last10(l.phone)}`} onClick={() => crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow" title="Call"><i className="ti ti-phone-call text-success" /></a>
                       <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setEd(l)} title="Edit Lead"><i className="ti ti-edit" /></button>
-                      <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setEst(l)}><i className="ti ti-file-report me-1" />{hasEst ? "Edit Estimate" : "Estimate"}</button>
+                      <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setEst(l)} title="Send Estimate"><i className="ti ti-file-report me-1" />Estimate</button>
                       <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => { setDelCode(mkDelCode()); setDelInp(""); setDelL(l); }} title="Delete lead"><i className="ti ti-trash" /></button>
                     </div>
                   </div>
@@ -715,10 +715,10 @@ export default function Leads({ crm, openLead, go, filter }) {
                     type="button"
                     className="btn btn-sm btn-outline-light shadow px-2 text-nowrap"
                     onClick={() => setEst(l)}
-                    title={hasEst ? "Edit Estimate" : "Create Estimate"}
+                    title="Send Estimate"
                   >
                     <i className="ti ti-file-report me-1" />
-                    {hasEst ? "Edit Est." : "Estimate"}
+                    Estimate
                   </button>
                   <button
                     type="button"
@@ -758,7 +758,7 @@ export default function Leads({ crm, openLead, go, filter }) {
       {nw && <LeadForm crm={crm} onClose={() => setNw(false)} />}
       {ed && <LeadForm crm={crm} lead={ed} onClose={() => setEd(null)} />}
       {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}
-      {est && <EstimateModal lead={est} crm={crm} onClose={() => setEst(null)} />}
+      {est && <EstimateModal lead={est} crm={crm} forceNew onClose={() => setEst(null)} />}
       {ac && <AutoCallModal leads={selectedLeads} crm={crm} onClose={() => setAc(false)} />}
       <PaymentDetailModal detail={payDetail} onClose={() => setPayDetail(null)} onOpenLead={openLead} />
       {payHistory && (

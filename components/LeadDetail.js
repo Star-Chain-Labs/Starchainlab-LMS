@@ -67,7 +67,7 @@ export default function LeadDetail({crm,id,back,go}){
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>setAm('chat')}><i className="ti ti-message-circle-2 me-1"/>Chat note</button>
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>setAm('note')}><i className="ti ti-note me-1"/>Note</button>
     {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1',border:'1px solid #16a34a',color:'#15803d'}} onClick={()=>setWaCallOpen(true)}><i className="ti ti-phone-calling me-1"/>WhatsApp Call</button>}
-    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>{docs.some(d=>d.type==='Estimate')?'Edit Estimate':'Estimate'}</button>
+    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>Estimate</button>
     <button type="button" className="btn btn-sm btn-outline-primary shadow-sm w-100" onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-text me-1"/>Send Quote</button>
    </div>
    {msg&&<small className="text-success d-block mt-2">{msg}</small>}
@@ -215,7 +215,7 @@ export default function LeadDetail({crm,id,back,go}){
   </div>
  </div></div>
   {view&&<Modal title={`Call Summary — ${l.name}`} onClose={()=>setView(null)}><p className="text-muted fs-13 mb-3">{view.direction} · {Math.floor(view.duration/60)}m {view.duration%60}s · {new Date(view.at).toLocaleString('en-IN')}</p><div className="mb-3"><h6 className="mb-2">Summary</h6>{view.summary?<div className="p-2 rounded border bg-light" style={{whiteSpace:'pre-wrap'}}>{view.summary}</div>:<p className="text-muted mb-0">{view.error||(view.status==='pending'?'Summary is being generated…':'No summary available yet.')}</p>}</div><div><h6 className="mb-2">Transcription</h6>{view.transcript?<div className="p-2 rounded border bg-light" style={{maxHeight:260,overflowY:'auto'}}>{toDialogue(view.transcript).map((d,i)=><div key={i} className="mb-2"><b>{d.who}:</b> <span>{d.text}</span></div>)}</div>:<p className="text-muted mb-0">No transcription available yet.</p>}</div></Modal>}
-  {est&&<EstimateModal lead={l} crm={crm} onClose={()=>{setEst(false);setMsg('Estimate PDF sent & WhatsApp opened.')}}/>}
+  {est&&<EstimateModal lead={l} crm={crm} forceNew onClose={()=>{setEst(false);setMsg('Estimate PDF sent & WhatsApp opened.')}}/>}
   {sendQt&&<QuotationSendModal quotation={sendQt} lead={l} crm={crm} onSent={()=>{refetchQuots();crm.refresh?.()}} onClose={()=>setSendQt(null)}/>}
   {ed&&<LeadForm crm={crm} lead={l} onClose={()=>setEd(false)}/>}
   <PaymentDetailModal detail={payDetail} onClose={()=>setPayDetail(null)}/>
