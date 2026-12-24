@@ -721,21 +721,11 @@ export default function Leads({ crm, openLead, go, filter }) {
                 )}
               </Td>
               <Td>
-                <div className="d-inline-flex align-items-center gap-1 flex-nowrap" onClick={(e) => e.stopPropagation()}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, width: 92 }} onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
-                    className="btn btn-sm px-2 d-inline-flex align-items-center justify-content-center"
-                    style={{ height: 30, border: "1px solid #e2e8f0", background: "#fff", color: "#334155", borderRadius: 6 }}
-                    onClick={() => setEd(l)}
-                    title="Edit Lead"
-                    aria-label={`Edit ${l.name}`}
-                  >
-                    <i className="ti ti-edit" />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm px-2 text-nowrap d-inline-flex align-items-center gap-1"
-                    style={{ height: 30, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#0f172a", borderRadius: 6, fontSize: 12, fontWeight: 500 }}
+                    className="btn btn-sm px-2 text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                    style={{ width: "100%", height: 28, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#0f172a", borderRadius: 6, fontSize: 12, fontWeight: 500 }}
                     onClick={() => setEst(l)}
                     title="Send Estimate"
                   >
@@ -744,27 +734,13 @@ export default function Leads({ crm, openLead, go, filter }) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm px-2 text-nowrap d-inline-flex align-items-center gap-1"
-                    style={{ height: 30, border: "1px solid #bfdbfe", background: "#eff6ff", color: "#1d4ed8", borderRadius: 6, fontSize: 12, fontWeight: 500 }}
+                    className="btn btn-sm px-2 text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                    style={{ width: "100%", height: 28, border: "1px solid #bfdbfe", background: "#eff6ff", color: "#1d4ed8", borderRadius: 6, fontSize: 12, fontWeight: 500 }}
                     onClick={() => go?.("quotations", { quotLeadId: l.id })}
                     title="Send Quotation"
                   >
                     <i className="ti ti-file-text" />
                     Quote
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm px-2 d-inline-flex align-items-center justify-content-center"
-                    style={{ height: 30, border: "1px solid #fecaca", background: "#fef2f2", color: "#dc2626", borderRadius: 6 }}
-                    onClick={() => {
-                      setDelCode(mkDelCode());
-                      setDelInp("");
-                      setDelL(l);
-                    }}
-                    title="Delete lead"
-                    aria-label={`Delete ${l.name}`}
-                  >
-                    <i className="ti ti-trash" />
                   </button>
                 </div>
               </Td>
