@@ -468,6 +468,7 @@ export function MeetModal({ lead, phone = '', name = '', email = '', crm, onClos
  const [mail, setMail] = useState(lead?.email || email || '');
  const [note, setNote] = useState('');
  const [bz, setBz] = useState(false);
+ const [showEmailInfo, setShowEmailInfo] = useState(false);
  const [err, setErr] = useState('');
 
  const submit = async () => {
@@ -538,7 +539,42 @@ export function MeetModal({ lead, phone = '', name = '', email = '', crm, onClos
      </select>
     </Field>
    </div>
-   <Field l="Client Email (Optional — blank chhodne par sirf WhatsApp par jayega)">
+   <Field l={
+    <span className="d-inline-flex align-items-center gap-1 position-relative">
+     <span>Client Email (Optional)</span>
+     <button
+      type="button"
+      className="btn btn-link p-0 border-0 text-muted d-inline-flex align-items-center"
+      style={{ lineHeight: 1 }}
+      aria-label="Client email info"
+      onMouseEnter={() => setShowEmailInfo(true)}
+      onMouseLeave={() => setShowEmailInfo(false)}
+      onClick={(e) => { e.preventDefault(); setShowEmailInfo((v) => !v); }}
+     >
+      <i className="ti ti-info-circle fs-15 text-primary" />
+     </button>
+     {showEmailInfo && (
+      <span
+       className="shadow-sm rounded-2 px-2 py-1"
+       style={{
+        position: 'absolute',
+        bottom: '100%',
+        left: 0,
+        marginBottom: 6,
+        zIndex: 10090,
+        background: '#0f172a',
+        color: '#ffffff',
+        fontSize: 11.5,
+        fontWeight: 500,
+        whiteSpace: 'nowrap',
+        pointerEvents: 'none',
+       }}
+      >
+       If left blank, the meeting link will only be sent via WhatsApp.
+      </span>
+     )}
+    </span>
+   }>
     <input type="email" className="form-control" value={mail} onChange={(e) => setMail(e.target.value)} placeholder="client@example.com (optional)" />
    </Field>
    <Field l="Agenda / Note (Optional)">
