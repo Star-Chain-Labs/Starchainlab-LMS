@@ -6,7 +6,7 @@ import {downloadQuotationPdf} from '../lib/quotation-pdf';
 import {STAGES,isOpen,inr,last10,LINES,USE_API,toDialogue,fmtFollow} from '../lib/store';
 import {useDebounce,usePagination} from '../lib/hooks';
 import {Badge,DataTable,Tr,Td,Empty,Avatar,PageHead,Btn,Modal,Field,PaginationBar,Search,fmtPhone} from './ui';
-import {StageModal,ActModal,EstimateModal} from './Modals';
+import {StageModal,ActModal,EstimateModal,MeetModal} from './Modals';
 import {LeadForm,DeleteLeadModal} from './Leads';
 import DocPreview from './DocPreview';
 import PaymentVerifications from './PaymentVerifications';
@@ -14,7 +14,7 @@ import PaymentDetailModal from './PaymentDetailModal';
 import {WaCallModal,useCallingStatus} from './WaCalling';
 const IC={chat:['message-circle-2','info'],call:['phone-check','success'],note:['note','warning'],stage:['route','primary'],payment:['cash','success'],email:['mail','info']};
 export default function LeadDetail({crm,id,back,go}){
- const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[delOpen,setDelOpen]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[payDetail,setPayDetail]=useState(null),[payTab,setPayTab]=useState('all'),[payQ,setPayQ]=useState(''),[payStatus,setPayStatus]=useState(''),[paySort,setPaySort]=useState('newest');
+ const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[meetOpen,setMeetOpen]=useState(false),[ed,setEd]=useState(false),[delOpen,setDelOpen]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[payDetail,setPayDetail]=useState(null),[payTab,setPayTab]=useState('all'),[payQ,setPayQ]=useState(''),[payStatus,setPayStatus]=useState(''),[paySort,setPaySort]=useState('newest');
  const dPayQ=useDebounce(payQ,180);
  const {status:callingSt}=useCallingStatus(USE_API);
  const loadCalls=()=>{if(!USE_API||!id)return;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>setCalls(r.calls||[])).catch(()=>{});crm.api('/leads/'+encodeURIComponent(id)).then(r=>setCalRem(r?.calendarReminder||null)).catch(()=>{})};
@@ -105,6 +105,7 @@ export default function LeadDetail({crm,id,back,go}){
     {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1',border:'1px solid #16a34a',color:'#15803d'}} onClick={()=>setWaCallOpen(true)}><i className="ti ti-phone-calling me-1"/>WhatsApp Call</button>}
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>Estimate</button>
     <button type="button" className="btn btn-sm btn-outline-primary shadow-sm w-100" onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-text me-1"/>Send Quote</button>
+    <button type="button" className="btn btn-sm btn-outline-primary shadow-sm w-100" style={{gridColumn:'1 / -1',border:'1px solid #bfdbfe',background:'#eff6ff',color:'#1d4ed8',fontWeight:600}} onClick={()=>setMeetOpen(true)}><i className="ti ti-video me-1"/>Schedule Google Meet</button>
     {l.stage!=='Lost'&&<button type="button" className="btn btn-sm btn-outline-danger w-100" style={{gridColumn:'1 / -1',border:'1px solid #fecaca',background:'#fef2f2',color:'#dc2626',fontWeight:600}} onClick={()=>{if(window.confirm(`Mark "${l.name}" as Not Interested (Lost)?`)){crm.moveStage(l.id,'Lost','Marked Not Interested','');crm.updateLead(l.id,{optedOut:true})}}}><i className="ti ti-ban me-1"/>Not Interested</button>}
    </div>
    {msg&&<small className="text-success d-block mt-2">{msg}</small>}
@@ -288,4 +289,5 @@ export default function LeadDetail({crm,id,back,go}){
   {mv&&mv!==l.stage&&<StageModal lead={l} to={mv} onClose={()=>setMv(null)} onSave={(n,f)=>{crm.moveStage(id,mv,n,f);setMv(null)}}/>}
   {am&&<ActModal leads={crm.leads} lead={l} type={am} onClose={()=>setAm(null)} onSave={(...a)=>{crm.logAct(...a);setAm(null)}}/>}
   {waCallOpen&&<WaCallModal lead={l} phone={last10(l.phone)} onClose={()=>setWaCallOpen(false)} onEnded={()=>setTimeout(loadCalls,1500)}/>}
+  {meetOpen&&<MeetModal lead={l} crm={crm} onClose={()=>setMeetOpen(false)} onScheduled={()=>setTimeout(loadCalls,1000)}/>}
  </>}

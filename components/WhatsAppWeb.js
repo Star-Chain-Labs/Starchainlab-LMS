@@ -8,6 +8,7 @@ import {toast} from '../lib/toast';
 import {Avatar,Modal,Field,Btn} from './ui';
 import WhatsAppIcon from './WhatsAppIcon';
 import {CallingSetupCard,WaCallModal,useCallingStatus} from './WaCalling';
+import {MeetModal} from './Modals';
 
 const timeStr=a=>a?new Date(a).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}).toLowerCase():'';
 const dayKey=a=>{const d=new Date(a);return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`};
@@ -229,6 +230,7 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
   [zoomImg,setZoomImg]=useState(null),[picModal,setPicModal]=useState(null),[profModal,setProfModal]=useState(null),[setModal,setSetModal]=useState(null),[draftOg,setDraftOg]=useState(null),[skipUrl,setSkipUrl]=useState(''),
   [emojiOpen,setEmojiOpen]=useState(false),[epTab,setEpTab]=useState('emoji'),[epQ,setEpQ]=useState(''),[schedOpen,setSchedOpen]=useState(false),
   [waCall,setWaCall]=useState(null),
+  [meetCtx,setMeetCtx]=useState(null),
   [schedDate,setSchedDate]=useState(()=>new Date(Date.now()+19800000).toISOString().slice(0,10)),[schedTime,setSchedTime]=useState('17:00'),
   end=useRef(null),selId=useRef(null),fileRef=useRef(null),holdT=useRef(null),recRef=useRef(null),recInt=useRef(null),prevPhone=useRef('');
 
@@ -635,8 +637,9 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
        </div>
        <div className="d-flex align-items-center gap-1 flex-shrink-0">
         {sel.isBroadcast?<div className="d-flex align-items-center gap-1 flex-wrap"><button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>setBcModal({id:sel.id,name:sel.name||'',q:'',members:curBc?.members||sel.members||[]})} title="Add or remove contacts"><i className="ti ti-user-plus me-1"/>Add People</button><button type="button" className="btn btn-sm btn-outline-primary py-1 px-2" onClick={()=>{setSchedOpen(o=>!o);setEmojiOpen(false)}} title="Schedule broadcast message"><i className="ti ti-clock me-1"/>Schedule</button><button type="button" className="btn btn-sm btn-outline-danger py-1 px-2" onClick={async()=>{if(!window.confirm(`Delete broadcast "${sel.name}"?`))return;const r=await crm.api('/wa-web/broadcasts',{method:'POST',body:{action:'delete',id:sel.id}});if(Array.isArray(r.broadcasts))setBroadcasts(r.broadcasts);setSel(null);toast.success('Broadcast deleted')}}>Delete</button></div>:<>
-        {selLead?<button type="button" className="btn btn-sm border-0 badge badge-soft-success px-2 py-1" style={{cursor:'pointer',fontSize:12}} onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail} onClick={()=>openLead?.(selLead.id)} title="Open Lead Detail">In Leads <i className="ti ti-external-link ms-1"/></button>:<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
-        {selLead&&selLead.stage!=='Lost'&&<button type="button" className="btn btn-sm border-0 badge badge-soft-danger px-2 py-1" style={{cursor:'pointer',fontSize:12,background:'#fef2f2',color:'#dc2626'}} onClick={()=>{if(window.confirm(`Mark "${dispName(sel,selLead)}" as Not Interested (Lost)?`)){crm.moveStage(selLead.id,'Lost','Marked Not Interested from WhatsApp','');crm.updateLead(selLead.id,{optedOut:true});toast.success('Lead marked Not Interested')}}} title="Mark Not Interested (Lost)">Not Interested</button>}
+        {selLead?<button type="button" className="btn btn-sm border-0 badge badge-soft-success px-2 py-1" style={{cursor:'pointer',fontSize:12,padding:'4px 9px',lineHeight:1.2,minHeight:0,height:'auto'}} onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail} onClick={()=>openLead?.(selLead.id)} title="Open Lead Detail">In Leads <i className="ti ti-external-link ms-1"/></button>:<button type="button" className="btn btn-sm btn-outline-success" style={{fontSize:12,padding:'4px 9px',lineHeight:1.2,minHeight:0,height:'auto'}} onClick={()=>addToLeads(sel)}><i className="ti ti-user-plus me-1"/>Add to Leads</button>}
+        {selLead&&selLead.stage!=='Lost'&&<button type="button" className="btn btn-sm border-0 badge badge-soft-danger" style={{cursor:'pointer',fontSize:12,padding:'4px 9px',lineHeight:1.2,minHeight:0,height:'auto',background:'#fef2f2',color:'#dc2626'}} onClick={()=>{if(window.confirm(`Mark "${dispName(sel,selLead)}" as Not Interested (Lost)?`)){crm.moveStage(selLead.id,'Lost','Marked Not Interested from WhatsApp','');crm.updateLead(selLead.id,{optedOut:true});toast.success('Lead marked Not Interested')}}} title="Mark Not Interested (Lost)">Not Interested</button>}
+        <button type="button" className="btn btn-sm border-0 badge badge-soft-primary" style={{cursor:'pointer',fontSize:12,padding:'4px 9px',lineHeight:1.2,minHeight:0,height:'auto',background:'#eff6ff',color:'#1d4ed8'}} onClick={()=>setMeetCtx({lead:selLead||null,phone:last10(phoneOf(sel.id)),name:dispName(sel,selLead),email:selLead?.email||''})} title="Schedule Google Meet"><i className="ti ti-video me-1"/>Meet</button>
         {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-success py-1 px-2" onClick={()=>setWaCall({lead:{...(selLead||{}),name:dispName(sel,selLead),pic:sel.pic||''},phone:last10(phoneOf(sel.id))})} title="WhatsApp Voice Call (Recorded)" aria-label="WhatsApp Voice Call"><i className="ti ti-phone-calling me-1"/>WA Call</button>}
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={()=>callChat(sel)} title="Call & record" aria-label="Call"><i className="ti ti-phone fs-18"/></button>
         <button type="button" className="btn btn-sm border-0 wa-web-iconbtn" onClick={loadMsgs} title="Refresh chat" aria-label="Refresh chat"><i className="ti ti-refresh fs-18"/></button></>}
@@ -838,6 +841,7 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
    </div>
   </Modal>}
   {waCall&&<WaCallModal lead={waCall.lead} phone={waCall.phone} onClose={()=>setWaCall(null)} onEnded={()=>setTimeout(loadMsgs,800)}/>}
+  {meetCtx&&<MeetModal lead={meetCtx.lead} phone={meetCtx.phone} name={meetCtx.name} email={meetCtx.email} crm={crm} onClose={()=>setMeetCtx(null)} onScheduled={()=>setTimeout(loadMsgs,800)}/>}
   {ctx&&<div className="wa-ctx-menu" style={{left:ctx.x,top:ctx.y}} onClick={e=>e.stopPropagation()}>
    <button type="button" className="wa-ctx-item" onClick={()=>{togglePin(ctx.chat.id);setCtx(null)}}><PinIcon/>{pins.includes(ctx.chat.id)?'Unpin Chat':'Pin Chat'}</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{toggleUnread(ctx.chat);setCtx(null)}}><UnreadIcon/>{ctx.chat.unread>0?'Mark as read':'Mark as unread'}</button>

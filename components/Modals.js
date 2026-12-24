@@ -443,3 +443,103 @@ export function AutoCallModal({leads,crm,onClose}){
   </div>
  </Modal>;
 }
+
+export function MeetModal({ lead, phone = '', name = '', email = '', crm, onClose, onScheduled }) {
+ const initPhone = last10(lead?.phone || phone);
+ const initName = lead?.name || name || initPhone || 'Client';
+ const [title, setTitle] = useState(`Project Discussion — ${initName}`);
+ const [date, setDate] = useState(day());
+ const [time, setTime] = useState(() => {
+  const ist = new Date(Date.now() + 19800000 + 3600000);
+  return `${String(ist.getUTCHours()).padStart(2, '0')}:00`;
+ });
+ const [durationMin, setDurationMin] = useState(30);
+ const [mail, setMail] = useState(lead?.email || email || '');
+ const [note, setNote] = useState('');
+ const [bz, setBz] = useState(false);
+ const [err, setErr] = useState('');
+
+ const submit = async () => {
+  if (!date) return setErr('Please select a meeting date');
+  if (!time) return setErr('Please select a meeting time');
+  const cleanMail = mail.trim();
+  if (cleanMail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanMail)) {
+   return setErr('Enter a valid email address or leave email blank');
+  }
+  setBz(true); setErr('');
+  try {
+   const r = await crm.api('/meet', {
+    method: 'POST',
+    body: {
+     leadId: lead?.id || '',
+     phone: initPhone,
+     name: initName,
+     email: cleanMail,
+     title: title.trim() || `Project Discussion — ${initName}`,
+     date,
+     time,
+     durationMin: Number(durationMin) || 30,
+     note: note.trim(),
+    },
+   });
+   playAdd();
+   const channels = [r.waSent ? 'WhatsApp' : '', r.emailed ? 'Email' : ''].filter(Boolean).join(' & ');
+   toast.success(`Google Meet created & added to Calendar${channels ? ` · Sent via ${channels}` : ''}`);
+   if (initPhone.length === 10 && !r.waSent && r.waError) {
+    toast.error(`Meet created on Calendar, WhatsApp failed: ${r.waError}`);
+   }
+   if (cleanMail && !r.emailed && r.emailError) {
+    toast.error(`Meet created on Calendar, Email failed: ${r.emailError}`);
+   }
+   crm.refresh?.();
+   onScheduled?.(r);
+   onClose();
+  } catch (e) {
+   const msg = e?.msg || e?.message || 'Failed to create Google Meet';
+   setErr(msg);
+   toast.error(msg);
+  }
+  setBz(false);
+ };
+
+ return (
+  <Modal title={`Schedule Google Meet — ${initName}`} onClose={() => !bz && onClose()}>
+   <div className="alert alert-info py-2 mb-3 fs-13 d-flex align-items-center gap-2">
+    <i className="ti ti-video text-primary fs-18" />
+    <span>Creates a Google Calendar event with a Google Meet link and sends it to the client.</span>
+   </div>
+   <Field l="Meeting Title *">
+    <input className="form-control" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Project Discussion" />
+   </Field>
+   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+    <Field l="Date *">
+     <input type="date" className="form-control" min={day()} value={date} onChange={(e) => setDate(e.target.value)} />
+    </Field>
+    <Field l="Time (IST) *">
+     <input type="time" className="form-control" value={time} onChange={(e) => setTime(e.target.value)} />
+    </Field>
+    <Field l="Duration">
+     <select className="form-select" value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))}>
+      <option value={15}>15 min</option>
+      <option value={30}>30 min</option>
+      <option value={45}>45 min</option>
+      <option value={60}>60 min</option>
+     </select>
+    </Field>
+   </div>
+   <Field l="Client Email (Optional — blank chhodne par sirf WhatsApp par jayega)">
+    <input type="email" className="form-control" value={mail} onChange={(e) => setMail(e.target.value)} placeholder="client@example.com (optional)" />
+   </Field>
+   <Field l="Agenda / Note (Optional)">
+    <textarea className="form-control" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Demo, pricing discussion, etc." />
+   </Field>
+   {err && <p className="text-danger fw-medium mb-2">{err}</p>}
+   <div className="d-flex justify-content-end gap-2">
+    <button type="button" className="btn btn-outline-light shadow" disabled={bz} onClick={onClose}>Cancel</button>
+    <button type="button" data-sound="none" className="btn btn-primary" disabled={bz} onClick={submit}>
+     <i className="ti ti-video me-1" />{bz ? 'Creating Meet & Sending…' : 'Create & Send Meet'}
+    </button>
+   </div>
+  </Modal>
+ );
+}
