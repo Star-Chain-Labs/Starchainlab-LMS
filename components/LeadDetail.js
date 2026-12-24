@@ -21,6 +21,7 @@ export default function LeadDetail({crm,id,back,go}){
  if(!l)return <div className="card"><Empty t="Lead not found."><button className="btn btn-primary" onClick={back}>Back</button></Empty></div>;
  const tl=crm.acts.filter(a=>a.leadId===id).sort((a,b)=>a.at<b.at?1:-1),docs=(crm.inv||[]).filter(d=>d.leadId===id).sort((a,b)=>a.at<b.at?1:-1),pays=(crm.payments||[]).filter(p=>p.leadId===id).sort((a,b)=>a.at<b.at?1:-1),byAct=new Map(calls.map(c=>[c.actId,c]));
  const tlPg=usePagination(tl,8),callsPg=usePagination(calls,6);
+ const [tlManualSize,setTlManualSize]=useState(false);
  const {data:qData,refetch:refetchQuots}=useQuery({queryKey:['leadQuotations',id],queryFn:()=>crm.api('/quotations?leadId='+encodeURIComponent(id))},crmCache);
  const leadQuots=Array.isArray(qData?.quotations)?qData.quotations:[];
  const {data:reqData}=useQuery({queryKey:['paymentRequests',id],queryFn:()=>crm.api('/payments/requests?leadId='+encodeURIComponent(id))},crmCache);
@@ -29,8 +30,11 @@ export default function LeadDetail({crm,id,back,go}){
   ...leadReqs.map(r=>({key:'req-'+r.id,at:r.createdAt||0,amount:Number(r.amount)||0,status:r.status||'Pending',utr:r.utr||'',req:r,lp0:null})),
   ...pays.filter(p=>{const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return !u||!leadReqs.some(r=>r.utr===u)}).map(p=>({key:'pay-'+p.id,at:new Date(p.at||0).getTime(),amount:Number(p.amount)||0,status:'Approved',utr:p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'',req:null,lp0:p})),
  ].sort((a,b)=>(b.at||0)-(a.at||0));
+ useEffect(()=>{
+  if(!tlManualSize)tlPg.setPageSize(Math.min(18,8+Math.max(0,leadPayList.length-1)));
+ },[leadPayList.length,tlManualSize]);
  return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
- <div className="crm-two"><div style={{display:'flex',flexDirection:'column',gap:16}}><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
+ <div className="crm-two"><div style={{display:'flex',flexDirection:'column',gap:16,height:'100%'}}><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
   <div className="crm-dt-card-head">
    <div style={{display:'flex',alignItems:'center',gap:10,minWidth:0,flex:1}}>
     <Avatar n={l.name}/>
@@ -73,7 +77,7 @@ export default function LeadDetail({crm,id,back,go}){
    {msg&&<small className="text-success d-block mt-2">{msg}</small>}
   </div>
  </div></div>
- <div className="card mb-0 border shadow-sm" style={{overflow:'hidden'}}>
+ <div className="card mb-0 border shadow-sm" style={{overflow:'hidden',flex:'1 1 auto',display:'flex',flexDirection:'column'}}>
   <div className="card-header d-flex justify-content-between align-items-center py-2 px-3" style={{background:'#f8fafc',borderBottom:'1px solid #e2e8f0'}}>
    <h6 className="mb-0 fw-bold">Payments</h6>
    <span className="badge badge-soft-success">{inr(pays.reduce((s,p)=>s+(+p.amount||0),0))}</span>
@@ -110,8 +114,8 @@ export default function LeadDetail({crm,id,back,go}){
    )}
   </div>
  </div></div>
- <div style={{display:'flex',flexDirection:'column',gap:20}}>
-  <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Timeline</h5><span className="badge badge-soft-primary">{tl.length}</span></div><div className="card-body">{tl.length?<><ul className="tl">{tlPg.pagedItems.map(a=>{const c=byAct.get(a.id),ic=IC[a.type]||IC.note;return <li key={a.id}><span className={`avatar avatar-sm rounded-circle bg-soft-${ic[1]} flex-shrink-0`}><span className={'avatar-title text-'+ic[1]}><i className={'ti ti-'+ic[0]}/></span></span><div>{a.text}{(a.rec||c?.rec)&&<> · <a href={a.rec||c.rec} target="_blank" rel="noopener noreferrer">Recording</a></>}{c&&(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<> · <a href="#" onClick={e=>{e.preventDefault();setView(c)}}>{c.summary||c.transcript?'Summary & Transcript':c.status==='pending'?'Processing…':'AI Error'}</a></>}<small className="text-muted d-block">{new Date(a.at).toLocaleString('en-IN')} · {a.by}</small></div></li>})}</ul><PaginationBar page={tlPg.page} totalPages={tlPg.totalPages} total={tlPg.total} pageSize={tlPg.pageSize} onPage={tlPg.setPage} onPageSize={tlPg.setPageSize}/></>:<Empty t="No notes recorded yet."/>}</div></div>
+ <div style={{display:'flex',flexDirection:'column',gap:20,height:'100%'}}>
+  <div className="card mb-0 border shadow-sm" style={{height:'100%',display:'flex',flexDirection:'column',overflow:'hidden'}}><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Timeline</h5><span className="badge badge-soft-primary">{tl.length}</span></div><div className="card-body p-0" style={{flex:1,display:'flex',flexDirection:'column',justifyContent:'space-between'}}>{tl.length?<><ul className="tl px-3 py-2">{tlPg.pagedItems.map(a=>{const c=byAct.get(a.id),ic=IC[a.type]||IC.note;return <li key={a.id}><span className={`avatar avatar-sm rounded-circle bg-soft-${ic[1]} flex-shrink-0`}><span className={'avatar-title text-'+ic[1]}><i className={'ti ti-'+ic[0]}/></span></span><div>{a.text}{(a.rec||c?.rec)&&<> · <a href={a.rec||c.rec} target="_blank" rel="noopener noreferrer">Recording</a></>}{c&&(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<> · <a href="#" onClick={e=>{e.preventDefault();setView(c)}}>{c.summary||c.transcript?'Summary & Transcript':c.status==='pending'?'Processing…':'AI Error'}</a></>}<small className="text-muted d-block">{new Date(a.at).toLocaleString('en-IN')} · {a.by}</small></div></li>})}</ul><PaginationBar page={tlPg.page} totalPages={tlPg.totalPages} total={tlPg.total} pageSize={tlPg.pageSize} onPage={tlPg.setPage} onPageSize={sz=>{setTlManualSize(true);tlPg.setPageSize(sz)}}/></>:<div className="p-3"><Empty t="No notes recorded yet."/></div>}</div></div>
  </div></div>
  <div style={{display:'flex',flexDirection:'column',gap:20,marginTop:20}}>
   <div className="card mb-0">
