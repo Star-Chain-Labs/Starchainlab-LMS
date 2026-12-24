@@ -231,7 +231,8 @@ export default function Leads({ crm, openLead, go, filter }) {
     [o, setO] = useState(filter?.owner || ""),
     [st, setSt] = useState(filter?.stage || ""),
     [adF, setAdF] = useState(""),
-    [crF, setCrF] = useState(""),
+    [crF, setCrF] = useState(filter?.createdToday ? "today" : ""),
+    [extraF, setExtraF] = useState(filter || null),
     [sortBy, setSortBy] = useState("newest"),
     [nw, setNw] = useState(false),
     [ed, setEd] = useState(null),
@@ -253,7 +254,9 @@ export default function Leads({ crm, openLead, go, filter }) {
   useEffect(() => {
     setO(filter?.owner || "");
     setSt(filter?.stage || "");
-  }, [filter?.owner, filter?.stage]);
+    setCrF(filter?.createdToday ? "today" : "");
+    setExtraF(filter && (filter.openOnly || filter.hasPaid || filter.followToday || filter.followOverdue || filter.source) ? filter : null);
+  }, [filter]);
   const dq = useDebounce(q, 160);
   const { data: reqData } = useQuery({
     queryKey: ["paymentRequests", "all"],
@@ -378,6 +381,11 @@ export default function Leads({ crm, openLead, go, filter }) {
       if (st && l.stage !== st) return false;
       if (adF && (adById.get(l.adId)?.adset || adById.get(l.adId)?.ad || "") !== adF) return false;
       if (ql && !(l.name + " " + l.phone + " " + (l.email || "")).toLowerCase().includes(ql)) return false;
+      if (extraF?.openOnly && !isOpen(l)) return false;
+      if (extraF?.hasPaid && !(payByLead.get(l.id)?.total > 0)) return false;
+      if (extraF?.followToday && (!isOpen(l) || followDay(l.follow) !== todayStr)) return false;
+      if (extraF?.followOverdue && (!isOpen(l) || !l.follow || followDay(l.follow) >= todayStr)) return false;
+      if (extraF?.source && String(l.source || "").toLowerCase() !== String(extraF.source).toLowerCase()) return false;
       if (crF) {
         const cMs = l.createdAt ? Date.parse(l.createdAt) : 0;
         const cDay = cMs ? new Date(cMs + 19800000).toISOString().slice(0, 10) : "";
@@ -397,7 +405,7 @@ export default function Leads({ crm, openLead, go, filter }) {
       if (sortBy === "name") return (a.name || "").localeCompare(b.name || "");
       return ts(b) - ts(a);
     });
-  }, [crm.leads, o, st, adF, crF, sortBy, adById, dq]);
+  }, [crm.leads, o, st, adF, crF, extraF, sortBy, adById, dq, payByLead]);
   const pg = usePagination(rows, 20);
   const selSet = useMemo(() => new Set(selIds), [selIds]);
   const selectedLeads = useMemo(() => crm.leads.filter((l) => selSet.has(l.id)), [crm.leads, selSet]);

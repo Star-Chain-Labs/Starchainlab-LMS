@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { STAGES, OWNERS, isOpen, day, followDay, fmtFollow, inr, last10 } from '../lib/store';
 import { useDebounce, usePagination } from '../lib/hooks';
 import { startCrmDrag, clearCrmDrag } from '../lib/drag';
@@ -7,9 +7,12 @@ import { Empty, PageHead, Avatar, Badge, Lnk, Search, DataTable, Tr, Td, Paginat
 import { ActModal } from './Modals';
 import WhatsAppIcon from './WhatsAppIcon';
 
-export default function FollowUps({ crm, openLead }) {
+export default function FollowUps({ crm, openLead, filter }) {
   const [am, setAm] = useState(null);
-  const [tab, setTab] = useState('all');
+  const [tab, setTab] = useState(filter?.followTab || 'all');
+  useEffect(() => {
+    if (filter?.followTab) setTab(filter.followTab);
+  }, [filter?.followTab]);
   const [q, setQ] = useState('');
   const dq = useDebounce(q, 250);
   const [ownerFlt, setOwnerFlt] = useState('');
