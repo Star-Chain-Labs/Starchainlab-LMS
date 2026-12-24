@@ -7,6 +7,7 @@ import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { usePagination } from '../lib/hooks';
 import { DataTable, Tr, Td, Lnk, Modal, Empty, PaginationBar, Btn } from './ui';
+import { buildShotSrc } from './PaymentDetailModal';
 
 export default function PaymentVerifications({ crm, openLead, leadId = '', compact = false }) {
   const isAdmin = String(crm?.me?.role || '').toLowerCase() === 'admin';
@@ -134,8 +135,8 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
         <Modal title={`Payment Screenshot — ${viewReq.lead?.name || viewReq.payerName || 'Client'}`} wide onClose={() => setViewReq(null)}>
           <div className="row g-3">
             <div className="col-12 col-md-6 text-center">
-              {viewReq.screenshotUrl ? (
-                <img src={viewReq.screenshotUrl} alt="Payment Screenshot" className="img-fluid rounded border shadow-sm" style={{ maxHeight: 420, objectFit: 'contain' }} />
+              {buildShotSrc(viewReq) ? (
+                <img src={buildShotSrc(viewReq)} alt="Payment Screenshot" className="img-fluid rounded border shadow-sm" style={{ maxHeight: 420, objectFit: 'contain' }} />
               ) : (
                 <div className="p-4 border rounded text-muted">Local preview unavailable</div>
               )}

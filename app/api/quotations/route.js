@@ -182,7 +182,7 @@ export const POST = route(async ({ user, body }) => {
     }
     const leadPatch = { u: t };
     if (emailedTo && !lead.email) leadPatch.email = emailedTo.toLowerCase();
-    if (amount > 0 && (lead.value || 0) < amount) leadPatch.value = amount;
+    if (amount > 0) leadPatch.value = amount;
     await db.lead.update({ where: { id: lead.id }, data: leadPatch }).catch(() => {});
 
     const via = [...new Set([...(qObj.sentVia || []), ...(waSent ? ['WhatsApp'] : []), ...(emailed ? ['Email'] : [])])];

@@ -10,11 +10,12 @@ import {StageModal,ActModal,EstimateModal} from './Modals';
 import {LeadForm} from './Leads';
 import DocPreview from './DocPreview';
 import PaymentVerifications from './PaymentVerifications';
+import PaymentDetailModal from './PaymentDetailModal';
 import QuotationSendModal from './QuotationSendModal';
 import {WaCallModal,useCallingStatus} from './WaCalling';
 const IC={chat:['message-circle-2','info'],call:['phone-check','success'],note:['note','warning'],stage:['route','primary'],payment:['cash','success'],email:['mail','info']};
 export default function LeadDetail({crm,id,back,go}){
- const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[sendQt,setSendQt]=useState(null);
+ const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[sendQt,setSendQt]=useState(null),[payDetail,setPayDetail]=useState(null);
  const {status:callingSt}=useCallingStatus(USE_API);
  const loadCalls=()=>{if(!USE_API||!id)return;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>setCalls(r.calls||[])).catch(()=>{});crm.api('/leads/'+encodeURIComponent(id)).then(r=>setCalRem(r?.calendarReminder||null)).catch(()=>{})};
  useEffect(()=>{loadCalls();const t=setTimeout(loadCalls,1500);return()=>clearTimeout(t)},[id,l?.follow]);
@@ -23,6 +24,12 @@ export default function LeadDetail({crm,id,back,go}){
  const tlPg=usePagination(tl,8),callsPg=usePagination(calls,6);
  const {data:qData,refetch:refetchQuots}=useQuery({queryKey:['leadQuotations',id],queryFn:()=>crm.api('/quotations?leadId='+encodeURIComponent(id))},crmCache);
  const leadQuots=Array.isArray(qData?.quotations)?qData.quotations:[];
+ const {data:reqData}=useQuery({queryKey:['paymentRequests',id],queryFn:()=>crm.api('/payments/requests?leadId='+encodeURIComponent(id))},crmCache);
+ const leadReqs=Array.isArray(reqData?.requests)?reqData.requests:[];
+ const leadPayList=[
+  ...leadReqs.map(r=>({key:'req-'+r.id,at:r.createdAt||0,amount:Number(r.amount)||0,status:r.status||'Pending',utr:r.utr||'',req:r,lp0:null})),
+  ...pays.filter(p=>{const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return !u||!leadReqs.some(r=>r.utr===u)}).map(p=>({key:'pay-'+p.id,at:new Date(p.at||0).getTime(),amount:Number(p.amount)||0,status:'Approved',utr:p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'',req:null,lp0:p})),
+ ].sort((a,b)=>(b.at||0)-(a.at||0));
  return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
  <div className="crm-two"><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
   <div className="crm-dt-card-head">
@@ -60,10 +67,47 @@ export default function LeadDetail({crm,id,back,go}){
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>setAm('chat')}><i className="ti ti-message-circle-2 me-1"/>Chat note</button>
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>setAm('note')}><i className="ti ti-note me-1"/>Note</button>
     {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1',border:'1px solid #16a34a',color:'#15803d'}} onClick={()=>setWaCallOpen(true)}><i className="ti ti-phone-calling me-1"/>WhatsApp Call</button>}
-    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1'}} onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>{docs.some(d=>d.type==='Estimate')?'Edit Estimate':'Create Estimate'}</button>
-    <button type="button" className="btn btn-sm btn-outline-primary w-100" style={{gridColumn:'1 / -1'}} onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-report me-1"/>Send Quotation</button>
+    <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>{docs.some(d=>d.type==='Estimate')?'Edit Estimate':'Estimate'}</button>
+    <button type="button" className="btn btn-sm btn-outline-primary shadow-sm w-100" onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-text me-1"/>Send Quote</button>
    </div>
    {msg&&<small className="text-success d-block mt-2">{msg}</small>}
+  </div>
+ </div>
+ <div className="card mt-3 mb-0">
+  <div className="card-header d-flex justify-content-between align-items-center py-2">
+   <h6 className="mb-0 fw-bold">Payments</h6>
+   <span className="badge badge-soft-success">{inr(pays.reduce((s,p)=>s+(+p.amount||0),0))}</span>
+  </div>
+  <div className="card-body p-0">
+   {leadPayList.length ? (
+    <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: 12.5 }}>
+     <thead className="table-light">
+      <tr>
+       <th className="px-3 py-2">Payment</th>
+       <th className="px-3 py-2 text-end">Date</th>
+      </tr>
+     </thead>
+     <tbody>
+      {leadPayList.map((item) => {
+       const stCls = item.status === 'Approved' ? 'success' : item.status === 'Rejected' ? 'danger' : 'warning';
+       return (
+        <tr key={item.key} style={{ cursor: 'pointer' }} onClick={() => setPayDetail({ lead: l, req: item.req, lp0: item.lp0, status: item.status, utr: item.utr, amount: item.amount })}>
+         <td className="px-3 py-2">
+          <div className="fw-bold text-primary text-decoration-underline">{inr(item.amount)}</div>
+          <span className={`badge badge-soft-${stCls} mt-1`}>{item.status}</span>
+         </td>
+         <td className="px-3 py-2 text-end text-muted">
+          <div>{item.at ? new Date(item.at).toLocaleDateString('en-IN') : '-'}</div>
+          <small>{item.at ? new Date(item.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}</small>
+         </td>
+        </tr>
+       );
+      })}
+     </tbody>
+    </table>
+   ) : (
+    <div className="p-3 text-center text-muted small">No payments yet.</div>
+   )}
   </div>
  </div></div>
  <div className="d-grid gap-3">
@@ -78,6 +122,7 @@ export default function LeadDetail({crm,id,back,go}){
   {est&&<EstimateModal lead={l} crm={crm} onClose={()=>{setEst(false);setMsg('Estimate PDF sent & WhatsApp opened.')}}/>}
   {sendQt&&<QuotationSendModal quotation={sendQt} lead={l} crm={crm} onSent={()=>{refetchQuots();crm.refresh?.()}} onClose={()=>setSendQt(null)}/>}
   {ed&&<LeadForm crm={crm} lead={l} onClose={()=>setEd(false)}/>}
+  <PaymentDetailModal detail={payDetail} onClose={()=>setPayDetail(null)}/>
   {prv&&<DocPreview doc={prv} lead={l} crm={crm} onClose={()=>setPrv(null)}/>}
   {mv&&mv!==l.stage&&<StageModal lead={l} to={mv} onClose={()=>setMv(null)} onSave={(n,f)=>{crm.moveStage(id,mv,n,f);setMv(null)}}/>}
   {am&&<ActModal leads={crm.leads} lead={l} type={am} onClose={()=>setAm(null)} onSave={(...a)=>{crm.logAct(...a);setAm(null)}}/>}

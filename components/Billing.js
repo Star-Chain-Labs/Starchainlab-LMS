@@ -1,5 +1,7 @@
 'use client';
 import {useMemo,useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {crmCache} from '../lib/waCache';
 import {inr,csv,USE_API} from '../lib/store';
 import {usePagination} from '../lib/hooks';
 import {preloadLeadDetail} from '../lib/preload';
@@ -8,8 +10,12 @@ import {Badge,Empty,PageHead,Btn,Pri,DataTable,Tr,Td,Lnk,PaginationBar} from './
 import {EstimateModal,SendDocModal,sendDocAuto} from './Modals';
 import DocPreview from './DocPreview';
 import PaymentVerifications from './PaymentVerifications';
+import PaymentDetailModal from './PaymentDetailModal';
 export default function Billing({crm,openLead}){
- const [nw,setNw]=useState(false),[edLead,setEdLead]=useState(null),[ask,setAsk]=useState(null),[prv,setPrv]=useState(null),[e,setE]=useState(''),[msg,setMsg]=useState(''),[sending,setSending]=useState(''),[flt,setFlt]=useState('');
+ const [nw,setNw]=useState(false),[edLead,setEdLead]=useState(null),[ask,setAsk]=useState(null),[prv,setPrv]=useState(null),[payDetail,setPayDetail]=useState(null),[e,setE]=useState(''),[msg,setMsg]=useState(''),[sending,setSending]=useState(''),[flt,setFlt]=useState('');
+ const {data:reqData}=useQuery({queryKey:['paymentRequests','all'],queryFn:()=>crm.api('/payments/requests')},crmCache);
+ const reqByUtr=useMemo(()=>{const m=new Map();for(const r of reqData?.requests||[])if(r.utr&&!m.has(r.utr))m.set(r.utr,r);return m},[reqData]);
+ const reqByLead=useMemo(()=>{const m=new Map();for(const r of reqData?.requests||[])if(r.leadId&&!m.has(r.leadId))m.set(r.leadId,r);return m},[reqData]);
  const leadById=useMemo(()=>new Map((crm.leads||[]).map(l=>[l.id,l])),[crm.leads]);
  const payByLead=useMemo(()=>{const m=new Map();for(const p of crm.payments||[]){const c=m.get(p.leadId)||{total:0,latest:p};c.total+=+p.amount||0;m.set(p.leadId,c)}return m},[crm.payments]);
  const paidTotal=useMemo(()=>(crm.payments||[]).reduce((a,p)=>a+(+p.amount||0),0),[crm.payments]);
@@ -41,7 +47,8 @@ export default function Billing({crm,openLead}){
   <PaymentVerifications crm={crm} openLead={openLead}/>
   {(!flt||flt==='Invoice'||flt==='Paid')&&<div className="card mt-3 mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Invoices ({invRows.length})</h5></div><div className="card-body p-0">{invRows.length?docTable(invPg):<Empty t="No invoices yet."/>}</div></div>}
   {(!flt||flt==='Estimate')&&<div className="card mt-3 mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Estimates ({estRows.length})</h5></div><div className="card-body p-0">{estRows.length?docTable(estPg):<Empty t="No estimates yet."/>}</div></div>}
-  {(crm.payments||[]).length>0&&<div className="card mt-3 mb-0"><div className="card-header"><h5 className="mb-0">Recent Payments ({crm.payments.length})</h5></div><div className="card-body p-0"><DataTable head={['Lead','Amount','Method','Details / UTR','When']}>{payPg.pagedItems.map(p=><Tr key={p.id} onClick={()=>openLead(p.leadId)}><Td><span onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}><Lnk onClick={()=>openLead(p.leadId)}>{lead(p.leadId)?.name||'?'}</Lnk></span></Td><Td><b className="text-success">{inr(p.amount)}</b></Td><Td><span className="badge badge-soft-info">{p.method}</span></Td><Td>{p.note||'-'}</Td><Td>{new Date(p.at).toLocaleString('en-IN')}</Td></Tr>)}</DataTable><PaginationBar page={payPg.page} totalPages={payPg.totalPages} total={payPg.total} pageSize={payPg.pageSize} onPage={payPg.setPage} onPageSize={payPg.setPageSize}/></div></div>}
+  {(crm.payments||[]).length>0&&<div className="card mt-3 mb-0"><div className="card-header"><h5 className="mb-0">Recent Payments ({crm.payments.length})</h5></div><div className="card-body p-0"><DataTable head={['Lead','Amount','Status','UTR No.','Method','When']}>{payPg.pagedItems.map(p=>{const utr=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';const req=(utr&&reqByUtr.get(utr))||reqByLead.get(p.leadId)||null;return <Tr key={p.id} onClick={()=>openLead(p.leadId)}><Td><span onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}><Lnk onClick={()=>openLead(p.leadId)}>{lead(p.leadId)?.name||'?'}</Lnk></span></Td><Td><b className="text-success">{inr(p.amount)}</b></Td><Td><span className="badge badge-soft-success">Approved</span></Td><Td>{utr?<button type="button" className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline" onClick={ev=>{ev.stopPropagation();setPayDetail({lead:lead(p.leadId),req,lp0:p,status:'Approved',utr,amount:p.amount})}}>{utr}</button>:<span className="text-muted">-</span>}</Td><Td><span className="badge badge-soft-info">{p.method}</span></Td><Td>{new Date(p.at).toLocaleString('en-IN')}</Td></Tr>})}</DataTable><PaginationBar page={payPg.page} totalPages={payPg.totalPages} total={payPg.total} pageSize={payPg.pageSize} onPage={payPg.setPage} onPageSize={payPg.setPageSize}/></div></div>}
+  <PaymentDetailModal detail={payDetail} onClose={()=>setPayDetail(null)} onOpenLead={openLead}/>
   {nw&&<EstimateModal leads={crm.leads} crm={crm} onClose={()=>setNw(false)}/>}
   {edLead&&<EstimateModal lead={edLead} crm={crm} onClose={()=>setEdLead(null)}/>}
   {ask&&<SendDocModal doc={ask.doc} lead={ask.lead} crm={crm} onClose={()=>setAsk(null)} onSent={to=>setMsg(`${ask.doc.type} PDF sent to ${to} & WhatsApp opened`)}/>}

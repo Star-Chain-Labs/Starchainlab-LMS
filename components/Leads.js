@@ -5,7 +5,9 @@ import { crmCache } from "../lib/waCache";
 import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen, followDay, fmtFollow } from "../lib/store";
 import { useDebounce, usePagination } from "../lib/hooks";
 import { preloadLeadDetail } from "../lib/preload";
+import { downloadQuotationPdf } from "../lib/quotation-pdf";
 import { toast } from "../lib/toast";
+import PaymentDetailModal from "./PaymentDetailModal";
 import {
   Modal,
   Badge,
@@ -167,7 +169,7 @@ export function LeadForm({ crm, lead, onClose }) {
     </Modal>
   );
 }
-export default function Leads({ crm, openLead, filter }) {
+export default function Leads({ crm, openLead, go, filter }) {
   const [q, setQ] = useState(""),
     [o, setO] = useState(filter?.owner || ""),
     [st, setSt] = useState(filter?.stage || ""),
@@ -183,6 +185,8 @@ export default function Leads({ crm, openLead, filter }) {
     [imp, setImp] = useState(false),
     [est, setEst] = useState(null),
     [payDetail, setPayDetail] = useState(null),
+    [payHistory, setPayHistory] = useState(null),
+    [quotHistory, setQuotHistory] = useState(null),
     [selIds, setSelIds] = useState([]),
     [ac, setAc] = useState(false),
     t = day();
@@ -195,31 +199,93 @@ export default function Leads({ crm, openLead, filter }) {
     queryKey: ["paymentRequests", "all"],
     queryFn: () => crm.api("/payments/requests"),
   }, crmCache);
-  const reqByLead = useMemo(() => {
+  const { data: quotData } = useQuery({
+    queryKey: ["quotations"],
+    queryFn: () => crm.api("/quotations"),
+  }, crmCache);
+  const reqsByLead = useMemo(() => {
     const m = new Map();
     for (const r of reqData?.requests || []) {
-      if (r.leadId && !m.has(r.leadId)) m.set(r.leadId, r);
+      if (!r.leadId) continue;
+      const arr = m.get(r.leadId) || [];
+      arr.push(r);
+      m.set(r.leadId, arr);
     }
+    for (const arr of m.values()) arr.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     return m;
   }, [reqData]);
+  const quotsByLead = useMemo(() => {
+    const m = new Map();
+    for (const q of quotData?.quotations || []) {
+      if (!q.leadId) continue;
+      const arr = m.get(q.leadId) || [];
+      arr.push(q);
+      m.set(q.leadId, arr);
+    }
+    for (const arr of m.values()) arr.sort((a, b) => (b.sentAt || b.updatedAt || b.createdAt || 0) - (a.sentAt || a.updatedAt || a.createdAt || 0));
+    return m;
+  }, [quotData]);
   const payByLead = useMemo(() => {
     const m = new Map();
     for (const p of crm.payments || []) {
-      const cur = m.get(p.leadId) || { total: 0, latest: p };
+      const cur = m.get(p.leadId) || { total: 0, list: [] };
       cur.total += +p.amount || 0;
+      cur.list.push(p);
       m.set(p.leadId, cur);
+    }
+    for (const cur of m.values()) {
+      cur.list.sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime());
+      cur.latest = cur.list[0] || null;
     }
     return m;
   }, [crm.payments]);
-  const getPayMeta = (leadId) => {
+  const getPayMeta = (leadObj) => {
+    const leadId = leadObj.id;
     const pi = payByLead.get(leadId);
-    const req = reqByLead.get(leadId) || null;
+    const reqs = reqsByLead.get(leadId) || [];
+    const quots = quotsByLead.get(leadId) || [];
+    const req = reqs[0] || null;
     const paid = pi?.total || 0;
     const lp0 = pi?.latest || null;
-    const status = req?.status || (paid > 0 ? "Approved" : "");
-    const utr = req?.utr || (lp0?.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || "");
-    const amount = paid > 0 ? paid : (Number(req?.amount) || 0);
-    return { paid, lp0, req, status, utr, amount };
+    const latestQuot = quots.find((x) => x.status === "Sent" && x.amount > 0) || quots.find((x) => x.amount > 0) || null;
+    const latestValue = latestQuot ? Number(latestQuot.amount) : (Number(leadObj.value) || 0);
+    const due = Math.max(0, latestValue - paid);
+    const reqTs = req?.createdAt || 0;
+    const payTs = lp0?.at ? new Date(lp0.at).getTime() : 0;
+    const latestIsPay = payTs > reqTs && lp0;
+    const status = latestIsPay ? "Approved" : (req?.status || (paid > 0 ? "Approved" : ""));
+    const utr = (latestIsPay ? (lp0?.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || "") : req?.utr) || req?.utr || (lp0?.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || "");
+    const amount = latestIsPay ? (+lp0.amount || 0) : (req ? (Number(req.amount) || 0) : paid);
+    const history = [
+      ...reqs.map((r) => ({
+        key: `req-${r.id}`,
+        at: r.createdAt || 0,
+        amount: Number(r.amount) || 0,
+        status: r.status || "Pending",
+        utr: r.utr || "",
+        method: r.scan?.app || r.method || "UPI",
+        paidBy: r.scan?.payerName || r.payerName || r.payerEmail || "-",
+        req: r,
+        lp0: null,
+      })),
+      ...(pi?.list || [])
+        .filter((p) => {
+          const pUtr = p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || "";
+          return !pUtr || !reqs.some((r) => r.utr === pUtr);
+        })
+        .map((p) => ({
+          key: `pay-${p.id}`,
+          at: new Date(p.at || 0).getTime(),
+          amount: Number(p.amount) || 0,
+          status: "Approved",
+          utr: p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || "",
+          method: p.method || "UPI",
+          paidBy: p.note || "-",
+          req: null,
+          lp0: p,
+        })),
+    ].sort((a, b) => (b.at || 0) - (a.at || 0));
+    return { paid, latestValue, due, lp0, req, status, utr, amount, quots, history };
   };
   const estLeads = useMemo(() => {
     const s = new Set();
@@ -397,11 +463,11 @@ export default function Leads({ crm, openLead, filter }) {
       {rows.length ? (
         <>
           <DataTable
-            head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payment Status", "UTR No.", "Follow-up", "Created", "Action"]}
+            head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payment Status", "UTR No.", "Total Paid", "Due", "Follow-up", "Created", "Action"]}
             renderCard={(row) => {
               const l = pg.pagedItems.find((x) => x.id === row.key);
               if (!l) return null;
-              const pm = getPayMeta(l.id);
+              const pm = getPayMeta(l);
               const paid = pm.paid;
               const hasEst = crm.inv.some((d) => d.leadId === l.id && d.type === "Estimate" && d.status !== "Converted");
               const checked = selIds.includes(l.id);
@@ -481,7 +547,7 @@ export default function Leads({ crm, openLead, filter }) {
             }}
           >
             {pg.pagedItems.map((l) => {
-              const pm = getPayMeta(l.id);
+              const pm = getPayMeta(l);
               const stCls = pm.status === "Approved" ? "success" : pm.status === "Rejected" ? "danger" : "warning";
               const hasEst = estLeads.has(l.id);
               const checked = selSet.has(l.id);
@@ -554,10 +620,41 @@ export default function Leads({ crm, openLead, filter }) {
               <Td>
                 <Badge s={l.stage} />
               </Td>
-              <Td>{inr(l.value)}</Td>
+              <Td>
+                {pm.quots.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 fw-semibold text-dark text-decoration-underline"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setQuotHistory({ lead: l, quots: pm.quots });
+                    }}
+                    title="Click to view quotation history & PDFs"
+                  >
+                    {inr(pm.latestValue)}
+                  </button>
+                ) : (
+                  inr(pm.latestValue)
+                )}
+              </Td>
               <Td>
                 {pm.status ? (
-                  <div>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    style={{ cursor: "pointer" }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPayHistory({ lead: l, history: pm.history });
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.stopPropagation();
+                        setPayHistory({ lead: l, history: pm.history });
+                      }
+                    }}
+                    title="Click to view all payments history"
+                  >
                     <span className={`badge badge-soft-${stCls}`}>{pm.status}</span>
                     {pm.amount > 0 && <div className="fw-semibold text-success small mt-1">{inr(pm.amount)}</div>}
                   </div>
@@ -582,6 +679,8 @@ export default function Leads({ crm, openLead, filter }) {
                   <span className="text-muted">-</span>
                 )}
               </Td>
+              <Td>{pm.paid > 0 ? <b className="text-success">{inr(pm.paid)}</b> : <span className="text-muted">-</span>}</Td>
+              <Td>{pm.latestValue > 0 ? <b className={pm.due > 0 ? "text-danger" : "text-success"}>{inr(pm.due)}</b> : <span className="text-muted">-</span>}</Td>
               <Td
                 className={
                   isOpen(l) && l.follow && followDay(l.follow) < t
@@ -602,14 +701,11 @@ export default function Leads({ crm, openLead, filter }) {
                 )}
               </Td>
               <Td>
-                <div className="d-flex align-items-center gap-2">
+                <div className="d-flex align-items-center gap-1 flex-nowrap" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-light shadow"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEd(l);
-                    }}
+                    className="btn btn-sm btn-outline-light shadow px-2"
+                    onClick={() => setEd(l)}
                     title="Edit Lead"
                     aria-label={`Edit ${l.name}`}
                   >
@@ -617,21 +713,26 @@ export default function Leads({ crm, openLead, filter }) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-light shadow"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEst(l);
-                    }}
+                    className="btn btn-sm btn-outline-light shadow px-2 text-nowrap"
+                    onClick={() => setEst(l)}
                     title={hasEst ? "Edit Estimate" : "Create Estimate"}
                   >
                     <i className="ti ti-file-report me-1" />
-                    {hasEst ? "Edit Estimate" : "Estimate"}
+                    {hasEst ? "Edit Est." : "Estimate"}
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-danger"
-                    onClick={(e) => {
-                      e.stopPropagation();
+                    className="btn btn-sm btn-outline-primary px-2 text-nowrap"
+                    onClick={() => go?.("quotations", { quotLeadId: l.id })}
+                    title="Send Quotation"
+                  >
+                    <i className="ti ti-file-text me-1" />
+                    Quote
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-danger px-2"
+                    onClick={() => {
                       setDelCode(mkDelCode());
                       setDelInp("");
                       setDelL(l);
@@ -659,93 +760,97 @@ export default function Leads({ crm, openLead, filter }) {
       {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}
       {est && <EstimateModal lead={est} crm={crm} onClose={() => setEst(null)} />}
       {ac && <AutoCallModal leads={selectedLeads} crm={crm} onClose={() => setAc(false)} />}
-      {payDetail && (
-        <Modal
-          title={`Payment Details — ${payDetail.lead?.name || "Client"}`}
-          wide
-          onClose={() => setPayDetail(null)}
-        >
-          {(() => {
-            const { lead, req, lp0, status, utr, amount } = payDetail;
-            const s = req?.scan || {};
-            const stCls = status === "Approved" ? "success" : status === "Rejected" ? "danger" : "warning";
-            const paidWhen = req?.createdAt || lp0?.at;
-            const paidBy = s.payerName || req?.payerName || req?.payerEmail || lp0?.note || "-";
-            const driveId = req?.driveUrl?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || "";
-            const fallbackShot = driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w1000` : "";
-            const row = (label, val) => (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, paddingBottom: 4, borderBottom: "1px solid #e2e8f0", flexWrap: "wrap" }}>
-                <span className="text-muted" style={{ flexShrink: 0 }}>{label}</span>
-                <span className="text-end" style={{ wordBreak: "break-word", maxWidth: "100%" }}>{val}</span>
-              </div>
-            );
-            return (
-              <div className="row g-2 align-items-stretch">
-                <div className="col-12 col-md-7">
-                  <div className="p-2 p-sm-3 rounded bg-light border h-100">
-                    <div className="d-flex align-items-center justify-content-between mb-2 pb-2 border-bottom">
-                      <div>
-                        <div className="fw-bold">{lead?.name || "-"}</div>
-                        {lead?.phone && <small className="text-muted">{fmtPhone(lead.phone)}</small>}
-                      </div>
-                      <div className="text-end">
-                        <div className="fw-bold text-success fs-15">{inr(amount)}</div>
-                        <span className={`badge badge-soft-${stCls}`}>{status || "Pending"}</span>
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12 }}>
-                      {row("UTR No.", <b>{utr || "-"}</b>)}
-                      {row("Paid By", <b>{paidBy}{s.payerUpi ? ` (${s.payerUpi})` : ""}</b>)}
-                      {req?.payerEmail && row("Email", <b>{req.payerEmail}</b>)}
-                      {row("Method", <b>{s.app || lp0?.method || "UPI"}</b>)}
-                      {s.payeeUpi && row("Paid To UPI", <b>{s.payeeUpi}</b>)}
-                      {s.paidToUs === true && row("AI Check", <span className="badge badge-soft-success">Our UPI Verified</span>)}
-                      {s.paidToUs === false && row("AI Check", <span className="badge badge-soft-danger">UPI Mismatch</span>)}
-                      {row("When", <b>{paidWhen ? new Date(paidWhen).toLocaleString("en-IN") : "-"}</b>)}
-                      {req?.reviewedBy && row("Reviewed", <b>{req.reviewedBy}{req?.reviewedAt ? ` · ${new Date(req.reviewedAt).toLocaleString("en-IN")}` : ""}</b>)}
-                      {(req?.rejectReason || req?.reason) && row("Rejection Reason", <b className="text-danger">{req.rejectReason || req.reason}</b>)}
-                      {s.summary && <div className="text-muted pt-1" style={{ fontSize: 11.5 }}><i>{s.summary}</i></div>}
-                    </div>
-                  </div>
-                </div>
-                <div className="col-12 col-md-5 text-center" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                  {(req?.screenshotUrl || fallbackShot) ? (
-                    <div className="p-2 rounded border bg-white h-100 d-flex flex-column align-items-center justify-content-center">
-                      <img
-                        src={req?.screenshotUrl || fallbackShot}
-                        alt="Payment Screenshot"
-                        className="img-fluid rounded"
-                        style={{ maxHeight: 280, width: "100%", objectFit: "contain" }}
-                        onError={(e) => {
-                          if (fallbackShot && e.currentTarget.dataset.fb !== "1") {
-                            e.currentTarget.dataset.fb = "1";
-                            e.currentTarget.src = fallbackShot;
-                          } else {
-                            e.currentTarget.style.display = "none";
-                          }
-                        }}
-                      />
-                    </div>
-                  ) : (
-                    <div className="p-3 border rounded text-muted h-100 d-flex align-items-center justify-content-center small">
-                      No screenshot attached.
-                    </div>
-                  )}
-                  {req?.driveUrl && (
-                    <div className="mt-2">
-                      <a href={req.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-primary w-100">
-                        <i className="ti ti-external-link me-1" />Open in Google Drive
-                      </a>
-                    </div>
-                  )}
-                </div>
-                <div className="col-12 d-flex justify-content-end gap-2 pt-2 border-top">
-                  <Btn onClick={() => { const id = lead?.id; setPayDetail(null); if (id) openLead(id); }}>Open Lead Detail</Btn>
-                  <Btn onClick={() => setPayDetail(null)}>Close</Btn>
-                </div>
-              </div>
-            );
-          })()}
+      <PaymentDetailModal detail={payDetail} onClose={() => setPayDetail(null)} onOpenLead={openLead} />
+      {payHistory && (
+        <Modal title={`Payments History — ${payHistory.lead?.name || "Client"}`} wide onClose={() => setPayHistory(null)}>
+          {payHistory.history.length ? (
+            <div className="table-responsive">
+              <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: 13 }}>
+                <thead className="table-light">
+                  <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>UTR No.</th>
+                    <th>Method</th>
+                    <th>Paid By</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payHistory.history.map((h) => {
+                    const cls = h.status === "Approved" ? "success" : h.status === "Rejected" ? "danger" : "warning";
+                    return (
+                      <tr key={h.key}>
+                        <td className="text-nowrap">{h.at ? new Date(h.at).toLocaleString("en-IN") : "-"}</td>
+                        <td><b className="text-success">{inr(h.amount)}</b></td>
+                        <td><span className={`badge badge-soft-${cls}`}>{h.status}</span></td>
+                        <td>
+                          {h.utr ? (
+                            <button
+                              type="button"
+                              className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline"
+                              onClick={() => {
+                                setPayHistory(null);
+                                setPayDetail({ lead: payHistory.lead, req: h.req, lp0: h.lp0, status: h.status, utr: h.utr, amount: h.amount });
+                              }}
+                            >
+                              {h.utr}
+                            </button>
+                          ) : "-"}
+                        </td>
+                        <td>{h.method}</td>
+                        <td className="text-muted">{h.paidBy}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty t="No payments recorded yet." />
+          )}
+        </Modal>
+      )}
+      {quotHistory && (
+        <Modal title={`Quotation History — ${quotHistory.lead?.name || "Client"}`} wide onClose={() => setQuotHistory(null)}>
+          {quotHistory.quots.length ? (
+            <div className="table-responsive">
+              <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: 13 }}>
+                <thead className="table-light">
+                  <tr>
+                    <th>Date &amp; Time</th>
+                    <th>Title</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Sent Via</th>
+                    <th>PDF</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {quotHistory.quots.map((qt) => (
+                    <tr key={qt.id}>
+                      <td className="text-nowrap">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString("en-IN")}</td>
+                      <td className="fw-semibold">{qt.title}</td>
+                      <td><b className="text-primary">{inr(qt.amount)}</b></td>
+                      <td><Badge s={qt.status} /></td>
+                      <td>{Array.isArray(qt.sentVia) && qt.sentVia.length ? qt.sentVia.join(", ") : "-"}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-primary py-0 px-2"
+                          onClick={() => downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: quotHistory.lead?.name || "", html: qt.html, plainText: qt.plainText })}
+                        >
+                          <i className="ti ti-download me-1" />PDF
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty t="No quotations sent yet." />
+          )}
         </Modal>
       )}
       {delL && (
