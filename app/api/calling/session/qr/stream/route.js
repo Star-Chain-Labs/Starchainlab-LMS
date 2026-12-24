@@ -8,9 +8,9 @@ export async function GET(req) {
   if (!user) return new Response('Unauthorized', { status: 401 });
   let upstream;
   try {
-    upstream = await fetch(`${callingUrl()}/calling/session/qr/stream`, {
+    upstream = await fetch(`${callingUrl()}/calling/session/qr/stream?userId=${encodeURIComponent(user.id)}`, {
       cache: 'no-store',
-      headers: { 'X-Calling-Secret': callingSecret() },
+      headers: { 'X-Calling-Secret': callingSecret(), 'X-Calling-User': String(user.id) },
       signal: req.signal,
     });
   } catch {

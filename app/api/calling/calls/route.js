@@ -12,7 +12,7 @@ export const GET = route(async ({ user, url }) => {
     if (!ok) return { calls: [] };
   }
   try {
-    return await callingFetch(`/calling/calls${leadId ? '?leadId=' + encodeURIComponent(leadId) : ''}`);
+    return await callingFetch(`/calling/calls${leadId ? '?leadId=' + encodeURIComponent(leadId) : ''}`, { userId: user.id });
   } catch {
     const rows = await db.call.findMany({
       where: { source: 'wa_calling', ...(leadId ? { leadId } : { lead: scope(user) }) },

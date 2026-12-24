@@ -334,87 +334,104 @@ class CallRecorder {
   }
 }
 
-// ---------- Session & Active Call State ----------
-let sessionState = 'not_connected'; // not_connected | waiting_qr | connected | disconnected
-let connectedNumber = '';
-let currentQrDataUrl = '';
-let lastError = '';
-let sock = null;
-let engine = null;
-let relay = null;
-let signaling = null;
-let activeCall = null;
-let connectInProgress = false;
-
-const sseClients = new Set();
+// ---------- Per-User Session & Active Call State ----------
+const userSessions = new Map(); // userId -> UserCallingSession
+const callIdToUser = new Map(); // callId -> userId
 const callWsClients = new Map(); // callId -> Set<WebSocket>
-const recentCallTimes = []; // rate limit timestamps
-const lastCallToPhone = new Map(); // phone -> timestamp
 
-function broadcastSession() {
-  const payload = `data: ${JSON.stringify({ state: sessionState, connectedNumber, qr: currentQrDataUrl, lastError })}\n\n`;
-  for (const res of sseClients) {
-    try { res.write(payload); } catch { sseClients.delete(res); }
+const safeUserId = uid => String(uid || 'default').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
+
+function getUserSession(rawUid) {
+  const userId = safeUserId(rawUid);
+  let s = userSessions.get(userId);
+  if (!s) {
+    const authDir = path.join(AUTH_DIR, userId);
+    fs.mkdirSync(authDir, { recursive: true });
+    s = {
+      userId,
+      authDir,
+      sessionState: 'not_connected',
+      connectedNumber: '',
+      currentQrDataUrl: '',
+      lastError: '',
+      sock: null,
+      engine: null,
+      relay: null,
+      signaling: null,
+      activeCall: null,
+      connectInProgress: false,
+      sseClients: new Set(),
+      recentCallTimes: [],
+      lastCallToPhone: new Map(),
+      capturePtr: 0,
+      captureSampleRate: 16000,
+      captureChannels: 1,
+      captureFramesPerChunk: 320,
+      uplinkTimer: null,
+      uplinkQueue: [],
+      uplinkRest: new Float32Array(0),
+      reconnectTimer: null,
+      reconnectDelay: 2000,
+    };
+    userSessions.set(userId, s);
+  }
+  return s;
+}
+
+function broadcastSession(s) {
+  const payload = `data: ${JSON.stringify({ state: s.sessionState, connectedNumber: s.connectedNumber, qr: s.currentQrDataUrl, lastError: s.lastError })}\n\n`;
+  for (const res of s.sseClients) {
+    try { res.write(payload); } catch { s.sseClients.delete(res); }
   }
 }
 
-function setSessionState(nextState, extra = {}) {
-  sessionState = nextState;
-  if ('qr' in extra) currentQrDataUrl = extra.qr || '';
-  if ('connectedNumber' in extra) connectedNumber = extra.connectedNumber || '';
-  if ('lastError' in extra) lastError = extra.lastError || '';
-  log(`Session state -> ${sessionState}`, { connectedNumber, hasQr: !!currentQrDataUrl, lastError });
-  broadcastSession();
+function setSessionState(s, nextState, extra = {}) {
+  s.sessionState = nextState;
+  if ('qr' in extra) s.currentQrDataUrl = extra.qr || '';
+  if ('connectedNumber' in extra) s.connectedNumber = extra.connectedNumber || '';
+  if ('lastError' in extra) s.lastError = extra.lastError || '';
+  log(`[${s.userId}] Session state -> ${s.sessionState}`, { connectedNumber: s.connectedNumber, hasQr: !!s.currentQrDataUrl, lastError: s.lastError });
+  broadcastSession(s);
 }
 
-// Uplink audio state for active call
-let capturePtr = 0;
-let captureSampleRate = 16000;
-let captureChannels = 1;
-let captureFramesPerChunk = 320;
-let uplinkTimer = null;
-let uplinkQueue = []; // Float32Array chunks of length 320
-let uplinkRest = new Float32Array(0); // adhoora frame agle chunk ke saath judta hai
-
-function enqueueUplinkPcm(f32) {
+function enqueueUplinkPcm(s, f32) {
   if (!f32?.length) return;
-  const step = captureFramesPerChunk * captureChannels;
-  // Browser 512 samples bhejta hai, engine 320 leta hai: zero padding se awaaz katti thi
-  const all = new Float32Array(uplinkRest.length + f32.length);
-  all.set(uplinkRest); all.set(f32, uplinkRest.length);
+  const step = s.captureFramesPerChunk * s.captureChannels;
+  const all = new Float32Array(s.uplinkRest.length + f32.length);
+  all.set(s.uplinkRest); all.set(f32, s.uplinkRest.length);
   let i = 0;
   for (; i + step <= all.length; i += step) {
-    uplinkQueue.push(all.slice(i, i + step));
-    if (uplinkQueue.length > 500) uplinkQueue.shift();
+    s.uplinkQueue.push(all.slice(i, i + step));
+    if (s.uplinkQueue.length > 500) s.uplinkQueue.shift();
   }
-  uplinkRest = all.slice(i);
+  s.uplinkRest = all.slice(i);
 }
 
-function startUplinkLoop() {
-  if (uplinkTimer || !engine || !capturePtr) return;
-  const step = captureFramesPerChunk * captureChannels;
-  const intervalMs = (captureFramesPerChunk / captureSampleRate) * 1000;
+function startUplinkLoop(s) {
+  if (s.uplinkTimer || !s.engine || !s.capturePtr) return;
+  const step = s.captureFramesPerChunk * s.captureChannels;
+  const intervalMs = (s.captureFramesPerChunk / s.captureSampleRate) * 1000;
   let nextAt = Date.now();
   const tick = () => {
-    if (!engine || !capturePtr || !activeCall) { uplinkTimer = null; return; }
+    if (!s.engine || !s.capturePtr || !s.activeCall) { s.uplinkTimer = null; return; }
     const nowMs = Date.now();
     if (nextAt < nowMs - 100) nextAt = nowMs;
-    const frame = uplinkQueue.shift() || new Float32Array(step);
-    try { engine.sendAudioData(frame, capturePtr); } catch {}
-    activeCall.recorder?.pushAgent(frame);
+    const frame = s.uplinkQueue.shift() || new Float32Array(step);
+    try { s.engine.sendAudioData(frame, s.capturePtr); } catch {}
+    s.activeCall.recorder?.pushAgent(frame);
     nextAt += intervalMs;
-    uplinkTimer = setTimeout(tick, Math.max(1, nextAt - nowMs));
+    s.uplinkTimer = setTimeout(tick, Math.max(1, nextAt - nowMs));
   };
-  uplinkTimer = setTimeout(tick, 0);
+  s.uplinkTimer = setTimeout(tick, 0);
 }
 
-function stopUplinkLoop() {
-  if (uplinkTimer) { clearTimeout(uplinkTimer); uplinkTimer = null; }
-  uplinkQueue = [];
-  uplinkRest = new Float32Array(0);
-  if (engine && capturePtr) {
-    try { engine.free(capturePtr); } catch {}
-    capturePtr = 0;
+function stopUplinkLoop(s) {
+  if (s.uplinkTimer) { clearTimeout(s.uplinkTimer); s.uplinkTimer = null; }
+  s.uplinkQueue = [];
+  s.uplinkRest = new Float32Array(0);
+  if (s.engine && s.capturePtr) {
+    try { s.engine.free(s.capturePtr); } catch {}
+    s.capturePtr = 0;
   }
 }
 
@@ -488,18 +505,19 @@ async function persistAndUploadRecording(callCtx) {
   uploadWithRetry(0);
 }
 
-function finalizeActiveCall(reason = 'ended') {
-  if (!activeCall || activeCall.ended) return;
-  const ctx = activeCall;
+function finalizeActiveCall(s, reason = 'ended') {
+  if (!s?.activeCall || s.activeCall.ended) return;
+  const ctx = s.activeCall;
   ctx.ended = true;
   ctx.endedAt = new Date();
   ctx.endReason = reason;
   if (ctx.maxTimer) clearTimeout(ctx.maxTimer);
-  stopUplinkLoop();
-  try { engine?.endCall(0, true); } catch {}
-  try { relay?.closeAll?.(); } catch {}
-  activeCall = null;
-  log(`Call ended (${ctx.callId}): ${reason}`);
+  stopUplinkLoop(s);
+  try { s.engine?.endCall(0, true); } catch {}
+  try { s.relay?.closeAll?.(); } catch {}
+  callIdToUser.delete(ctx.callId);
+  s.activeCall = null;
+  log(`[${s.userId}] Call ended (${ctx.callId}): ${reason}`);
 
   const wsSet = callWsClients.get(ctx.callId);
   if (wsSet) {
@@ -511,40 +529,39 @@ function finalizeActiveCall(reason = 'ended') {
   void persistAndUploadRecording(ctx);
 }
 
-function teardownVoip() {
-  try { relay?.closeAll?.(); } catch {}
-  try { engine?.destroy?.(); } catch {}
-  engine = null; relay = null; signaling = null; capturePtr = 0;
+function teardownVoip(s) {
+  try { s.relay?.closeAll?.(); } catch {}
+  try { s.engine?.destroy?.(); } catch {}
+  s.engine = null; s.relay = null; s.signaling = null; s.capturePtr = 0;
 }
 
-let reconnectTimer = null;
-let reconnectDelay = 2000;
-function scheduleReconnect() {
-  if (reconnectTimer) return;
-  log(`Reconnecting in ${reconnectDelay / 1000}s`);
-  reconnectTimer = setTimeout(() => { reconnectTimer = null; void startCallingSession(); }, reconnectDelay);
-  reconnectDelay = Math.min(reconnectDelay * 2, 120000);
+function scheduleReconnect(s) {
+  if (s.reconnectTimer) return;
+  log(`[${s.userId}] Reconnecting in ${s.reconnectDelay / 1000}s`);
+  s.reconnectTimer = setTimeout(() => { s.reconnectTimer = null; void startCallingSession(s.userId); }, s.reconnectDelay);
+  s.reconnectDelay = Math.min(s.reconnectDelay * 2, 120000);
 }
 
-const clearAuth = () => {
-  try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
-  fs.mkdirSync(AUTH_DIR, { recursive: true });
+const clearAuth = s => {
+  try { fs.rmSync(s.authDir, { recursive: true, force: true }); } catch {}
+  fs.mkdirSync(s.authDir, { recursive: true });
 };
-const savedLogin = () => {
-  try { return !!JSON.parse(fs.readFileSync(path.join(AUTH_DIR, 'creds.json'), 'utf8')).me?.id; } catch { return false; }
+const savedLogin = authDir => {
+  try { return !!JSON.parse(fs.readFileSync(path.join(authDir, 'creds.json'), 'utf8')).me?.id; } catch { return false; }
 };
 
-async function startCallingSession() {
-  if (sessionState === 'connected' || connectInProgress) return;
-  teardownVoip();
-  connectInProgress = true;
-  setSessionState('waiting_qr', { qr: '', lastError: '' });
+async function startCallingSession(rawUid) {
+  const s = getUserSession(rawUid);
+  if (s.sessionState === 'connected' || s.connectInProgress) return;
+  teardownVoip(s);
+  s.connectInProgress = true;
+  setSessionState(s, 'waiting_qr', { qr: '', lastError: '' });
 
   try {
     const { WasmEngine, RelayRtcTransport, SignalingBridge, CallState, baileys } = await loadBaileysCaller();
     const { useMultiFileAuthState, default: makeWASocket, DisconnectReason } = baileys;
     const makeSocket = makeWASocket ?? baileys.makeWASocket ?? baileys;
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const { state, saveCreds } = await useMultiFileAuthState(s.authDir);
 
     const silentLogger = {
       level: 'silent',
@@ -556,33 +573,33 @@ async function startCallingSession() {
     let retries = 0;
 
     const connectSocket = () => {
-      sock = makeSocket({ auth: state, emitOwnEvents: true, logger: silentLogger });
-      sock.ev.on('creds.update', saveCreds);
+      s.sock = makeSocket({ auth: state, emitOwnEvents: true, logger: silentLogger });
+      s.sock.ev.on('creds.update', saveCreds);
 
-      sock.ev.on('connection.update', async (update) => {
+      s.sock.ev.on('connection.update', async (update) => {
         if (update.qr) {
           try {
             const qrDataUrl = await QRCode.toDataURL(update.qr, { width: 280, margin: 1 });
-            setSessionState('waiting_qr', { qr: qrDataUrl, lastError: '' });
+            setSessionState(s, 'waiting_qr', { qr: qrDataUrl, lastError: '' });
           } catch (e) {
-            log('QR encode error:', e.message);
+            log(`[${s.userId}] QR encode error:`, e.message);
           }
         }
         if (update.connection === 'open') {
           opened = true;
-          connectInProgress = false;
-          reconnectDelay = 2000;
-          const num = last10(toBareJid(sock.authState.creds.me?.id || '').split('@')[0] || '');
+          s.connectInProgress = false;
+          s.reconnectDelay = 2000;
+          const num = last10(toBareJid(s.sock.authState.creds.me?.id || '').split('@')[0] || '');
           try {
-            signaling = new SignalingBridge({ sock });
-            await signaling.init();
-            relay = new RelayRtcTransport({
-              onTransportMessage: (data, ip, port) => engine?.handleOnTransportMessage(data, ip, port),
-              onIceRtt: (rttMs, ip, port) => engine?.updateIceRtt(rttMs, ip, port),
+            s.signaling = new SignalingBridge({ sock: s.sock });
+            await s.signaling.init();
+            s.relay = new RelayRtcTransport({
+              onTransportMessage: (data, ip, port) => s.engine?.handleOnTransportMessage(data, ip, port),
+              onIceRtt: (rttMs, ip, port) => s.engine?.updateIceRtt(rttMs, ip, port),
             });
-            engine = new WasmEngine({
+            s.engine = new WasmEngine({
               callbacks: {
-                onSignalingXmpp: (peerJid, callId, xmlPayload) => signaling.sendSignaling(peerJid, callId, xmlPayload),
+                onSignalingXmpp: (peerJid, callId, xmlPayload) => s.signaling.sendSignaling(peerJid, callId, xmlPayload),
                 onCallEvent: (eventType, eventData) => {
                   if (eventType === 16 && eventData) {
                     try {
@@ -590,62 +607,62 @@ async function startCallingSession() {
                       const info = parsed.call_info ?? parsed.callInfo ?? {};
                       const st = Number(info.call_state ?? info.callState ?? 0);
                       const evCid = String(info.call_id ?? info.callId ?? '');
-                      if (evCid && activeCall && evCid !== activeCall.callId) return;
-                      if (st === CallState.PreacceptReceived && activeCall) {
-                        activeCall.status = 'ringing';
-                        log(`Call ringing (${activeCall.callId})`);
-                        const wsSet = callWsClients.get(activeCall.callId);
+                      if (evCid && s.activeCall && evCid !== s.activeCall.callId) return;
+                      if (st === CallState.PreacceptReceived && s.activeCall) {
+                        s.activeCall.status = 'ringing';
+                        log(`[${s.userId}] Call ringing (${s.activeCall.callId})`);
+                        const wsSet = callWsClients.get(s.activeCall.callId);
                         if (wsSet) for (const ws of wsSet) try { ws.send(JSON.stringify({ type: 'call_state', state: 'ringing' })); } catch {}
-                      } else if (st === CallState.Active && activeCall) {
-                        activeCall.status = 'connected';
-                        if (!activeCall.answeredAt) activeCall.answeredAt = new Date();
-                        log(`Call connected (${activeCall.callId})`);
-                        if (!uplinkTimer && engine) {
-                          if (!capturePtr) capturePtr = engine.malloc(captureFramesPerChunk * captureChannels * Float32Array.BYTES_PER_ELEMENT);
-                          startUplinkLoop();
+                      } else if (st === CallState.Active && s.activeCall) {
+                        s.activeCall.status = 'connected';
+                        if (!s.activeCall.answeredAt) s.activeCall.answeredAt = new Date();
+                        log(`[${s.userId}] Call connected (${s.activeCall.callId})`);
+                        if (!s.uplinkTimer && s.engine) {
+                          if (!s.capturePtr) s.capturePtr = s.engine.malloc(s.captureFramesPerChunk * s.captureChannels * Float32Array.BYTES_PER_ELEMENT);
+                          startUplinkLoop(s);
                         }
-                        const wsSet = callWsClients.get(activeCall.callId);
+                        const wsSet = callWsClients.get(s.activeCall.callId);
                         if (wsSet) for (const ws of wsSet) try { ws.send(JSON.stringify({ type: 'call_state', state: 'connected' })); } catch {}
-                        void getConsentPcm().then(pcm => { if (pcm && activeCall) enqueueUplinkPcm(pcm); });
-                      } else if (st === CallState.Ending && activeCall) {
-                        finalizeActiveCall('ended');
-                      } else if (st === CallState.Idle && activeCall && (activeCall.status !== 'calling' || Date.now() - activeCall.startedAt.getTime() > 2500)) {
-                        finalizeActiveCall('ended');
+                        void getConsentPcm().then(pcm => { if (pcm && s.activeCall) enqueueUplinkPcm(s, pcm); });
+                      } else if (st === CallState.Ending && s.activeCall) {
+                        finalizeActiveCall(s, 'ended');
+                      } else if (st === CallState.Idle && s.activeCall && (s.activeCall.status !== 'calling' || Date.now() - s.activeCall.startedAt.getTime() > 2500)) {
+                        finalizeActiveCall(s, 'ended');
                       }
                     } catch {}
                   } else if (eventType === 156 && eventData) {
-                    try { relay?.updateRelayList(JSON.parse(eventData)); } catch {}
-                  } else if (eventType === 2 && activeCall) {
-                    log(`Call eventType=2 (remote_end) for ${activeCall.callId}`, eventData ? String(eventData).slice(0, 180) : '');
-                    finalizeActiveCall('remote_end');
+                    try { s.relay?.updateRelayList(JSON.parse(eventData)); } catch {}
+                  } else if (eventType === 2 && s.activeCall) {
+                    log(`[${s.userId}] Call eventType=2 (remote_end) for ${s.activeCall.callId}`, eventData ? String(eventData).slice(0, 180) : '');
+                    finalizeActiveCall(s, 'remote_end');
                   }
                 },
-                sendDataToRelay: (data, ip, port) => relay?.send(data, ip, port),
+                sendDataToRelay: (data, ip, port) => s.relay?.send(data, ip, port),
                 onAudioCaptureInit: (cfg) => {
-                  if (!engine) return;
-                  captureSampleRate = cfg.sampleRate || 16000;
-                  captureChannels = cfg.channels || 1;
-                  captureFramesPerChunk = cfg.framesPerChunk || 320;
-                  if (capturePtr) { try { engine.free(capturePtr); } catch {} capturePtr = 0; }
-                  capturePtr = engine.malloc(captureFramesPerChunk * captureChannels * Float32Array.BYTES_PER_ELEMENT);
-                  if (activeCall && !uplinkTimer) startUplinkLoop();
+                  if (!s.engine) return;
+                  s.captureSampleRate = cfg.sampleRate || 16000;
+                  s.captureChannels = cfg.channels || 1;
+                  s.captureFramesPerChunk = cfg.framesPerChunk || 320;
+                  if (s.capturePtr) { try { s.engine.free(s.capturePtr); } catch {} s.capturePtr = 0; }
+                  s.capturePtr = s.engine.malloc(s.captureFramesPerChunk * s.captureChannels * Float32Array.BYTES_PER_ELEMENT);
+                  if (s.activeCall && !s.uplinkTimer) startUplinkLoop(s);
                 },
                 onAudioCaptureStart: () => {
-                  if (engine && !capturePtr) {
-                    capturePtr = engine.malloc(captureFramesPerChunk * captureChannels * Float32Array.BYTES_PER_ELEMENT);
+                  if (s.engine && !s.capturePtr) {
+                    s.capturePtr = s.engine.malloc(s.captureFramesPerChunk * s.captureChannels * Float32Array.BYTES_PER_ELEMENT);
                   }
-                  startUplinkLoop();
+                  startUplinkLoop(s);
                 },
-                onAudioCaptureStop: () => stopUplinkLoop(),
+                onAudioCaptureStop: () => stopUplinkLoop(s),
                 onAudioPlaybackData: (pcm) => {
-                  if (!activeCall || !pcm?.length) return;
-                  activeCall.recorder?.pushLead(pcm);
-                  const wsSet = callWsClients.get(activeCall.callId);
+                  if (!s.activeCall || !pcm?.length) return;
+                  s.activeCall.recorder?.pushLead(pcm);
+                  const wsSet = callWsClients.get(s.activeCall.callId);
                   if (!wsSet?.size) return;
                   const i16 = new Int16Array(pcm.length);
                   for (let i = 0; i < pcm.length; i++) {
-                    const s = Math.max(-1, Math.min(1, pcm[i]));
-                    i16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+                    const smp = Math.max(-1, Math.min(1, pcm[i]));
+                    i16[i] = smp < 0 ? Math.round(smp * 32768) : Math.round(smp * 32767);
                   }
                   const buf = Buffer.from(i16.buffer);
                   for (const ws of wsSet) {
@@ -656,15 +673,15 @@ async function startCallingSession() {
                 hmacSha256: computeHmacSha256,
               },
             });
-            await engine.initialize();
-            signaling.attachEngine(engine);
-            const selfPnJid = sock.authState.creds.me?.id;
-            const selfLidJid = sock.authState.creds.me?.lid;
-            engine.initVoipStack(selfPnJid, toBareJid(selfPnJid), selfLidJid);
-            await engine.waitForVoipStackReady();
-            try { engine.updateNetworkMedium(2, 0); } catch {}
+            await s.engine.initialize();
+            s.signaling.attachEngine(s.engine);
+            const selfPnJid = s.sock.authState.creds.me?.id;
+            const selfLidJid = s.sock.authState.creds.me?.lid;
+            s.engine.initVoipStack(selfPnJid, toBareJid(selfPnJid), selfLidJid);
+            await s.engine.waitForVoipStackReady();
+            try { s.engine.updateNetworkMedium(2, 0); } catch {}
             const callLidPnMap = new Map();
-            sock.ev.on('call', async calls => {
+            s.sock.ev.on('call', async calls => {
               for (const c of calls || []) {
                 const cid = String(c?.id || '').trim();
                 const rawFrom = String(c?.from || c?.chatId || '').trim();
@@ -673,7 +690,7 @@ async function startCallingSession() {
                   resolvedJid = callLidPnMap.get(cid) || callLidPnMap.get(toBareJid(rawFrom)) || rawFrom;
                   if (resolvedJid.endsWith('@lid')) {
                     try {
-                      const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(toBareJid(rawFrom));
+                      const pn = await s.sock.signalRepository?.lidMapping?.getPNForLID?.(toBareJid(rawFrom));
                       if (pn) resolvedJid = pn;
                     } catch {}
                   }
@@ -690,7 +707,7 @@ async function startCallingSession() {
                       create: {
                         callyzerId: `wac_${cid}`,
                         leadId: lead?.id || null,
-                        empNumber: connectedNumber,
+                        empNumber: s.connectedNumber || num,
                         clientNumber: p10,
                         direction: 'Inbound',
                         duration: 0,
@@ -701,9 +718,7 @@ async function startCallingSession() {
                         u: BigInt(Date.now()),
                       },
                     });
-                    const targetUser = lead?.ownerId
-                      ? { id: lead.ownerId }
-                      : await prisma.user.findFirst({ where: { role: 'admin', active: true }, select: { id: true } }).catch(() => null);
+                    const targetUser = lead?.ownerId ? { id: lead.ownerId } : { id: s.userId };
                     if (targetUser?.id) {
                       await prisma.notification.create({
                         data: {
@@ -715,7 +730,7 @@ async function startCallingSession() {
                         },
                       }).catch(() => {});
                     }
-                    log(`Incoming WhatsApp call (${cid}) from ${p10}`);
+                    log(`[${s.userId}] Incoming WhatsApp call (${cid}) from ${p10}`);
                   } else if (c.status === 'terminate' || c.status === 'timeout' || c.status === 'reject') {
                     await prisma.call.updateMany({
                       where: { callyzerId: `wac_${cid}`, direction: 'Inbound' },
@@ -723,11 +738,11 @@ async function startCallingSession() {
                     }).catch(() => {});
                   }
                 } catch (e) {
-                  log(`Incoming call log error (${cid}): ${e.message}`);
+                  log(`[${s.userId}] Incoming call log error (${cid}): ${e.message}`);
                 }
               }
             });
-            sock.ws.on('CB:call', node => {
+            s.sock.ws.on('CB:call', node => {
               try {
                 const ch = Array.isArray(node?.content) ? node.content[0] : null;
                 const cid = String(ch?.attrs?.['call-id'] || '').trim();
@@ -738,21 +753,21 @@ async function startCallingSession() {
                   if (fromAttr) callLidPnMap.set(toBareJid(fromAttr), cpn);
                 }
               } catch {}
-              signaling?.processIncomingCall(node, engine, activeCall?.callId ?? '');
+              s.signaling?.processIncomingCall(node, s.engine, s.activeCall?.callId ?? '');
               const childTag = Array.isArray(node?.content) ? node.content[0]?.tag : '';
               const callIdAttr = Array.isArray(node?.content) ? node.content[0]?.attrs?.['call-id'] : '';
               const termReason = Array.isArray(node?.content) ? node.content[0]?.attrs?.reason || '' : '';
-              if (activeCall && (childTag === 'terminate' || childTag === 'reject') && (!callIdAttr || callIdAttr === activeCall.callId)) {
-                log(`CB:call ${childTag} (${termReason || 'no_reason'}) for ${activeCall.callId}`);
-                finalizeActiveCall(childTag === 'reject' ? 'rejected' : 'remote_end');
+              if (s.activeCall && (childTag === 'terminate' || childTag === 'reject') && (!callIdAttr || callIdAttr === s.activeCall.callId)) {
+                log(`[${s.userId}] CB:call ${childTag} (${termReason || 'no_reason'}) for ${s.activeCall.callId}`);
+                finalizeActiveCall(s, childTag === 'reject' ? 'rejected' : 'remote_end');
               }
             });
-            sock.ws.on('CB:receipt', node => {
-              if (isCallReceiptNode(node)) signaling?.processIncomingReceipt(node, engine, activeCall?.callId ?? '');
+            s.sock.ws.on('CB:receipt', node => {
+              if (isCallReceiptNode(node)) s.signaling?.processIncomingReceipt(node, s.engine, s.activeCall?.callId ?? '');
             });
-            setSessionState('connected', { connectedNumber: num, qr: '', lastError: '' });
+            setSessionState(s, 'connected', { connectedNumber: num, qr: '', lastError: '' });
           } catch (e) {
-            setSessionState('disconnected', { lastError: e.message || 'VoIP stack init failed' });
+            setSessionState(s, 'disconnected', { lastError: e.message || 'VoIP stack init failed' });
           }
           return;
         }
@@ -764,17 +779,17 @@ async function startCallingSession() {
             retries += 1;
             setTimeout(connectSocket, 1000);
           } else {
-            connectInProgress = false;
-            if (activeCall) finalizeActiveCall('disconnect');
-            teardownVoip();
-            if (loggedOut) clearAuth(); // purani creds rahin to naya QR kabhi nahi aata
+            s.connectInProgress = false;
+            if (s.activeCall) finalizeActiveCall(s, 'disconnect');
+            teardownVoip(s);
+            if (loggedOut) clearAuth(s);
             const replaced = statusCode === DisconnectReason?.connectionReplaced;
-            setSessionState(loggedOut ? 'not_connected' : 'disconnected', {
+            setSessionState(s, loggedOut ? 'not_connected' : 'disconnected', {
               qr: '',
               connectedNumber: '',
               lastError: loggedOut ? 'Logged out from WhatsApp. Dobara Connect karke QR scan karein.' : replaced ? 'Yahi calling session kahin aur chal raha hai (doosra server band karein)' : (update.lastDisconnect?.error?.message || 'Connection closed'),
             });
-            if (!loggedOut && !replaced && savedLogin()) scheduleReconnect();
+            if (!loggedOut && !replaced && savedLogin(s.authDir)) scheduleReconnect(s);
           }
         }
       });
@@ -782,27 +797,29 @@ async function startCallingSession() {
 
     connectSocket();
   } catch (e) {
-    connectInProgress = false;
-    setSessionState('disconnected', { lastError: e.message || 'Failed to start calling session' });
+    s.connectInProgress = false;
+    setSessionState(s, 'disconnected', { lastError: e.message || 'Failed to start calling session' });
   }
 }
 
-async function logoutCallingSession() {
-  if (activeCall) finalizeActiveCall('logout');
-  try { await sock?.logout?.(); } catch {}
-  try { sock?.end?.(); } catch {}
-  clearTimeout(reconnectTimer); reconnectTimer = null;
-  teardownVoip();
-  sock = null; connectInProgress = false;
-  clearAuth();
-  setSessionState('not_connected', { connectedNumber: '', qr: '', lastError: '' });
+async function logoutCallingSession(rawUid) {
+  const s = getUserSession(rawUid);
+  if (s.activeCall) finalizeActiveCall(s, 'logout');
+  try { await s.sock?.logout?.(); } catch {}
+  try { s.sock?.end?.(); } catch {}
+  clearTimeout(s.reconnectTimer); s.reconnectTimer = null;
+  teardownVoip(s);
+  s.sock = null; s.connectInProgress = false;
+  clearAuth(s);
+  setSessionState(s, 'not_connected', { connectedNumber: '', qr: '', lastError: '' });
 }
 
-async function placeCall({ leadId = '', phone }) {
-  if (sessionState !== 'connected' || !engine || !signaling) {
+async function placeCall({ userId, leadId = '', phone }) {
+  const s = getUserSession(userId);
+  if (s.sessionState !== 'connected' || !s.engine || !s.signaling) {
     throw Object.assign(new Error('Calling session is not connected'), { status: 400 });
   }
-  if (activeCall) {
+  if (s.activeCall) {
     throw Object.assign(new Error('A call is already active'), { status: 409 });
   }
   const p10 = last10(phone);
@@ -810,37 +827,37 @@ async function placeCall({ leadId = '', phone }) {
     throw Object.assign(new Error('Valid 10-digit phone number is required'), { status: 400 });
   }
   const tNow = Date.now();
-  while (recentCallTimes.length && tNow - recentCallTimes[0] > 60000) recentCallTimes.shift();
-  if (recentCallTimes.length >= RATE_LIMIT_PER_MIN) {
+  while (s.recentCallTimes.length && tNow - s.recentCallTimes[0] > 60000) s.recentCallTimes.shift();
+  if (s.recentCallTimes.length >= RATE_LIMIT_PER_MIN) {
     throw Object.assign(new Error(`Rate limit: max ${RATE_LIMIT_PER_MIN} calls per minute`), { status: 429 });
   }
-  const prevToNum = lastCallToPhone.get(p10) || 0;
+  const prevToNum = s.lastCallToPhone.get(p10) || 0;
   if (tNow - prevToNum < SAME_NUM_COOLDOWN_MS) {
     const waitSec = Math.ceil((SAME_NUM_COOLDOWN_MS - (tNow - prevToNum)) / 1000);
     throw Object.assign(new Error(`Please wait ${waitSec}s before calling ${p10} again`), { status: 429 });
   }
 
-  recentCallTimes.push(tNow);
-  lastCallToPhone.set(p10, tNow);
+  s.recentCallTimes.push(tNow);
+  s.lastCallToPhone.set(p10, tNow);
 
   const lead = leadId
     ? await prisma.lead.findUnique({ where: { id: String(leadId) }, select: { id: true, name: true, phone: true } }).catch(() => null)
     : await prisma.lead.findUnique({ where: { phone: p10 }, select: { id: true, name: true, phone: true } }).catch(() => null);
 
   const targetPnJid = `${COUNTRY_CODE}${p10}@s.whatsapp.net`;
-  const peerLid = await signaling.resolveLid(targetPnJid);
+  const peerLid = await s.signaling.resolveLid(targetPnJid);
   if (!peerLid) throw Object.assign(new Error(`Could not resolve WhatsApp LID for ${p10}`), { status: 404 });
 
   for (const jid of [targetPnJid, peerLid]) {
-    try { await sock.presenceSubscribe(jid); } catch {}
+    try { await s.sock.presenceSubscribe(jid); } catch {}
   }
   await new Promise(r => setTimeout(r, 600));
-  const peerDevices = await signaling.discoverPeerDevices(peerLid);
+  const peerDevices = await s.signaling.discoverPeerDevices(peerLid);
   const deviceList = peerDevices.length ? peerDevices : [toBareJid(peerLid)];
-  await signaling.ensureSessionsForPeers(deviceList);
+  await s.signaling.ensureSessionsForPeers(deviceList);
   await new Promise(r => setTimeout(r, 400));
-  await signaling.issueTcToken(peerLid);
-  const tcToken = await signaling.ensureTcToken(peerLid, targetPnJid);
+  await s.signaling.issueTcToken(peerLid);
+  const tcToken = await s.signaling.ensureTcToken(peerLid, targetPnJid);
 
   const callId = ('00' + randomBytes(16).toString('hex').slice(2)).toUpperCase();
   const startedAt = new Date();
@@ -848,7 +865,7 @@ async function placeCall({ leadId = '', phone }) {
     data: {
       callyzerId: `wac_${callId}`,
       leadId: lead?.id || null,
-      empNumber: connectedNumber,
+      empNumber: s.connectedNumber,
       clientNumber: p10,
       direction: 'Outgoing',
       duration: 0,
@@ -861,7 +878,7 @@ async function placeCall({ leadId = '', phone }) {
   });
 
   const recorder = new CallRecorder({ callId, leadName: lead?.name || p10, phone: p10, startedAt });
-  activeCall = {
+  s.activeCall = {
     callId,
     dbId: dbRow.id,
     leadId: lead?.id || null,
@@ -873,12 +890,13 @@ async function placeCall({ leadId = '', phone }) {
     endReason: '',
     ended: false,
     recorder,
-    maxTimer: setTimeout(() => finalizeActiveCall('timeout'), MAX_CALL_MS),
+    maxTimer: setTimeout(() => finalizeActiveCall(s, 'timeout'), MAX_CALL_MS),
   };
+  callIdToUser.set(callId, s.userId);
 
-  log(`Placing WhatsApp call ${callId} -> ${p10}`);
-  try { engine.updateNetworkMedium(2, 0); } catch {}
-  engine.startCall({
+  log(`[${s.userId}] Placing WhatsApp call ${callId} -> ${p10}`);
+  try { s.engine.updateNetworkMedium(2, 0); } catch {}
+  s.engine.startCall({
     peerJid: peerLid,
     peerPn: targetPnJid,
     peerList: deviceList,
@@ -913,21 +931,23 @@ const isAuthorized = (req, url) => {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
-  if (url.pathname === '/health') return json(res, 200, { ok: true, state: sessionState });
+  const reqUid = String(req.headers['x-calling-user'] || url.searchParams.get('userId') || 'default');
+  if (url.pathname === '/health') return json(res, 200, { ok: true, sessions: userSessions.size });
   if (!isAuthorized(req, url)) return json(res, 401, { error: 'Unauthorized' });
 
   try {
+    const s = getUserSession(reqUid);
     if (req.method === 'POST' && url.pathname === '/calling/session/start') {
-      void startCallingSession();
-      return json(res, 200, { ok: true, state: sessionState });
+      void startCallingSession(s.userId);
+      return json(res, 200, { ok: true, state: s.sessionState });
     }
     if (req.method === 'GET' && url.pathname === '/calling/session/status') {
       return json(res, 200, {
-        state: sessionState,
-        connectedNumber,
-        qr: currentQrDataUrl,
-        lastError,
-        activeCall: activeCall ? { callId: activeCall.callId, phone: activeCall.phone, status: activeCall.status } : null,
+        state: s.sessionState,
+        connectedNumber: s.connectedNumber,
+        qr: s.currentQrDataUrl,
+        lastError: s.lastError,
+        activeCall: s.activeCall ? { callId: s.activeCall.callId, phone: s.activeCall.phone, status: s.activeCall.status } : null,
       });
     }
     if (req.method === 'GET' && url.pathname === '/calling/session/qr/stream') {
@@ -936,24 +956,24 @@ const server = http.createServer(async (req, res) => {
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
       });
-      sseClients.add(res);
-      res.write(`data: ${JSON.stringify({ state: sessionState, connectedNumber, qr: currentQrDataUrl, lastError })}\n\n`);
-      req.on('close', () => sseClients.delete(res));
+      s.sseClients.add(res);
+      res.write(`data: ${JSON.stringify({ state: s.sessionState, connectedNumber: s.connectedNumber, qr: s.currentQrDataUrl, lastError: s.lastError })}\n\n`);
+      req.on('close', () => s.sseClients.delete(res));
       return;
     }
     if (req.method === 'POST' && url.pathname === '/calling/session/logout') {
-      await logoutCallingSession();
-      return json(res, 200, { ok: true, state: sessionState });
+      await logoutCallingSession(s.userId);
+      return json(res, 200, { ok: true, state: s.sessionState });
     }
     if (req.method === 'POST' && url.pathname === '/calling/call') {
       const body = await readBody(req);
-      const out = await placeCall({ leadId: body.leadId, phone: body.phone });
+      const out = await placeCall({ userId: s.userId, leadId: body.leadId, phone: body.phone });
       return json(res, 200, out);
     }
     if (req.method === 'POST' && url.pathname === '/calling/hangup') {
       const body = await readBody(req);
-      if (activeCall && (!body.callId || body.callId === activeCall.callId)) {
-        finalizeActiveCall('hangup');
+      if (s.activeCall && (!body.callId || body.callId === s.activeCall.callId)) {
+        finalizeActiveCall(s, 'hangup');
         return json(res, 200, { ok: true });
       }
       return json(res, 404, { error: 'No matching active call' });
@@ -1024,25 +1044,27 @@ wss.on('connection', (ws, req) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   const callId = String(url.searchParams.get('callId') || '');
   const token = String(url.searchParams.get('token') || '');
-  if (token !== wsTicket(callId) || !callId || !activeCall || activeCall.callId !== callId) {
+  const reqUid = String(url.searchParams.get('userId') || callIdToUser.get(callId) || '');
+  const s = reqUid ? userSessions.get(safeUserId(reqUid)) : null;
+  if (token !== wsTicket(callId) || !callId || !s?.activeCall || s.activeCall.callId !== callId) {
     ws.close(1008, 'Unauthorized or invalid callId');
     return;
   }
   if (!callWsClients.has(callId)) callWsClients.set(callId, new Set());
   callWsClients.get(callId).add(ws);
-  ws.send(JSON.stringify({ type: 'call_state', state: activeCall.status }));
+  ws.send(JSON.stringify({ type: 'call_state', state: s.activeCall.status }));
   const pingIv = setInterval(() => {
     if (ws.readyState === WebSocket.OPEN) try { ws.ping(); } catch {}
   }, 15000);
 
   ws.on('message', (data, isBinary) => {
-    if (!isBinary || !activeCall || activeCall.callId !== callId) return;
+    if (!isBinary || !s.activeCall || s.activeCall.callId !== callId) return;
     const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
     const samples = Math.floor(buf.length / 2);
     if (!samples) return;
     const f32 = new Float32Array(samples);
     for (let i = 0; i < samples; i++) f32[i] = buf.readInt16LE(i * 2) / 32768;
-    enqueueUplinkPcm(f32);
+    enqueueUplinkPcm(s, f32);
   });
 
   ws.on('close', () => {
@@ -1053,7 +1075,9 @@ wss.on('connection', (ws, req) => {
 
 // Graceful shutdown: flush any in-progress recording before exit
 const shutdown = async () => {
-  if (activeCall) finalizeActiveCall('server_shutdown');
+  for (const s of userSessions.values()) {
+    if (s.activeCall) finalizeActiveCall(s, 'server_shutdown');
+  }
   await new Promise(r => setTimeout(r, 800));
   process.exit(0);
 };
@@ -1066,11 +1090,19 @@ process.on('uncaughtException', err => {
     return;
   }
   log('Uncaught exception in calling-service:', err?.message || err);
-  if (activeCall) finalizeActiveCall('process_error');
+  for (const s of userSessions.values()) {
+    if (s.activeCall) finalizeActiveCall(s, 'process_error');
+  }
 });
 
 server.on('error', e => { log(e.code === 'EADDRINUSE' ? `Port ${PORT} busy hai: purana calling process band karein` : e.message); process.exit(1); });
 server.listen(PORT, HOST, () => {
-  if (savedLogin()) void startCallingSession(); // restart ke baad QR dobara nahi
+  try {
+    for (const ent of fs.readdirSync(AUTH_DIR, { withFileTypes: true })) {
+      if (ent.isDirectory() && savedLogin(path.join(AUTH_DIR, ent.name))) {
+        void startCallingSession(ent.name);
+      }
+    }
+  } catch {}
   log(`Calling service listening on http://${HOST}:${PORT} (authDir: ${AUTH_DIR})`);
 });

@@ -15,7 +15,7 @@ export const POST = route(async ({ user, body }) => {
     if (!phone) phone = last10(lead.phone);
   }
   if (phone.length !== 10) throw new ApiError(400, 'Valid 10-digit phone number is required');
-  const res = await callingFetch('/calling/call', { method: 'POST', body: { leadId, phone } });
-  const wsUrl = `${callingPublicWsUrl()}?callId=${encodeURIComponent(res.callId)}&token=${callingTicket(res.callId)}`;
+  const res = await callingFetch('/calling/call', { method: 'POST', body: { leadId, phone }, userId: user.id });
+  const wsUrl = `${callingPublicWsUrl()}?callId=${encodeURIComponent(res.callId)}&userId=${encodeURIComponent(user.id)}&token=${callingTicket(res.callId)}`;
   return { ...res, wsUrl };
 });
