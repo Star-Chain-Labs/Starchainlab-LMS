@@ -671,54 +671,70 @@ export default function Leads({ crm, openLead, filter }) {
             const stCls = status === "Approved" ? "success" : status === "Rejected" ? "danger" : "warning";
             const paidWhen = req?.createdAt || lp0?.at;
             const paidBy = s.payerName || req?.payerName || req?.payerEmail || lp0?.note || "-";
+            const driveId = req?.driveUrl?.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] || "";
+            const fallbackShot = driveId ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w1000` : "";
             const row = (label, val) => (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, paddingBottom: 6, borderBottom: "1px solid #e2e8f0", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, paddingBottom: 4, borderBottom: "1px solid #e2e8f0", flexWrap: "wrap" }}>
                 <span className="text-muted" style={{ flexShrink: 0 }}>{label}</span>
                 <span className="text-end" style={{ wordBreak: "break-word", maxWidth: "100%" }}>{val}</span>
               </div>
             );
             return (
-              <div className="row g-3">
-                <div className="col-12 col-lg-7">
-                  <div className="p-3 rounded bg-light border h-100">
-                    <h6 className="fw-bold mb-3">Transaction Info</h6>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
-                      {row("Lead", <b>{lead?.name || "-"}{lead?.phone ? ` (${fmtPhone(lead.phone)})` : ""}</b>)}
-                      {row("Status", <span className={`badge badge-soft-${stCls}`}>{status || "Pending"}</span>)}
-                      {row("Amount", <b className="text-success">{inr(amount)}</b>)}
+              <div className="row g-2 align-items-stretch">
+                <div className="col-12 col-md-7">
+                  <div className="p-2 p-sm-3 rounded bg-light border h-100">
+                    <div className="d-flex align-items-center justify-content-between mb-2 pb-2 border-bottom">
+                      <div>
+                        <div className="fw-bold">{lead?.name || "-"}</div>
+                        {lead?.phone && <small className="text-muted">{fmtPhone(lead.phone)}</small>}
+                      </div>
+                      <div className="text-end">
+                        <div className="fw-bold text-success fs-15">{inr(amount)}</div>
+                        <span className={`badge badge-soft-${stCls}`}>{status || "Pending"}</span>
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12 }}>
                       {row("UTR No.", <b>{utr || "-"}</b>)}
                       {row("Paid By", <b>{paidBy}{s.payerUpi ? ` (${s.payerUpi})` : ""}</b>)}
-                      {req?.payerEmail && row("Customer Email", <b>{req.payerEmail}</b>)}
-                      {row("Method / App", <b>{s.app || lp0?.method || "UPI"}</b>)}
+                      {req?.payerEmail && row("Email", <b>{req.payerEmail}</b>)}
+                      {row("Method", <b>{s.app || lp0?.method || "UPI"}</b>)}
                       {s.payeeUpi && row("Paid To UPI", <b>{s.payeeUpi}</b>)}
                       {s.paidToUs === true && row("AI Check", <span className="badge badge-soft-success">Our UPI Verified</span>)}
                       {s.paidToUs === false && row("AI Check", <span className="badge badge-soft-danger">UPI Mismatch</span>)}
                       {row("When", <b>{paidWhen ? new Date(paidWhen).toLocaleString("en-IN") : "-"}</b>)}
-                      {req?.reviewedBy && row("Reviewed By", <b>{req.reviewedBy}{req?.reviewedAt ? ` (${new Date(req.reviewedAt).toLocaleString("en-IN")})` : ""}</b>)}
+                      {req?.reviewedBy && row("Reviewed", <b>{req.reviewedBy}{req?.reviewedAt ? ` · ${new Date(req.reviewedAt).toLocaleString("en-IN")}` : ""}</b>)}
                       {(req?.rejectReason || req?.reason) && row("Rejection Reason", <b className="text-danger">{req.rejectReason || req.reason}</b>)}
-                      {s.summary && <div className="text-muted pt-1" style={{ fontSize: 12 }}><i>{s.summary}</i></div>}
+                      {s.summary && <div className="text-muted pt-1" style={{ fontSize: 11.5 }}><i>{s.summary}</i></div>}
                     </div>
                   </div>
                 </div>
-                <div className="col-12 col-lg-5 text-center">
-                  {req?.screenshotUrl ? (
-                    <div className="p-2 rounded border bg-white">
+                <div className="col-12 col-md-5 text-center" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                  {(req?.screenshotUrl || fallbackShot) ? (
+                    <div className="p-2 rounded border bg-white h-100 d-flex flex-column align-items-center justify-content-center">
                       <img
-                        src={req.screenshotUrl}
+                        src={req?.screenshotUrl || fallbackShot}
                         alt="Payment Screenshot"
                         className="img-fluid rounded"
-                        style={{ maxHeight: 380, width: "100%", objectFit: "contain" }}
+                        style={{ maxHeight: 280, width: "100%", objectFit: "contain" }}
+                        onError={(e) => {
+                          if (fallbackShot && e.currentTarget.dataset.fb !== "1") {
+                            e.currentTarget.dataset.fb = "1";
+                            e.currentTarget.src = fallbackShot;
+                          } else {
+                            e.currentTarget.style.display = "none";
+                          }
+                        }}
                       />
                     </div>
                   ) : (
-                    <div className="p-4 border rounded text-muted h-100 d-flex align-items-center justify-content-center">
-                      No screenshot attached for this payment.
+                    <div className="p-3 border rounded text-muted h-100 d-flex align-items-center justify-content-center small">
+                      No screenshot attached.
                     </div>
                   )}
                   {req?.driveUrl && (
                     <div className="mt-2">
-                      <a href={req.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-primary">
-                        <i className="ti ti-external-link me-1" />Open Screenshot in Google Drive
+                      <a href={req.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-primary w-100">
+                        <i className="ti ti-external-link me-1" />Open in Google Drive
                       </a>
                     </div>
                   )}
