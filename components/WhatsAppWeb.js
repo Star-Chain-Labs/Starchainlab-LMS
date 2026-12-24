@@ -915,16 +915,41 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
     <button type="button" className="btn btn-primary" onClick={()=>{const p=last10(newChat.phone);if(p.length!==10)return toast.error('Enter a valid 10-digit number');const c={id:`91${p}@c.us`,name:newChat.name.trim()||p,last:'',at:Date.now(),unread:0};setContacts(prev=>[c,...prev.filter(x=>x.id!==c.id)]);openChat(c);setNewChat(null)}}>Start Chat</button>
    </div>
   </Modal>}
-  {bcModal&&<Modal title={bcModal.id?'Edit Broadcast People':'New Broadcast'} onClose={()=>!bz&&setBcModal(null)}>
-   <small className="text-muted d-block mb-2">Select contacts below. Messages you send here appear like one chat for you, and are delivered <b>1-to-1 personally</b> to each client.</small>
+  {bcModal&&(()=>{
+   const bcAll=[...new Map([...chats.filter(c=>!c.isBroadcast),...allContacts].map(x=>[last10(phoneOf(x.id)),{id:x.id,phone:last10(phoneOf(x.id)),name:dispName(x),pic:x.pic}])).entries()]
+    .filter(([p,x])=>p.length===10&&(!bcModal.q.trim()||(x.name+' '+p).toLowerCase().includes(bcModal.q.trim().toLowerCase())));
+   const bcVisible=bcAll.slice(0,80);
+   const bcTop30=bcAll.slice(0,30).map(([,x])=>x);
+   const allTop30Selected=bcTop30.length>0&&bcTop30.every(x=>bcModal.members.some(m=>m.phone===x.phone));
+   return <Modal title={bcModal.id?'Edit Broadcast People':'New Broadcast'} onClose={()=>!bz&&setBcModal(null)}>
+   <small className="text-muted d-block mb-2">Select contacts below (max 30 per broadcast to prevent WhatsApp ban). Messages you send here appear like one chat for you, and are delivered <b>1-to-1 personally</b> to each client.</small>
    <Field l="Broadcast Name (optional)"><input className="form-control form-control-sm" placeholder="e.g. Diwali Offer / Follow-up Batch" value={bcModal.name} onChange={e=>setBcModal(b=>({...b,name:e.target.value}))}/></Field>
-   {bcModal.members.length>0&&<div className="d-flex gap-1 flex-wrap mb-2">{bcModal.members.map(m=><span key={m.phone} className="badge badge-soft-success d-inline-flex align-items-center gap-1">{m.name}<button type="button" className="btn-close" style={{fontSize:8}} onClick={()=>setBcModal(b=>({...b,members:b.members.filter(x=>x.phone!==m.phone)}))} aria-label="Remove"/></span>)}</div>}
-   <input className="form-control form-control-sm mb-2" placeholder="Search contacts by name or phone…" value={bcModal.q} onChange={e=>setBcModal(b=>({...b,q:e.target.value}))} autoFocus/>
+   {bcModal.members.length>0&&<div className="d-flex gap-1 flex-wrap mb-2" style={{maxHeight:76,overflowY:'auto'}}>{bcModal.members.map(m=><span key={m.phone} className="badge badge-soft-success d-inline-flex align-items-center gap-1">{m.name}<button type="button" className="btn-close" style={{fontSize:8}} onClick={()=>setBcModal(b=>({...b,members:b.members.filter(x=>x.phone!==m.phone)}))} aria-label="Remove"/></span>)}</div>}
+   <div className="d-flex align-items-center gap-2 mb-2 flex-wrap">
+    <input className="form-control form-control-sm" style={{flex:1,minWidth:180}} placeholder="Search contacts by name or phone…" value={bcModal.q} onChange={e=>setBcModal(b=>({...b,q:e.target.value}))} autoFocus/>
+    <button type="button" className={`btn btn-sm flex-shrink-0 ${allTop30Selected?'btn-primary':'btn-outline-primary'}`} onClick={()=>{
+     if(allTop30Selected){
+      const topSet=new Set(bcTop30.map(x=>x.phone));
+      setBcModal(b=>({...b,members:b.members.filter(m=>!topSet.has(m.phone))}));
+     }else{
+      setBcModal(b=>{
+       const merged=[...b.members];
+       for(const x of bcTop30){
+        if(merged.length>=30)break;
+        if(!merged.some(m=>m.phone===x.phone))merged.push(x);
+       }
+       return {...b,members:merged.slice(0,30)};
+      });
+     }
+    }}>{allTop30Selected?'Unselect Top 30':`Select All (Top ${Math.min(30,bcAll.length)})`}</button>
+    {bcModal.members.length>0&&<button type="button" className="btn btn-sm btn-outline-light shadow-sm flex-shrink-0" onClick={()=>setBcModal(b=>({...b,members:[]}))}>Clear</button>}
+    <small className={`fw-semibold flex-shrink-0 ${bcModal.members.length>=30?'text-danger':'text-muted'}`}>{bcModal.members.length}/30</small>
+   </div>
    <div className="border rounded p-1 mb-3" style={{maxHeight:260,overflowY:'auto'}}>
-    {[...new Map([...chats.filter(c=>!c.isBroadcast),...allContacts].map(x=>[last10(phoneOf(x.id)),{id:x.id,phone:last10(phoneOf(x.id)),name:dispName(x),pic:x.pic}])).entries()]
-     .filter(([p,x])=>p.length===10&&(!bcModal.q.trim()||(x.name+' '+p).toLowerCase().includes(bcModal.q.trim().toLowerCase())))
-     .slice(0,80)
-     .map(([p,x])=>{const chk=bcModal.members.some(m=>m.phone===p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-2 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>setBcModal(b=>({...b,members:chk?b.members.filter(m=>m.phone!==p):[...b.members,x]}))}/><WaAvatar name={x.name} pic={x.pic}/><span className="text-truncate">{x.name}</span><small className="text-muted ms-auto">{p}</small></label>})}
+    {bcVisible.map(([p,x])=>{const chk=bcModal.members.some(m=>m.phone===p);return <label key={p} className="d-flex align-items-center gap-2 py-1 px-2 rounded crm-click mb-0"><input type="checkbox" className="form-check-input mt-0" checked={chk} onChange={()=>{
+     if(!chk&&bcModal.members.length>=30)return toast.error('Maximum 30 contacts allowed per broadcast to prevent WhatsApp ban');
+     setBcModal(b=>({...b,members:chk?b.members.filter(m=>m.phone!==p):[...b.members,x]}));
+    }}/><WaAvatar name={x.name} pic={x.pic}/><span className="text-truncate">{x.name}</span><small className="text-muted ms-auto">{p}</small></label>})}
    </div>
    <div className="d-flex justify-content-end gap-2">
     <Btn onClick={()=>setBcModal(null)}>Cancel</Btn>
@@ -941,7 +966,8 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
      setBz(false);
     }}>{bz?'Saving…':`${bcModal.id?'Save Changes':'Create Broadcast'} (${bcModal.members.length})`}</button>
    </div>
-  </Modal>}
+  </Modal>;
+  })()}
   {grpModal&&<Modal title={grpModal.step===2?'Add to list':'New list'} onClose={()=>setGrpModal(null)}>
    {(grpModal.step||1)===1?<>
     <Field l="List name">
