@@ -12,6 +12,8 @@ export const POST = route(({ user, body }) => {
   if (body?.action === 'retention') return setNotifRetentionDays(user.id, body.days);
   if (body?.action === 'deleteSelected') return deleteNotificationsPermanent(user, { ids: body.ids });
   if (body?.action === 'deleteAll') return deleteNotificationsPermanent(user, { all: true });
-  return markRead(user, body?.id || '');
+  if (body?.action === 'markRead') return markRead(user, { id: body.id, ids: body.ids, unread: false });
+  if (body?.action === 'markUnread') return markRead(user, { id: body.id, ids: body.ids, unread: true });
+  return markRead(user, { id: body?.id || '' });
 });
 export const DELETE = route(({ user, url }) => dismissNotifications(user, url.searchParams.get('id') || ''));

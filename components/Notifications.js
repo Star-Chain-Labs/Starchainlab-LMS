@@ -101,9 +101,36 @@ export default function Notifications({ crm, openLead }) {
   const markOneRead = async (n) => {
     if (n.read) return;
     try {
-      await crm.api('/notifications', { method: 'POST', body: { id: n.id } });
+      await crm.api('/notifications', { method: 'POST', body: { action: 'markRead', id: n.id } });
       await refetch();
     } catch {}
+  };
+
+  const markOneUnread = async (n) => {
+    if (!n.read) return;
+    try {
+      await crm.api('/notifications', { method: 'POST', body: { action: 'markUnread', id: n.id } });
+      toast.success('Marked as unread');
+      await refetch();
+    } catch (e) {
+      toast.error(e.msg || 'Failed to mark unread');
+    }
+  };
+
+  const markSelected = async (unread) => {
+    if (!selected.length) return;
+    setBusy(true);
+    try {
+      await crm.api('/notifications', {
+        method: 'POST',
+        body: { action: unread ? 'markUnread' : 'markRead', ids: selected },
+      });
+      toast.success(unread ? `${selected.length} notification(s) marked as unread` : `${selected.length} notification(s) marked as read`);
+      await refetch();
+    } catch (e) {
+      toast.error(e.msg || 'Action failed');
+    }
+    setBusy(false);
   };
 
   const dismissOne = async (id) => {
@@ -156,15 +183,29 @@ export default function Notifications({ crm, openLead }) {
     <>
       <PageHead title="Notifications" count={items.length}>
         <Btn i="refresh" onClick={() => refetch()}>Refresh</Btn>
-        {selected.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-outline-danger"
-            disabled={busy}
-            onClick={() => setDelModal({ mode: 'selected', ids: selected })}
-          >
-            <i className="ti ti-trash me-1" />Delete Selected ({selected.length})
-          </button>
+        {selected.length > 0 ? (
+          <>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => markSelected(false)}>
+              <i className="ti ti-check me-1" />Mark as Read ({selected.length})
+            </button>
+            <button type="button" className="btn btn-outline-primary" disabled={busy} onClick={() => markSelected(true)}>
+              <i className="ti ti-mail me-1" />Mark as Unread ({selected.length})
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-danger"
+              disabled={busy}
+              onClick={() => setDelModal({ mode: 'selected', ids: selected })}
+            >
+              <i className="ti ti-trash me-1" />Delete Selected ({selected.length})
+            </button>
+          </>
+        ) : (
+          unreadCount > 0 && (
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={markAllRead}>
+              <i className="ti ti-checks me-1" />Mark all as read ({unreadCount})
+            </button>
+          )
         )}
         {items.length > 0 && (
           <button
@@ -174,11 +215,6 @@ export default function Notifications({ crm, openLead }) {
             onClick={() => setDelModal({ mode: 'all', count: items.length })}
           >
             <i className="ti ti-trash-x me-1" />Delete All
-          </button>
-        )}
-        {unreadCount > 0 && (
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={markAllRead}>
-            <i className="ti ti-checks me-1" />Mark all read ({unreadCount})
           </button>
         )}
         <button
@@ -321,7 +357,7 @@ export default function Notifications({ crm, openLead }) {
                             Open Lead
                           </button>
                         )}
-                        {!n.read && (
+                        {!n.read ? (
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-light shadow-sm"
@@ -332,6 +368,18 @@ export default function Notifications({ crm, openLead }) {
                             }}
                           >
                             <i className="ti ti-check" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-light shadow-sm"
+                            title="Mark as unread"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              markOneUnread(n);
+                            }}
+                          >
+                            <i className="ti ti-mail" />
                           </button>
                         )}
                         {n.kind !== 'dismissed' && (
@@ -398,33 +446,65 @@ export default function Notifications({ crm, openLead }) {
           <p className="text-muted fs-13 mb-3">
             Choose how long notifications are kept in the database before automatic deletion. Saving a shorter period immediately deletes older notifications.
           </p>
-          <div className="d-flex flex-column gap-2 mb-3">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
             {RETENTION_OPTIONS.map((opt) => {
               const active = pickDays === opt.days;
               return (
                 <label
                   key={opt.days}
-                  className="d-flex align-items-center justify-content-between p-3 rounded-2 border"
                   style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    width: '100%',
+                    padding: '12px 14px',
+                    borderRadius: 10,
                     cursor: 'pointer',
                     background: active ? '#fef2f2' : '#ffffff',
-                    borderColor: active ? '#e41f07' : '#e2e8f0',
+                    border: active ? '1.5px solid #e41f07' : '1px solid #e2e8f0',
+                    boxShadow: active ? '0 2px 8px rgba(228,31,7,0.08)' : 'none',
+                    transition: 'all .15s ease',
+                    margin: 0,
                   }}
                 >
-                  <div className="d-flex align-items-center gap-2">
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                     <input
                       type="radio"
                       name="notifRetention"
-                      className="form-check-input mt-0"
+                      className="form-check-input mt-0 flex-shrink-0"
                       checked={active}
                       onChange={() => setPickDays(opt.days)}
                     />
-                    <div>
-                      <div className="fw-semibold text-dark">{opt.label}</div>
+                    <span
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 8,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        background: active ? '#e41f07' : '#f1f5f9',
+                        color: active ? '#ffffff' : '#475569',
+                        fontSize: 16,
+                      }}
+                    >
+                      <i className="ti ti-calendar-time" />
+                    </span>
+                    <span>
+                      <div className="fw-semibold text-dark" style={{ fontSize: 14 }}>{opt.label}</div>
                       <small className="text-muted">{opt.desc}</small>
-                    </div>
-                  </div>
-                  {active && <span className="badge badge-soft-danger">Selected</span>}
+                    </span>
+                  </span>
+                  {active && (
+                    <span
+                      className="badge rounded-pill flex-shrink-0"
+                      style={{ background: '#fee2e2', color: '#dc2626', fontSize: 11, fontWeight: 600, padding: '4px 10px' }}
+                    >
+                      Active
+                    </span>
+                  )}
                 </label>
               );
             })}
