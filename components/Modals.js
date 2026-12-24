@@ -24,13 +24,13 @@ export function ActModal({leads,lead,type='call',onSave,onClose}){
   {t==='call'&&<Field l="Recording link (optional)"><input className="form-control" value={rec} onChange={x=>setRec(x.target.value)} placeholder="https://drive.google.com/…"/></Field>}
   {open&&<Field l="Next follow-up *"><FollowInput min={day()} value={f} onChange={setF}/></Field>}
   {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save Note</button></Modal>}
-export async function sendDocAuto({doc,lead,email,crm}){
+export async function sendDocAuto({doc,lead,email,crm,paymentId=''}){
  const mail=String(email||lead?.email||'').trim();
  if(mail&&lead&&!lead.email)crm.updateLead?.(lead.id,{email:mail});
  if(doc?.status==='Draft')crm.setDoc?.(doc.id,{status:'Sent'});
  if(USE_API){
   await crm.flush?.();
-  const r=await crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{...(mail?{to:mail}:{}),channel:mail?'both':'whatsapp'}});
+  const r=await crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{...(mail?{to:mail}:{}),channel:mail?'both':'whatsapp',...(paymentId?{paymentId}:{})}});
   if(r?.waSent)toast.success(`${doc.type} PDF sent on WhatsApp!`);
   else if(r?.waError)toast.error(`Email sent, WhatsApp failed: ${r.waError}`);
   return r;

@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {inr,USE_API} from '../lib/store';
 import {downloadDocPdf,waDocUrl} from '../lib/pdf';
 import {UPI_ID,upiPayUrl,upiQrDataUrl} from '../lib/upi';
@@ -10,9 +10,19 @@ import {sendDocAuto} from './Modals';
 export default function DocPreview({doc,lead,crm,onClose}){
  const [mail,setMail]=useState(lead?.email||''),[bz,setBz]=useState(false),[msg,setMsg]=useState(''),[err,setErr]=useState('');
  const [qr,setQr]=useState(''),[showPay,setShowPay]=useState(false),[pAmt,setPAmt]=useState(''),[pBy,setPBy]=useState(lead?.name||''),[pUtr,setPUtr]=useState('');
+ const [payDropOpen,setPayDropOpen]=useState(false);
+ const payDropRef=useRef(null);
  const amt=Number(doc.amount||0),wa=waDocUrl({doc,lead}),isEst=doc.type==='Estimate';
- const pays=(crm?.payments||[]).filter(p=>p.leadId===doc.leadId||p.documentId===doc.id);
+ const pays=useMemo(()=>[...(crm?.payments||[])].filter(p=>p.leadId===doc.leadId||p.documentId===doc.id).sort((a,b)=>new Date(b.at||0)-new Date(a.at||0)),[crm?.payments,doc.leadId,doc.id]);
+ const [selPayId,setSelPayId]=useState(()=>pays[0]?.id||'all');
+ const selPays=useMemo(()=>selPayId==='all'?pays:pays.filter(p=>p.id===selPayId),[pays,selPayId]);
  const paid=pays.reduce((s,p)=>s+(+p.amount||0),0),left=Math.max(0,amt-paid);
+ useEffect(()=>{
+  if(!payDropOpen)return;
+  const onDoc=e=>{if(payDropRef.current&&!payDropRef.current.contains(e.target))setPayDropOpen(false)};
+  document.addEventListener('mousedown',onDoc);
+  return()=>document.removeEventListener('mousedown',onDoc);
+ },[payDropOpen]);
  const needQr=(isEst||left>0)&&doc.status!=='Paid';
  const upiLink=upiPayUrl({doc,lead,amount:left||amt});
  useEffect(()=>{if(!needQr){setQr('');return}let live=true;(async()=>{if(USE_API){try{const r=await crm.api(`/documents/${doc.id}/qr`);if(live&&r?.qrDataUrl&&left===amt){setQr(r.qrDataUrl);return}}catch{}}const u=await upiQrDataUrl({doc,lead,amount:left||amt,width:180});if(live)setQr(u)})();return()=>{live=false}},[needQr,doc.id,amt,left,lead?.name]);
@@ -28,7 +38,7 @@ export default function DocPreview({doc,lead,crm,onClose}){
   setBz(true);setErr('');setMsg('');
   try{
    await crm.flush?.();
-   await crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{channel:'whatsapp'}});
+   await crm.api(`/documents/${doc.id}/send`,{method:'POST',body:{channel:'whatsapp',...(selPayId&&selPayId!=='all'?{paymentId:selPayId}:{})}});
    playNote();
    toast.success(`${doc.type} PDF sent directly on WhatsApp!`);
    setMsg(`${doc.type} PDF sent directly on WhatsApp.`);
@@ -42,17 +52,66 @@ export default function DocPreview({doc,lead,crm,onClose}){
   const m=String(mail||lead?.email||'').trim();
   if(!m||!m.includes('@'))return setErr('Please enter client email below to send PDF via Email.');
   setBz(true);setErr('');setMsg('');
-  try{const r=await sendDocAuto({doc,lead,email:m,crm});playNote();setMsg(`${doc.type} PDF sent to ${r?.to||m}${r?.waSent?' & WhatsApp':''}.`)}
+  try{const r=await sendDocAuto({doc,lead,email:m,crm,paymentId:selPayId!=='all'?selPayId:''});playNote();setMsg(`${doc.type} PDF sent to ${r?.to||m}${r?.waSent?' & WhatsApp':''}.`)}
   catch(x){setErr(x.msg||'Failed to send email')}
   setBz(false);
  };
- return <Modal title={`${doc.type} Preview — ${lead?.name||''}`} onClose={onClose}>
+ return <Modal title={`${doc.type} Preview — ${lead?.name||''}`} wide onClose={onClose}>
   <div className="d-flex gap-2 flex-wrap mb-3">
-   <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>downloadDocPdf({doc,lead,ownerName:lead?.owner,payments:pays})}><i className="ti ti-download me-1"/>Download PDF</button>
+   <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>downloadDocPdf({doc,lead,ownerName:lead?.owner,payments:selPays})}><i className="ti ti-download me-1"/>Download PDF</button>
    {wa&&USE_API&&<button type="button" className="btn btn-sm btn-outline-light shadow" disabled={bz} style={{border:'1px solid #16a34a',color:'#15803d',fontWeight:600}} onClick={sendWaDirect}><i className="ti ti-brand-whatsapp me-1"/>{bz?'Sending…':'Send WhatsApp PDF'}</button>}
    {USE_API&&<button type="button" className="btn btn-sm btn-primary" disabled={bz} onClick={sendBoth}><i className="ti ti-mail me-1"/>{bz?'Sending…':'Send Mail + WhatsApp'}</button>}
    {doc.status!=='Draft'&&doc.status!=='Converted'&&left>0&&crm?.addPayment&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setShowPay(v=>!v)}><i className="ti ti-cash me-1"/>{showPay?'Hide Payment Form':'Record Payment'}</button>}
   </div>
+  {!isEst&&pays.length>0&&(
+   <div ref={payDropRef} className="mb-3 position-relative">
+    <label className="form-label small fw-semibold mb-1">Invoice Reference Payment (Recent → Oldest)</label>
+    <button
+     type="button"
+     className="form-control form-control-sm d-flex align-items-center justify-content-between text-start bg-white"
+     style={{minHeight:36,cursor:'pointer'}}
+     onClick={()=>setPayDropOpen(o=>!o)}
+    >
+     <span className="text-truncate fw-semibold text-dark">
+      {selPayId==='all'
+       ? `All Payments Combined (${pays.length} payments · ${inr(paid)})`
+       : (()=>{const p=pays.find(x=>x.id===selPayId);const u=p?.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return p?`${inr(p.amount)} · ${p.method}${u?` · UTR: ${u}`:''} · ${new Date(p.at).toLocaleString('en-IN')}`:'Select payment'})()}
+     </span>
+     <i className={`ti ti-chevron-${payDropOpen?'up':'down'} text-muted ms-2`}/>
+    </button>
+    {payDropOpen&&(
+     <div className="position-absolute start-0 end-0 mt-1 bg-white border rounded-3" style={{zIndex:2050,maxHeight:240,overflowY:'auto',boxShadow:'0 12px 28px rgba(15,23,42,0.16)',borderColor:'#cbd5e1'}}>
+      <table className="table table-sm table-hover mb-0" style={{fontSize:12,borderCollapse:'collapse',width:'100%'}}>
+       <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
+        <tr>
+         <th className="py-1 px-2" style={{borderBottom:'1px solid #cbd5e1'}}>Amount</th>
+         <th className="py-1 px-2" style={{borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #cbd5e1'}}>UTR / Note</th>
+         <th className="py-1 px-2" style={{borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #cbd5e1'}}>Date &amp; Time</th>
+        </tr>
+       </thead>
+       <tbody>
+        {pays.map((p,idx)=>{
+         const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';
+         const active=selPayId===p.id;
+         return (
+          <tr key={p.id} className={active?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId(p.id);setPayDropOpen(false)}}>
+           <td className="py-2 px-2 fw-semibold text-success" style={{borderBottom:'1px solid #e2e8f0'}}>{inr(p.amount)} {idx===0&&<span className="badge badge-soft-primary ms-1">Recent</span>}</td>
+           <td className="py-2 px-2 text-muted" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>{u?`UTR: ${u}`:(p.note||p.method)}</td>
+           <td className="py-2 px-2 text-muted text-nowrap" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>{new Date(p.at).toLocaleString('en-IN')}</td>
+          </tr>
+         );
+        })}
+        <tr className={selPayId==='all'?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId('all');setPayDropOpen(false)}}>
+         <td className="py-2 px-2 fw-semibold" style={{borderBottom:'1px solid #e2e8f0'}}>All ({inr(paid)})</td>
+         <td className="py-2 px-2 text-muted" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>All {pays.length} payments combined</td>
+         <td className="py-2 px-2 text-muted" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>—</td>
+        </tr>
+       </tbody>
+      </table>
+     </div>
+    )}
+   </div>
+  )}
   {showPay&&doc.status!=='Draft'&&doc.status!=='Converted'&&left>0&&crm?.addPayment&&<form onSubmit={ev=>{recordPay(ev);setShowPay(false)}} className="mb-3 p-2 rounded border bg-light" style={{fontSize:12}}>
    <b className="d-block mb-2">Record UPI Payment ({UPI_ID}){isEst?' — Full payment auto-generates Paid Invoice':''}</b>
    <div className="row g-2 align-items-center">

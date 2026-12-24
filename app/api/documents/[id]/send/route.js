@@ -63,6 +63,10 @@ export const POST = route(async ({ user, params, body, url }) => {
 
   const channel = String(body?.channel || 'email').toLowerCase();
   const bodyTo = String(body?.to || '').trim();
+  const paymentId = String(body?.paymentId || '').trim();
+  const refPayments = paymentId
+    ? await db.payment.findMany({ where: { id: paymentId, leadId: doc.leadId } })
+    : (doc.payments || []);
   const to = bodyTo || doc.lead?.email || doc.lead?.owner?.email || user.email;
   if (bodyTo && doc.lead && !doc.lead.email) {
     try { await db.lead.update({ where: { id: doc.lead.id }, data: { email: bodyTo } }); } catch {}
@@ -81,7 +85,7 @@ export const POST = route(async ({ user, params, body, url }) => {
   }
   if (channel === 'whatsapp' || channel === 'both') {
     try {
-      const waRes = await sendDocViaWaWeb({ userId: user.id, doc: sendDoc, lead: doc.lead, payments: doc.payments || [], baseUrl });
+      const waRes = await sendDocViaWaWeb({ userId: user.id, doc: sendDoc, lead: doc.lead, payments: refPayments, baseUrl });
       out.waSent = true;
       out.waFile = waRes.filename;
     } catch (e) {
