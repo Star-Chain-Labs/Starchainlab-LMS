@@ -764,47 +764,46 @@ export default function Leads({ crm, openLead, go, filter }) {
       {payHistory && (
         <Modal title={`Payments History — ${payHistory.lead?.name || "Client"}`} wide onClose={() => setPayHistory(null)}>
           {payHistory.history.length ? (
-            <div className="table-responsive">
-              <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: 13 }}>
-                <thead className="table-light">
-                  <tr>
-                    <th>Date &amp; Time</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>UTR No.</th>
-                    <th>Method</th>
-                    <th>Paid By</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payHistory.history.map((h) => {
-                    const cls = h.status === "Approved" ? "success" : h.status === "Rejected" ? "danger" : "warning";
-                    return (
-                      <tr key={h.key}>
-                        <td className="text-nowrap">{h.at ? new Date(h.at).toLocaleString("en-IN") : "-"}</td>
-                        <td><b className="text-success">{inr(h.amount)}</b></td>
-                        <td><span className={`badge badge-soft-${cls}`}>{h.status}</span></td>
-                        <td>
-                          {h.utr ? (
-                            <button
-                              type="button"
-                              className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline"
-                              onClick={() => {
-                                setPayHistory(null);
-                                setPayDetail({ lead: payHistory.lead, req: h.req, lp0: h.lp0, status: h.status, utr: h.utr, amount: h.amount });
-                              }}
-                            >
-                              {h.utr}
-                            </button>
-                          ) : "-"}
-                        </td>
-                        <td>{h.method}</td>
-                        <td className="text-muted">{h.paidBy}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="border rounded overflow-hidden">
+              <div className="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <small className="text-muted fw-semibold">Total Transactions: <b>{payHistory.history.length}</b></small>
+                <small className="text-success fw-bold">Approved Total: {inr(payHistory.history.filter(x => x.status === "Approved").reduce((s, x) => s + (x.amount || 0), 0))}</small>
+              </div>
+              <DataTable head={["Date & Time", "Amount", "Status", "UTR No.", "Method", "Paid By"]}>
+                {payHistory.history.map((h) => {
+                  const cls = h.status === "Approved" ? "success" : h.status === "Rejected" ? "danger" : "warning";
+                  return (
+                    <Tr
+                      key={h.key}
+                      onClick={() => {
+                        setPayHistory(null);
+                        setPayDetail({ lead: payHistory.lead, req: h.req, lp0: h.lp0, status: h.status, utr: h.utr, amount: h.amount });
+                      }}
+                    >
+                      <Td className="text-nowrap">{h.at ? new Date(h.at).toLocaleString("en-IN") : "-"}</Td>
+                      <Td><b className="text-success">{inr(h.amount)}</b></Td>
+                      <Td><span className={`badge badge-soft-${cls}`}>{h.status}</span></Td>
+                      <Td>
+                        {h.utr ? (
+                          <button
+                            type="button"
+                            className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPayHistory(null);
+                              setPayDetail({ lead: payHistory.lead, req: h.req, lp0: h.lp0, status: h.status, utr: h.utr, amount: h.amount });
+                            }}
+                          >
+                            {h.utr}
+                          </button>
+                        ) : "-"}
+                      </Td>
+                      <Td><span className="badge badge-soft-info">{h.method}</span></Td>
+                      <Td className="text-muted">{h.paidBy}</Td>
+                    </Tr>
+                  );
+                })}
+              </DataTable>
             </div>
           ) : (
             <Empty t="No payments recorded yet." />
@@ -814,39 +813,34 @@ export default function Leads({ crm, openLead, go, filter }) {
       {quotHistory && (
         <Modal title={`Quotation History — ${quotHistory.lead?.name || "Client"}`} wide onClose={() => setQuotHistory(null)}>
           {quotHistory.quots.length ? (
-            <div className="table-responsive">
-              <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: 13 }}>
-                <thead className="table-light">
-                  <tr>
-                    <th>Date &amp; Time</th>
-                    <th>Title</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>Sent Via</th>
-                    <th>PDF</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {quotHistory.quots.map((qt) => (
-                    <tr key={qt.id}>
-                      <td className="text-nowrap">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString("en-IN")}</td>
-                      <td className="fw-semibold">{qt.title}</td>
-                      <td><b className="text-primary">{inr(qt.amount)}</b></td>
-                      <td><Badge s={qt.status} /></td>
-                      <td>{Array.isArray(qt.sentVia) && qt.sentVia.length ? qt.sentVia.join(", ") : "-"}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-primary py-0 px-2"
-                          onClick={() => downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: quotHistory.lead?.name || "", html: qt.html, plainText: qt.plainText })}
-                        >
-                          <i className="ti ti-download me-1" />PDF
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="border rounded overflow-hidden">
+              <div className="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <small className="text-muted fw-semibold">Total Quotations: <b>{quotHistory.quots.length}</b></small>
+                <small className="text-primary fw-bold">Latest Value: {inr(quotHistory.quots[0]?.amount || 0)}</small>
+              </div>
+              <DataTable head={["Date & Time", "Title", "Amount", "Status", "Sent Via", "PDF"]}>
+                {quotHistory.quots.map((qt) => (
+                  <Tr key={qt.id}>
+                    <Td className="text-nowrap">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString("en-IN")}</Td>
+                    <Td className="fw-semibold">{qt.title}</Td>
+                    <Td><b className="text-primary">{inr(qt.amount)}</b></Td>
+                    <Td><Badge s={qt.status} /></Td>
+                    <Td>{Array.isArray(qt.sentVia) && qt.sentVia.length ? qt.sentVia.join(", ") : "-"}</Td>
+                    <Td>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary py-0 px-2"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: quotHistory.lead?.name || "", html: qt.html, plainText: qt.plainText });
+                        }}
+                      >
+                        <i className="ti ti-download me-1" />PDF
+                      </button>
+                    </Td>
+                  </Tr>
+                ))}
+              </DataTable>
             </div>
           ) : (
             <Empty t="No quotations sent yet." />
