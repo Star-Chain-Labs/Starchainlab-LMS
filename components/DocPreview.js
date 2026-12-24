@@ -68,25 +68,27 @@ export default function DocPreview({doc,lead,crm,onClose}){
     <label className="form-label small fw-semibold mb-1">Invoice Reference Payment (Recent → Oldest)</label>
     <button
      type="button"
-     className="form-control form-control-sm d-flex align-items-center justify-content-between text-start bg-white"
-     style={{minHeight:36,cursor:'pointer'}}
+     className="bg-white rounded-2 px-3 py-2"
+     style={{width:'100%',minHeight:38,display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,border:'1px solid #94a3b8',cursor:'pointer',textAlign:'left'}}
      onClick={()=>setPayDropOpen(o=>!o)}
     >
-     <span className="text-truncate fw-semibold text-dark">
+     <span className="text-truncate fw-semibold text-dark" style={{fontSize:13}}>
       {selPayId==='all'
-       ? `All Payments Combined (${pays.length} payments · ${inr(paid)})`
+       ? `All Payments Combined (${pays.length} payment${pays.length>1?'s':''} · ${inr(paid)})`
        : (()=>{const p=pays.find(x=>x.id===selPayId);const u=p?.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return p?`${inr(p.amount)} · ${p.method}${u?` · UTR: ${u}`:''} · ${new Date(p.at).toLocaleString('en-IN')}`:'Select payment'})()}
      </span>
-     <i className={`ti ti-chevron-${payDropOpen?'up':'down'} text-muted ms-2`}/>
+     <span className="badge bg-light text-dark border flex-shrink-0" style={{fontSize:11}}>
+      <i className={`ti ti-chevron-${payDropOpen?'up':'down'}`}/>
+     </span>
     </button>
     {payDropOpen&&(
-     <div className="position-absolute start-0 end-0 mt-1 bg-white border rounded-3" style={{zIndex:2050,maxHeight:240,overflowY:'auto',boxShadow:'0 12px 28px rgba(15,23,42,0.16)',borderColor:'#cbd5e1'}}>
+     <div className="position-absolute start-0 end-0 bg-white border rounded-3" style={{zIndex:2050,marginTop:6,maxHeight:240,overflowY:'auto',boxShadow:'0 14px 32px rgba(15,23,42,0.22)',borderColor:'#94a3b8'}}>
       <table className="table table-sm table-hover mb-0" style={{fontSize:12,borderCollapse:'collapse',width:'100%'}}>
        <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
         <tr>
-         <th className="py-1 px-2" style={{borderBottom:'1px solid #cbd5e1'}}>Amount</th>
-         <th className="py-1 px-2" style={{borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #cbd5e1'}}>UTR / Note</th>
-         <th className="py-1 px-2" style={{borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #cbd5e1'}}>Date &amp; Time</th>
+         <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',color:'#475569'}}>Amount</th>
+         <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #e2e8f0',color:'#475569'}}>UTR / Note</th>
+         <th className="py-2 px-3" style={{textAlign:'left',borderBottom:'1px solid #cbd5e1',borderLeft:'1px solid #e2e8f0',color:'#475569'}}>Date &amp; Time</th>
         </tr>
        </thead>
        <tbody>
@@ -95,16 +97,16 @@ export default function DocPreview({doc,lead,crm,onClose}){
          const active=selPayId===p.id;
          return (
           <tr key={p.id} className={active?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId(p.id);setPayDropOpen(false)}}>
-           <td className="py-2 px-2 fw-semibold text-success" style={{borderBottom:'1px solid #e2e8f0'}}>{inr(p.amount)} {idx===0&&<span className="badge badge-soft-primary ms-1">Recent</span>}</td>
-           <td className="py-2 px-2 text-muted" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>{u?`UTR: ${u}`:(p.note||p.method)}</td>
-           <td className="py-2 px-2 text-muted text-nowrap" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>{new Date(p.at).toLocaleString('en-IN')}</td>
+           <td className="py-2 px-3 fw-semibold text-success" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0'}}>{inr(p.amount)} {idx===0&&<span className="badge badge-soft-primary ms-1">Recent</span>}</td>
+           <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>{u?`UTR: ${u}`:(p.note||p.method)}</td>
+           <td className="py-2 px-3 text-muted text-nowrap" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>{new Date(p.at).toLocaleString('en-IN')}</td>
           </tr>
          );
         })}
         <tr className={selPayId==='all'?'table-primary':''} style={{cursor:'pointer'}} onClick={()=>{setSelPayId('all');setPayDropOpen(false)}}>
-         <td className="py-2 px-2 fw-semibold" style={{borderBottom:'1px solid #e2e8f0'}}>All ({inr(paid)})</td>
-         <td className="py-2 px-2 text-muted" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>All {pays.length} payments combined</td>
-         <td className="py-2 px-2 text-muted" style={{borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #cbd5e1'}}>—</td>
+         <td className="py-2 px-3 fw-semibold" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0'}}>All ({inr(paid)})</td>
+         <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>All {pays.length} payment{pays.length>1?'s':''} combined</td>
+         <td className="py-2 px-3 text-muted" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0',borderLeft:'1px solid #e2e8f0'}}>—</td>
         </tr>
        </tbody>
       </table>
