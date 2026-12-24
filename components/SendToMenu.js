@@ -1,12 +1,17 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DND_ACTIONS, isTargetValid } from '../lib/dnd-registry';
+import { DND_ACTIONS, isTargetValid, suggestNextAction, getDndRecipes, saveCustomRecipe } from '../lib/dnd-registry';
 import { Modal } from './ui';
 
-export default function SendToMenu({ item, role = '', onSelect, onClose }) {
+export default function SendToMenu({ item, acts = [], role = '', isAdmin = false, onSelect, onRunRecipe, onClose }) {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
+  const [recipes, setRecipes] = useState(() => getDndRecipes());
+  const [newRec, setNewRec] = useState(false);
+  const [rName, setRName] = useState('');
+  const [rSteps, setRSteps] = useState(['leads', 'follow_tomorrow']);
   const inputRef = useRef(null);
+  const suggestion = useMemo(() => suggestNextAction(item, acts), [item, acts]);
 
   const actions = useMemo(() => {
     if (!item) return [];
@@ -52,7 +57,18 @@ export default function SendToMenu({ item, role = '', onSelect, onClose }) {
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={onKeyDown}
       />
-      <div className="d-flex flex-column gap-1" style={{ maxHeight: 320, overflowY: 'auto' }}>
+      {suggestion && DND_ACTIONS[suggestion.targetId] && (
+        <div className="mb-2 p-2 rounded border d-flex align-items-center justify-content-between gap-2" style={{ background: '#eff6ff', borderColor: '#bfdbfe' }}>
+          <div className="small">
+            <span className="badge badge-soft-primary me-1">Smart Suggestion</span>
+            <span className="text-dark fw-medium">{suggestion.reason}</span>
+          </div>
+          <button type="button" className="btn btn-sm btn-primary flex-shrink-0" onClick={() => { onSelect?.(suggestion.targetId); onClose?.(); }}>
+            {DND_ACTIONS[suggestion.targetId].label}
+          </button>
+        </div>
+      )}
+      <div className="d-flex flex-column gap-1" style={{ maxHeight: 260, overflowY: 'auto' }}>
         {actions.length ? actions.map((a, i) => (
           <button
             key={a.id}
@@ -65,6 +81,40 @@ export default function SendToMenu({ item, role = '', onSelect, onClose }) {
           </button>
         )) : <div className="text-muted text-center py-3 small">No matching actions</div>}
       </div>
+      {onRunRecipe && (
+        <div className="mt-3 pt-2 border-top">
+          <div className="d-flex justify-content-between align-items-center mb-1">
+            <small className="fw-bold text-muted text-uppercase">Automation Recipes</small>
+            {isAdmin && <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setNewRec(v => !v)}>{newRec ? 'Cancel' : '+ New Recipe'}</button>}
+          </div>
+          {newRec && (
+            <div className="p-2 rounded border bg-light mb-2">
+              <input className="form-control form-control-sm mb-2" placeholder="Recipe name (e.g. Lead + Follow-up + Quote)" value={rName} onChange={(e) => setRName(e.target.value)} />
+              <div className="d-flex flex-wrap gap-2 mb-2" style={{ fontSize: 12 }}>
+                {[['follow_tomorrow', 'Follow-up Tomorrow'], ['quotations', 'Quotation Draft'], ['billing', 'Estimate Draft'], ['waweb', 'Open WhatsApp']].map(([sv, sl]) => (
+                  <label key={sv} className="d-inline-flex align-items-center gap-1" style={{ cursor: 'pointer' }}>
+                    <input type="checkbox" checked={rSteps.includes(sv)} onChange={(e) => setRSteps(p => e.target.checked ? [...p, sv] : p.filter(x => x !== sv))} />
+                    <span>{sl}</span>
+                  </label>
+                ))}
+              </div>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => {
+                if (!rName.trim() || !rSteps.length) return;
+                saveCustomRecipe({ name: rName.trim(), steps: ['leads', ...rSteps.filter(x => x !== 'leads')] });
+                setRecipes(getDndRecipes());
+                setRName(''); setNewRec(false);
+              }}>Save Recipe</button>
+            </div>
+          )}
+          <div className="d-flex flex-wrap gap-1">
+            {recipes.map((rc) => (
+              <button key={rc.id} type="button" className="btn btn-sm btn-outline-primary" style={{ fontSize: 11.5 }} onClick={() => { onRunRecipe(rc); onClose?.(); }}>
+                <i className="ti ti-bolt me-1" />{rc.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }

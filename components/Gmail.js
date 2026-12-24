@@ -38,7 +38,7 @@ function tsvToTable(txt){
  return `<table style="border-collapse:collapse;border:1px solid #cbd5e1;margin:8px 0;font-size:13px"><tbody>${trs}</tbody></table>`;
 }
 
-export default function Gmail({crm,openNav}){
+export default function Gmail({crm,openNav,filter}){
  const [st,setSt]=useState(null),[folder,setFolder]=useState('INBOX'),[q,setQ]=useState(''),[search,setSearch]=useState(''),
   [msgs,setMsgs]=useState([]),[nextTok,setNextTok]=useState(''),[tokStack,setTokStack]=useState([]),[curTok,setCurTok]=useState(''),
   [sel,setSel]=useState(null),[selMail,setSelMail]=useState(null),[picked,setPicked]=useState([]),[comp,setComp]=useState(null),
@@ -58,6 +58,12 @@ export default function Gmail({crm,openNav}){
  },[folder,search,curTok]);
 
  useEffect(()=>{loadStatus()},[loadStatus]);
+ useEffect(()=>{
+  if(filter?.composeOpen||filter?.composeTo){
+   const nm=filter.composeName||'';
+   setComp({to:filter.composeTo||'',cc:'',bcc:'',subject:nm?`Regarding StarChain Labs — ${nm}`:'',body:`Namaste ${nm||"Sir/Ma'am"},\n\n`});
+  }
+ },[filter?.composeOpen,filter?.composeTo,filter?.composeName]);
  useEffect(()=>{
   if(compOpen&&edRef.current)edRef.current.innerHTML=comp?.html||(comp?.body?escHtml(comp.body):'');
  },[compOpen]);

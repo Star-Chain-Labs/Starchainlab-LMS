@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePhone91, createDragItem, findDuplicateLead, extractPhoneFromText } from '../lib/drag.js';
-import { isTargetValid, resolveOrCreateLead } from '../lib/dnd-registry.js';
+import { isTargetValid, resolveOrCreateLead, suggestNextAction, DEFAULT_RECIPES } from '../lib/dnd-registry.js';
 
 test('normalizePhone91 normalizes 10-digit and +91 numbers', () => {
   assert.deepEqual(normalizePhone91('98260 00001'), { phone10: '9826000001', formatted: '+91 98260 00001' });
@@ -54,4 +54,12 @@ test('extractPhoneFromText detects 10-digit and +91 phone strings', () => {
   assert.equal(extractPhoneFromText('Call +91 98260 00001 today'), '9826000001');
   assert.equal(extractPhoneFromText('9876543210'), '9876543210');
   assert.equal(extractPhoneFromText('hello world'), '');
+});
+
+test('suggestNextAction recommends follow-up on Not Answered and quotations on price inquiry', () => {
+  const lead = createDragItem({ type: 'lead', leadId: 'l1', phone: '9876543210', name: 'Ravi' });
+  assert.equal(suggestNextAction(lead, [{ leadId: 'l1', text: 'WhatsApp Call (Not Answered)' }])?.targetId, 'follow');
+  assert.equal(suggestNextAction(lead, [{ leadId: 'l1', text: 'Customer asked for quotation price' }])?.targetId, 'quotations');
+  assert.equal(suggestNextAction(lead, [{ leadId: 'l1', text: 'Sent UPI QR for payment' }])?.targetId, 'billing');
+  assert.equal(DEFAULT_RECIPES.length >= 3, true);
 });
