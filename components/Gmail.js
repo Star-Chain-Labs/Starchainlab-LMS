@@ -61,7 +61,7 @@ export default function Gmail({crm,openNav,filter}){
  useEffect(()=>{
   if(filter?.composeOpen||filter?.composeTo){
    const nm=filter.composeName||'';
-   setComp({to:filter.composeTo||'',cc:'',bcc:'',subject:nm?`Regarding StarChain Labs — ${nm}`:'',body:`Namaste ${nm||"Sir/Ma'am"},\n\n`});
+   setComp({to:filter.composeTo||'',cc:'',bcc:filter.composeBcc||'',subject:nm?`Regarding StarChain Labs — ${nm}`:'',body:`Namaste ${nm||"Sir/Ma'am"},\n\n`});
   }
  },[filter?.composeKey,filter?.composeOpen,filter?.composeTo,filter?.composeName]);
  useEffect(()=>{

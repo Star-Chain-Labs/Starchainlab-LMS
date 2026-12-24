@@ -129,11 +129,12 @@ export default function Page(){
   if(k==='tree')return LINES.map((ln,idx)=>({value:String(idx),label:`Line ${idx+1}: ${ln}`}));
   return [];
  };
+ const addToDock=batch=>setDockItems(prev=>{const seen=new Set(prev.map(x=>x.leadId||x.phone10));return [...prev,...batch.filter(x=>!seen.has(x.leadId||x.phone10))]});
  const onDropSidebar=(e,k)=>{
   e.preventDefault();clearTimeout(hoverSubRef.current);setDragOver(null);setSubMenu(null);
   const item=readCrmDrag(e);clearCrmDrag();
   if(!item)return;
-  executeDropAction(item,k,{crm,go,openLead,setDropEst,setDropAct:l=>setDropAct({lead:l,follow:''}),setDropOwner,setDropLine,setUndo:showUndo,toast,nextDay:day,role:crm.me?.role||''});
+  executeDropAction(item,k,{crm,go,openLead,addToDock,setDropEst,setDropAct:l=>setDropAct({lead:l,follow:''}),setDropOwner,setDropLine,setUndo:showUndo,toast,nextDay:day,role:crm.me?.role||''});
  };
  const onDropSub=(e,k,val)=>{
   e.preventDefault();e.stopPropagation();clearTimeout(hoverSubRef.current);setDragOver(null);setSubMenu(null);

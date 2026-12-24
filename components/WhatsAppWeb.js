@@ -244,6 +244,11 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
 
  useEffect(()=>{if(filter?.waTab)setTab(filter.waTab)},[filter?.waTab]);
  useEffect(()=>{
+  if(Array.isArray(filter?.waBroadcastMembers)&&filter.waBroadcastMembers.length){
+   setBcModal({name:'',members:filter.waBroadcastMembers,q:''});
+  }
+ },[filter?.waBroadcastKey,filter?.waBroadcastMembers]);
+ useEffect(()=>{
   const p=last10(filter?.waPhone||'');
   if(!p)return;
   const match=chats.find(c=>last10(phoneOf(c.id))===p);

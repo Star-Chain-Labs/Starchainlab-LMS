@@ -419,6 +419,36 @@ export default function Leads({ crm, openLead, go, filter }) {
   return (
     <>
       <PageHead title="Leads" count={crm.leads.length}>
+        {selectedLeads.length > 0 && (
+          <span
+            className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+            draggable
+            style={{ cursor: "grab", borderStyle: "dashed", fontWeight: 600 }}
+            onDragStart={(e) =>
+              startCrmDrag(e, {
+                type: "lead",
+                leadId: selectedLeads[0].id,
+                name: `${selectedLeads.length} Selected Leads`,
+                phone: selectedLeads[0].phone,
+                email: selectedLeads[0].email,
+                items: selectedLeads.map((x) => ({
+                  type: "lead",
+                  leadId: x.id,
+                  name: x.name,
+                  phone: x.phone,
+                  email: x.email,
+                  stage: x.stage,
+                  source: x.source,
+                })),
+              })
+            }
+            onDragEnd={clearCrmDrag}
+            title="Drag selected leads to WhatsApp Web (Broadcast), Gmail, Follow-ups, Trash, or Drop Dock"
+          >
+            <i className="ti ti-grip-vertical" />
+            Drag {selectedLeads.length} Selected
+          </span>
+        )}
         <Btn
           i="phone-call"
           onClick={() => {
