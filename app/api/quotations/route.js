@@ -184,6 +184,14 @@ export const POST = route(async ({ user, body }) => {
     if (emailedTo && !lead.email) leadPatch.email = emailedTo.toLowerCase();
     if (amount > 0) leadPatch.value = amount;
     await db.lead.update({ where: { id: lead.id }, data: leadPatch }).catch(() => {});
+    const { autoAdvanceStage } = await import('@/lib/server/pipeline-auto');
+    await autoAdvanceStage(db, {
+      leadId: lead.id,
+      targetStage: 'Proposal',
+      reason: `Quotation "${title}" sent`,
+      userId: user.id,
+      byName: user.name || user.email || 'Auto Pipeline',
+    }).catch(() => {});
 
     const via = [...new Set([...(qObj.sentVia || []), ...(waSent ? ['WhatsApp'] : []), ...(emailed ? ['Email'] : [])])];
     qObj.status = 'Sent';

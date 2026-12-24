@@ -75,6 +75,16 @@ export const POST = route(async ({ user, params, body, url }) => {
   const sendDoc = doc.status === 'Draft'
     ? await db.document.update({ where: { id: doc.id }, data: { status: 'Sent', u: BigInt(Date.now()) } })
     : doc;
+  if (doc.type === 'Estimate' && doc.leadId) {
+    const { autoAdvanceStage } = await import('@/lib/server/pipeline-auto');
+    await autoAdvanceStage(db, {
+      leadId: doc.leadId,
+      targetStage: 'Proposal',
+      reason: `Estimate #${doc.id} sent`,
+      userId: user.id,
+      byName: user.name || user.email || 'Auto Pipeline',
+    }).catch(() => {});
+  }
 
   const baseUrl = (process.env.APP_URL || '').trim() || url?.origin || '';
   const out = { ok: true };

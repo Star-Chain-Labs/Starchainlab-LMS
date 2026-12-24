@@ -105,6 +105,7 @@ export default function LeadDetail({crm,id,back,go}){
     {callingSt.state==='connected'&&<button type="button" className="btn btn-sm btn-outline-light shadow w-100" style={{gridColumn:'1 / -1',border:'1px solid #16a34a',color:'#15803d'}} onClick={()=>setWaCallOpen(true)}><i className="ti ti-phone-calling me-1"/>WhatsApp Call</button>}
     <button type="button" className="btn btn-sm btn-outline-light shadow w-100" onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>Estimate</button>
     <button type="button" className="btn btn-sm btn-outline-primary shadow-sm w-100" onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-text me-1"/>Send Quote</button>
+    {l.stage!=='Lost'&&<button type="button" className="btn btn-sm btn-outline-danger w-100" style={{gridColumn:'1 / -1',border:'1px solid #fecaca',background:'#fef2f2',color:'#dc2626',fontWeight:600}} onClick={()=>{if(window.confirm(`Mark "${l.name}" as Not Interested (Lost)?`)){crm.moveStage(l.id,'Lost','Marked Not Interested','');crm.updateLead(l.id,{optedOut:true})}}}><i className="ti ti-ban me-1"/>Not Interested</button>}
    </div>
    {msg&&<small className="text-success d-block mt-2">{msg}</small>}
   </div>
