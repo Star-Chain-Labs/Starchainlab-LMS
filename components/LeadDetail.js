@@ -5,7 +5,7 @@ import {crmCache} from '../lib/waCache';
 import {downloadQuotationPdf} from '../lib/quotation-pdf';
 import {STAGES,isOpen,inr,last10,LINES,USE_API,toDialogue,fmtFollow} from '../lib/store';
 import {usePagination} from '../lib/hooks';
-import {Badge,Empty,Avatar,PageHead,Btn,Modal,Field,PaginationBar,fmtPhone} from './ui';
+import {Badge,DataTable,Tr,Td,Empty,Avatar,PageHead,Btn,Modal,Field,PaginationBar,fmtPhone} from './ui';
 import {StageModal,ActModal,EstimateModal} from './Modals';
 import {LeadForm} from './Leads';
 import DocPreview from './DocPreview';
@@ -138,70 +138,89 @@ export default function LeadDetail({crm,id,back,go}){
     </div>
 
     {(payTab === 'all' || payTab === 'docs') && (
-     <div className="mb-3">
+     <div className="mb-4">
       {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Estimates &amp; Invoices ({docs.length})</h6>}
       {docs.length ? (
-       <ul className="tl">
-        {docs.map(d => (
-         <li key={d.id} className="justify-content-between align-items-center">
-          <div><Badge s={d.type} /> <b className="ms-2">{inr(d.amount)}</b><small className="text-muted d-block mt-1">{new Date(d.at).toLocaleString('en-IN')}</small></div>
-          <div className="d-flex align-items-center gap-2">
-           <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={() => setPrv(d)} title="View PDF">
-            <i className="ti ti-file-type-pdf text-danger" />PDF
-           </button>
-           <Badge s={d.status} />
-          </div>
-         </li>
-        ))}
-       </ul>
+       <div className="border rounded overflow-hidden">
+        <DataTable head={['Type', 'Amount', 'Date & Time', 'Status', 'PDF']}>
+         {docs.map(d => (
+          <Tr key={d.id}>
+           <Td><Badge s={d.type} /></Td>
+           <Td><b>{inr(d.amount)}</b></Td>
+           <Td className="text-muted text-nowrap">{new Date(d.at).toLocaleString('en-IN')}</Td>
+           <Td><Badge s={d.status} /></Td>
+           <Td>
+            <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={() => setPrv(d)} title="View PDF">
+             <i className="ti ti-file-type-pdf text-danger" />PDF
+            </button>
+           </Td>
+          </Tr>
+         ))}
+        </DataTable>
+       </div>
       ) : <div className="text-muted small py-2">No estimates or invoices yet.</div>}
      </div>
     )}
 
     {(payTab === 'all' || payTab === 'quots') && (
-     <div className="mb-3">
+     <div className="mb-4">
       {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Quotations ({leadQuots.length})</h6>}
       {leadQuots.length ? (
-       <ul className="tl">
-        {leadQuots.map(qt => (
-         <li key={qt.id} className="justify-content-between align-items-center flex-wrap gap-2">
-          <div>
-           <b>{qt.title}</b>{qt.amount > 0 && <span className="ms-2 text-primary fw-semibold">{inr(qt.amount)}</span>}
-           <small className="text-muted d-block mt-1">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString('en-IN')}{Array.isArray(qt.sentVia) && qt.sentVia.length ? ` · ${qt.sentVia.join(', ')}` : ''}</small>
-          </div>
-          <div className="d-flex align-items-center gap-2">
-           <button type="button" className="btn btn-sm btn-outline-success" onClick={() => setSendQt(qt)} title="Send via Gmail & WhatsApp"><i className="ti ti-send me-1" />Send</button>
-           <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: l.name, html: qt.html, plainText: qt.plainText })} title="Download Quotation PDF"><i className="ti ti-download" /></button>
-           <Badge s={qt.status} />
-          </div>
-         </li>
-        ))}
-       </ul>
+       <div className="border rounded overflow-hidden">
+        <DataTable head={['Title', 'Amount', 'Date & Time', 'Sent Via', 'Status', 'Action']}>
+         {leadQuots.map(qt => (
+          <Tr key={qt.id}>
+           <Td className="fw-semibold">{qt.title}</Td>
+           <Td>{qt.amount > 0 ? <b className="text-primary">{inr(qt.amount)}</b> : '-'}</Td>
+           <Td className="text-muted text-nowrap">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString('en-IN')}</Td>
+           <Td>{Array.isArray(qt.sentVia) && qt.sentVia.length ? qt.sentVia.join(', ') : '-'}</Td>
+           <Td><Badge s={qt.status} /></Td>
+           <Td>
+            <div className="d-inline-flex align-items-center gap-1">
+             <button type="button" className="btn btn-sm" style={{ border: '1px solid #86efac', background: '#f0fdf4', color: '#15803d', fontWeight: 500 }} onClick={() => setSendQt(qt)} title="Send via Gmail & WhatsApp">
+              <i className="ti ti-send me-1" />Send
+             </button>
+             <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: l.name, html: qt.html, plainText: qt.plainText })} title="Download Quotation PDF">
+              <i className="ti ti-download" />
+             </button>
+            </div>
+           </Td>
+          </Tr>
+         ))}
+        </DataTable>
+       </div>
       ) : <div className="text-muted small py-2">No quotations sent yet.</div>}
      </div>
     )}
 
     {(payTab === 'all' || payTab === 'pays') && (
-     <div className="mb-3">
+     <div className="mb-4">
       {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payments Received ({pays.length})</h6>}
       {pays.length ? (
-       <ul className="tl">
-        {pays.map(p => {
-         const doc = docs.find(d => d.id === p.documentId);
-         const utr = p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || '';
-         const req = (utr && leadReqs.find(r => r.utr === utr)) || null;
-         return (
-          <li key={p.id} className="justify-content-between align-items-start flex-wrap gap-2">
-           <div>
-            <b className="text-success">{inr(p.amount)}</b> <span className="badge badge-soft-info ms-1">{p.method}</span>
-            {utr && <button type="button" className="btn btn-link btn-sm p-0 ms-2 fw-semibold text-primary text-decoration-underline" onClick={() => setPayDetail({ lead: l, req, lp0: p, status: 'Approved', utr, amount: p.amount })}>UTR: {utr}</button>}
-            <div className="fs-12 text-muted"><b>For:</b> {doc ? `${doc.type} (${doc.id})` : `Doc ${p.documentId}`}</div>
-            <small className="text-muted d-block"><b>When:</b> {new Date(p.at).toLocaleString('en-IN')}{p.byName ? ` · Recorded by ${p.byName}` : ''}</small>
-           </div>
-          </li>
-         );
-        })}
-       </ul>
+       <div className="border rounded overflow-hidden">
+        <DataTable head={['Amount', 'Method', 'UTR No.', 'For', 'Date & Time']}>
+         {pays.map(p => {
+          const doc = docs.find(d => d.id === p.documentId);
+          const utr = p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || '';
+          const req = (utr && leadReqs.find(r => r.utr === utr)) || null;
+          return (
+           <Tr key={p.id} onClick={() => setPayDetail({ lead: l, req, lp0: p, status: 'Approved', utr, amount: p.amount })}>
+            <Td><b className="text-success">{inr(p.amount)}</b></Td>
+            <Td><span className="badge badge-soft-info">{p.method}</span></Td>
+            <Td>
+             {utr ? (
+              <button type="button" className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline" onClick={(e) => { e.stopPropagation(); setPayDetail({ lead: l, req, lp0: p, status: 'Approved', utr, amount: p.amount }); }}>
+               {utr}
+              </button>
+             ) : '-'}
+            </Td>
+            <Td className="text-muted">{doc ? `${doc.type} (${doc.id})` : `Doc ${p.documentId}`}</Td>
+            <Td className="text-muted text-nowrap">{new Date(p.at).toLocaleString('en-IN')}</Td>
+           </Tr>
+          );
+         })}
+        </DataTable>
+       </div>
       ) : <div className="text-muted small py-2">No payments recorded yet.</div>}
      </div>
     )}
