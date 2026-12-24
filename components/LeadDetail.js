@@ -20,7 +20,7 @@ export default function LeadDetail({crm,id,back,go}){
  useEffect(()=>{loadCalls();const t=setTimeout(loadCalls,1500);return()=>clearTimeout(t)},[id,l?.follow]);
  if(!l)return <div className="card"><Empty t="Lead not found."><button className="btn btn-primary" onClick={back}>Back</button></Empty></div>;
  const tl=crm.acts.filter(a=>a.leadId===id).sort((a,b)=>a.at<b.at?1:-1),docs=(crm.inv||[]).filter(d=>d.leadId===id).sort((a,b)=>a.at<b.at?1:-1),pays=(crm.payments||[]).filter(p=>p.leadId===id).sort((a,b)=>a.at<b.at?1:-1),byAct=new Map(calls.map(c=>[c.actId,c]));
- const tlPg=usePagination(tl,8),callsPg=usePagination(calls,6);
+ const tlPg=usePagination(tl,10),callsPg=usePagination(calls,6);
  const [tlManualSize,setTlManualSize]=useState(false);
  const {data:qData,refetch:refetchQuots}=useQuery({queryKey:['leadQuotations',id],queryFn:()=>crm.api('/quotations?leadId='+encodeURIComponent(id))},crmCache);
  const leadQuots=Array.isArray(qData?.quotations)?qData.quotations:[];
@@ -31,7 +31,7 @@ export default function LeadDetail({crm,id,back,go}){
   ...pays.filter(p=>{const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return !u||!leadReqs.some(r=>r.utr===u)}).map(p=>({key:'pay-'+p.id,at:new Date(p.at||0).getTime(),amount:Number(p.amount)||0,status:'Approved',utr:p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'',req:null,lp0:p})),
  ].sort((a,b)=>(b.at||0)-(a.at||0));
  useEffect(()=>{
-  if(!tlManualSize)tlPg.setPageSize(Math.min(18,8+Math.max(0,leadPayList.length-1)));
+  if(!tlManualSize)tlPg.setPageSize(Math.min(20,10+Math.max(0,leadPayList.length-1)));
  },[leadPayList.length,tlManualSize]);
  return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
  <div className="crm-two"><div style={{display:'flex',flexDirection:'column',gap:16,height:'100%'}}><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">

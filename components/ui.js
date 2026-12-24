@@ -187,7 +187,7 @@ export function PaginationBar({page,totalPages,total,pageSize,onPage,onPageSize}
  return <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 py-2 border-top" style={{background:'#f8fafc'}}>
   <small className="text-muted">Showing <b>{start}</b>–<b>{end}</b> of <b>{total}</b></small>
   <div className="d-flex align-items-center gap-2">
-   {onPageSize&&<select className="form-select form-select-sm w-auto" aria-label="Rows per page" value={pageSize} onChange={e=>onPageSize(+e.target.value)}>{[10,20,50,100].map(n=><option key={n} value={n}>{n} / page</option>)}</select>}
+   {onPageSize&&<select className="form-select form-select-sm w-auto" aria-label="Rows per page" value={pageSize} onChange={e=>onPageSize(+e.target.value)}>{[...new Set([10,20,50,100,pageSize].filter(Boolean))].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n} / page</option>)}</select>}
    {totalPages>1&&<div className="btn-group btn-group-sm">
     <button type="button" className="btn btn-outline-light" disabled={page<=1} onClick={()=>onPage(page-1)}>Prev</button>
     <span className="btn btn-outline-light disabled">{page} / {totalPages}</span>
