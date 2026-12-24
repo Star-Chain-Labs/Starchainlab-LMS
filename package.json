@@ -11,7 +11,7 @@
     "ws": "node server/voicebot-ws.mjs",
     "calling": "node server/calling-service.mjs",
     "lint": "eslint components/ app/ lib/",
-    "test": "eslint components/ app/ lib/ && node --test tests/whatsapp.test.mjs tests/calls.test.mjs tests/meta-sheet.test.mjs",
+    "test": "eslint components/ app/ lib/ && node --test tests/imports.test.mjs tests/whatsapp.test.mjs tests/calls.test.mjs tests/meta-sheet.test.mjs",
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma db push",

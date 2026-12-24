@@ -295,3 +295,51 @@ export function SearchableLeadSelect({leads,value,onChange}){
   </div>
  );
 }
+
+export function DynamicSelect({value,onChange,options=[],placeholder='Select…',searchable=false}){
+ const [open,setOpen]=useState(false);
+ const [search,setSearch]=useState('');
+ const [pos,setPos]=useState(null);
+ const wrapRef=useRef(null);
+ const menuRef=useRef(null);
+ const inputRef=useRef(null);
+ const norm=(options||[]).map(o=>typeof o==='string'?{value:o,label:o}:{value:o.value,label:o.label??String(o.value)});
+ const selected=norm.find(o=>o.value===value);
+ useEffect(()=>{
+  if(!open)return;
+  const upd=()=>{const r=wrapRef.current?.getBoundingClientRect();if(r)setPos(computeDropdownPos(r,Math.max(180,r.width),260))};
+  upd();
+  if(searchable)setTimeout(()=>inputRef.current?.focus(),20);
+  const onDoc=e=>{if(!wrapRef.current?.contains(e.target)&&!menuRef.current?.contains(e.target))setOpen(false)};
+  const onKey=e=>{if(e.key==='Escape')setOpen(false)};
+  document.addEventListener('mousedown',onDoc);
+  document.addEventListener('keydown',onKey);
+  window.addEventListener('resize',upd);
+  window.addEventListener('scroll',upd,true);
+  return()=>{document.removeEventListener('mousedown',onDoc);document.removeEventListener('keydown',onKey);window.removeEventListener('resize',upd);window.removeEventListener('scroll',upd,true)};
+ },[open,searchable]);
+ const q=search.trim().toLowerCase();
+ const list=q?norm.filter(o=>String(o.label).toLowerCase().includes(q)):norm;
+ const menu=open&&pos?(
+  <div ref={menuRef} style={{position:'fixed',left:pos.left,...(pos.top!=null?{top:pos.top}:{bottom:pos.bottom}),width:pos.width,zIndex:10060,background:'#fff',border:'1px solid #cbd5e1',borderRadius:8,boxShadow:'0 12px 32px rgba(15,23,42,0.18)',overflow:'hidden'}}>
+   {searchable&&<div className="p-2 border-bottom bg-light"><input ref={inputRef} type="search" className="form-control form-control-sm" placeholder="Search…" value={search} onChange={e=>setSearch(e.target.value)}/></div>}
+   <div style={{maxHeight:pos.maxHeight-(searchable?44:0),overflowY:'auto',padding:4}}>
+    {list.length?list.map(o=>{const act=o.value===value;return(
+     <button key={String(o.value)} type="button" className="w-100 text-start border-0 rounded px-2 py-1 d-flex align-items-center justify-content-between gap-2" style={{fontSize:13,background:act?'#eff6ff':'transparent',color:act?'#1d4ed8':'#0f172a',fontWeight:act?600:400,cursor:'pointer'}} onClick={()=>{onChange(o.value);setOpen(false);setSearch('')}}>
+      <span className="text-truncate">{o.label}</span>
+      {act&&<i className="ti ti-check flex-shrink-0"/>}
+     </button>
+    )}):<div className="text-muted text-center py-2" style={{fontSize:12}}>No options</div>}
+   </div>
+  </div>
+ ):null;
+ return(
+  <div ref={wrapRef} className="position-relative">
+   <button type="button" className="form-control form-control-sm d-flex align-items-center justify-content-between text-start bg-white" style={{minHeight:32,cursor:'pointer'}} onClick={()=>setOpen(o=>!o)}>
+    <span className={`text-truncate ${selected&&selected.value!==''?'fw-medium text-dark':'text-muted'}`}>{selected?selected.label:placeholder}</span>
+    <i className={`ti ti-chevron-${open?'up':'down'} text-muted ms-2 flex-shrink-0`}/>
+   </button>
+   {menu&&(typeof document!=='undefined'?createPortal(menu,document.body):menu)}
+  </div>
+ );
+}
