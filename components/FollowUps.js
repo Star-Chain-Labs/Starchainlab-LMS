@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { STAGES, OWNERS, isOpen, day, followDay, fmtFollow, inr, last10 } from '../lib/store';
 import { useDebounce, usePagination } from '../lib/hooks';
-import { Empty, PageHead, Avatar, Badge, Lnk, DataTable, Tr, Td, PaginationBar, RowContextMenu, DynamicSelect, fmtPhone } from './ui';
+import { Empty, PageHead, Avatar, Badge, Lnk, Search, DataTable, Tr, Td, PaginationBar, RowContextMenu, DynamicSelect, fmtPhone } from './ui';
 import { ActModal } from './Modals';
 import WhatsAppIcon from './WhatsAppIcon';
 
@@ -81,12 +81,14 @@ export default function FollowUps({ crm, openLead }) {
     window.dispatchEvent(new CustomEvent('crm-open-wa', { detail: { phone: l.phone, name: l.name } }));
   };
 
+  const hasFilters = !!(q || ownerFlt || stageFlt || tab !== 'all' || sortBy !== 'date_asc');
+
   return (
     <>
       <PageHead title="Follow-ups" count={filtered.length} />
 
       <div className="card mb-0 border shadow-sm">
-        <div className="card-header bg-white border-bottom p-3">
+        <div className="card-header bg-white border-bottom p-3" style={{ background: '#f8fafc' }}>
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <div className="d-flex flex-wrap gap-2">
               {[
@@ -100,34 +102,42 @@ export default function FollowUps({ crm, openLead }) {
                   type="button"
                   onClick={() => setTab(k)}
                   className={`btn btn-sm d-inline-flex align-items-center gap-2 ${tab === k ? `btn-${tone}` : 'btn-outline-light text-dark border'}`}
+                  style={{ borderRadius: 8, padding: '6px 12px', fontWeight: 600 }}
                 >
                   <span>{lbl}</span>
                   <span className={`badge ${tab === k ? 'bg-white text-dark' : `badge-soft-${tone}`}`}>{cnt}</span>
                 </button>
               ))}
             </div>
+            {hasFilters && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-light text-muted border"
+                onClick={() => { setTab('all'); setQ(''); setOwnerFlt(''); setStageFlt(''); setSortBy('date_asc'); }}
+              >
+                <i className="ti ti-refresh me-1" />Reset filters
+              </button>
+            )}
           </div>
 
-          <div className="row g-2 align-items-center">
-            <div className="col-12 col-md-4">
-              <div className="input-group input-group-sm">
-                <span className="input-group-text bg-white"><i className="ti ti-search text-muted" /></span>
-                <input
-                  type="search"
-                  className="form-control"
-                  placeholder="Search lead, phone, owner…"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-              </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: 10,
+              alignItems: 'center',
+            }}
+          >
+            <div style={{ gridColumn: 'span 1', minWidth: 0 }}>
+              <Search value={q} onChange={(e) => setQ(e.target.value)} ph="Search lead, phone, owner…" />
             </div>
-            <div className="col-6 col-md-3">
-              <DynamicSelect value={ownerFlt} onChange={setOwnerFlt} options={ownerOpts} placeholder="All owners" />
+            <div style={{ minWidth: 0 }}>
+              <DynamicSelect value={ownerFlt} onChange={setOwnerFlt} options={ownerOpts} placeholder="All owners" searchable />
             </div>
-            <div className="col-6 col-md-2">
+            <div style={{ minWidth: 0 }}>
               <DynamicSelect value={stageFlt} onChange={setStageFlt} options={stageOpts} placeholder="All stages" />
             </div>
-            <div className="col-12 col-md-3">
+            <div style={{ minWidth: 0 }}>
               <DynamicSelect value={sortBy} onChange={setSortBy} options={sortOpts} placeholder="Sort by" />
             </div>
           </div>

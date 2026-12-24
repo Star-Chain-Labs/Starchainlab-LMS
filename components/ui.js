@@ -335,7 +335,7 @@ export function DynamicSelect({value,onChange,options=[],placeholder='Select…'
  ):null;
  return(
   <div ref={wrapRef} className="position-relative">
-   <button type="button" className="form-control form-control-sm d-flex align-items-center justify-content-between text-start bg-white" style={{minHeight:32,cursor:'pointer'}} onClick={()=>setOpen(o=>!o)}>
+   <button type="button" className="form-control d-flex align-items-center justify-content-between text-start bg-white" style={{minHeight:38,height:38,cursor:'pointer'}} onClick={()=>setOpen(o=>!o)}>
     <span className={`text-truncate ${selected&&selected.value!==''?'fw-medium text-dark':'text-muted'}`}>{selected?selected.label:placeholder}</span>
     <i className={`ti ti-chevron-${open?'up':'down'} text-muted ms-2 flex-shrink-0`}/>
    </button>
