@@ -67,18 +67,22 @@ export const POST = route(async ({ user, body }) => {
   });
 
   const whenLabel = fmtMeetDateTime(date, time);
+  const clientName = name || 'Sir/Ma\'am';
   const waText = [
-    `Namaste ${name || 'Sir/Ma\'am'}!`,
+    `Hello ${clientName},`,
     '',
-    `Aapki Google Meet schedule ho gayi hai:`,
+    `Your Google Meet with *StarChain Labs* has been scheduled. Please find the details below:`,
+    '',
     `📌 *Topic:* ${title}`,
-    `🗓️ *Date & Time:* ${whenLabel} IST`,
+    `🗓️ *Date & Time:* ${whenLabel} IST (${durationMin} min)`,
     `🔗 *Join Link:* ${meet.meetLink}`,
-    note ? `📝 *Note:* ${note}` : '',
+    ...(note ? [`📝 *Agenda:* ${note}`] : []),
     '',
-    `Time par link par click karke join kar lijiyega. Dhanyavaad!`,
-    `— StarChain Labs`,
-  ].filter(Boolean).join('\n');
+    `Please click the link above at the scheduled time to join. We look forward to speaking with you.`,
+    '',
+    `Best regards,`,
+    `*StarChain Labs*`,
+  ].join('\n');
 
   let waSent = false;
   let waError = '';
@@ -102,7 +106,7 @@ export const POST = route(async ({ user, body }) => {
       const html = `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
           <h2 style="margin:0 0 8px;color:#0f172a;">Google Meet Invitation</h2>
-          <p style="color:#475569;margin:0 0 16px;">Namaste ${name || 'Sir/Ma\'am'}, aapki meeting schedule kar di gayi hai.</p>
+          <p style="color:#475569;margin:0 0 16px;">Hello ${clientName}, your Google Meet with StarChain Labs has been scheduled. Please find the meeting details below:</p>
           <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;margin-bottom:16px;">
             <div><strong>Topic:</strong> ${title}</div>
             <div style="margin-top:6px;"><strong>Date &amp; Time:</strong> ${whenLabel} IST (${durationMin} min)</div>
@@ -114,8 +118,8 @@ export const POST = route(async ({ user, body }) => {
       `;
       await sendMail(user.id, {
         to: email,
-        subject: `Google Meet Invite: ${title} (${whenLabel})`,
-        body: `Namaste ${name || 'Sir/Ma\'am'},\n\nTopic: ${title}\nDate & Time: ${whenLabel} IST\nJoin Link: ${meet.meetLink}\n\n— StarChain Labs`,
+        subject: `Google Meet Invitation: ${title} (${whenLabel} IST)`,
+        body: `Hello ${clientName},\n\nYour Google Meet with StarChain Labs has been scheduled.\n\nTopic: ${title}\nDate & Time: ${whenLabel} IST (${durationMin} min)\nJoin Link: ${meet.meetLink}${note ? `\nAgenda: ${note}` : ''}\n\nPlease click the link above at the scheduled time to join.\n\nBest regards,\nStarChain Labs`,
         html,
       });
       emailed = true;
