@@ -6,7 +6,7 @@ import { inr } from '../lib/store';
 import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
 import { usePagination } from '../lib/hooks';
-import { DataTable, Tr, Td, Lnk, Empty, PaginationBar, Btn } from './ui';
+import { DataTable, Tr, Td, Lnk, Empty, PaginationBar, Btn, RowContextMenu } from './ui';
 import PaymentDetailModal from './PaymentDetailModal';
 
 export default function PaymentVerifications({ crm, openLead, leadId = '', compact = false }) {
@@ -18,6 +18,7 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
   }, crmCache);
   const requests = Array.isArray(data?.requests) ? data.requests : [];
   const [viewReq, setViewReq] = useState(null);
+  const [ctxMenu, setCtxMenu] = useState(null);
   const [busyId, setBusyId] = useState('');
   const pg = usePagination(requests, compact ? 5 : 15);
 
@@ -71,7 +72,24 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
                 {pg.pagedItems.map((r) => {
                   const s = r.scan || {};
                   return (
-                    <Tr key={r.id}>
+                    <Tr
+                      key={r.id}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setCtxMenu({
+                          x: e.clientX,
+                          y: e.clientY,
+                          items: [
+                            { icon: 'photo', label: 'View Screenshot & Details', onClick: () => setViewReq(r) },
+                            ...(openLead && r.leadId ? [{ icon: 'user', label: 'Open Lead Detail', onClick: () => openLead(r.leadId) }] : []),
+                            ...(r.status === 'Pending' && isAdmin ? [
+                              { icon: 'check', label: 'Approve & Send Invoice', onClick: () => act(r, 'approve') },
+                              { icon: 'x', label: 'Reject Payment', danger: true, onClick: () => act(r, 'reject') },
+                            ] : []),
+                          ],
+                        });
+                      }}
+                    >
                       {!leadId && (
                         <Td>
                           <Lnk onClick={() => openLead?.(r.leadId)}>{r.lead?.name || r.payerName || '?'}</Lnk>
@@ -131,6 +149,7 @@ export default function PaymentVerifications({ crm, openLead, leadId = '', compa
         </div>
       </div>
 
+      <RowContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
       <PaymentDetailModal
         detail={viewReq ? { lead: viewReq.lead, req: viewReq, status: viewReq.status, utr: viewReq.utr, amount: viewReq.amount } : null}
         onClose={() => setViewReq(null)}

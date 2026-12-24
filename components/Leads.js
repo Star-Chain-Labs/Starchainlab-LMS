@@ -24,6 +24,7 @@ import {
   Td,
   PaginationBar,
   PhoneInput,
+  RowContextMenu,
   fmtPhone,
 } from "./ui";
 import { AutoCallModal, EstimateModal, LeadImportModal } from "./Modals";
@@ -187,6 +188,7 @@ export default function Leads({ crm, openLead, go, filter }) {
     [payDetail, setPayDetail] = useState(null),
     [payHistory, setPayHistory] = useState(null),
     [quotHistory, setQuotHistory] = useState(null),
+    [ctxMenu, setCtxMenu] = useState(null),
     [selIds, setSelIds] = useState([]),
     [ac, setAc] = useState(false),
     t = day();
@@ -552,7 +554,25 @@ export default function Leads({ crm, openLead, go, filter }) {
               const hasEst = estLeads.has(l.id);
               const checked = selSet.has(l.id);
               return (
-              <Tr key={l.id} onClick={() => openLead(l.id)}>
+              <Tr
+                key={l.id}
+                onClick={() => openLead(l.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setCtxMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: [
+                      { icon: "eye", label: "Open Lead Detail", onClick: () => openLead(l.id) },
+                      { icon: "edit", label: "Edit Lead", onClick: () => setEd(l) },
+                      { icon: "file-report", label: "Send Estimate", onClick: () => setEst(l) },
+                      { icon: "file-text", label: "Send Quotation", onClick: () => go?.("quotations", { quotLeadId: l.id }) },
+                      { icon: "phone-call", label: "Call Lead", onClick: () => crm.startCall?.(l) },
+                      { icon: "trash", label: "Delete Lead", danger: true, onClick: () => { setDelCode(mkDelCode()); setDelInp(""); setDelL(l); } },
+                    ],
+                  });
+                }}
+              >
                 <Td>
                   <div
                     className="d-flex align-items-center justify-content-center"
@@ -701,10 +721,11 @@ export default function Leads({ crm, openLead, go, filter }) {
                 )}
               </Td>
               <Td>
-                <div className="d-flex align-items-center gap-1 flex-nowrap" onClick={(e) => e.stopPropagation()}>
+                <div className="d-inline-flex align-items-center gap-1 flex-nowrap" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-light shadow px-2"
+                    className="btn btn-sm px-2 d-inline-flex align-items-center justify-content-center"
+                    style={{ height: 30, border: "1px solid #e2e8f0", background: "#fff", color: "#334155", borderRadius: 6 }}
                     onClick={() => setEd(l)}
                     title="Edit Lead"
                     aria-label={`Edit ${l.name}`}
@@ -713,25 +734,28 @@ export default function Leads({ crm, openLead, go, filter }) {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-light shadow px-2 text-nowrap"
+                    className="btn btn-sm px-2 text-nowrap d-inline-flex align-items-center gap-1"
+                    style={{ height: 30, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#0f172a", borderRadius: 6, fontSize: 12, fontWeight: 500 }}
                     onClick={() => setEst(l)}
                     title="Send Estimate"
                   >
-                    <i className="ti ti-file-report me-1" />
+                    <i className="ti ti-file-report text-warning" />
                     Estimate
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-primary px-2 text-nowrap"
+                    className="btn btn-sm px-2 text-nowrap d-inline-flex align-items-center gap-1"
+                    style={{ height: 30, border: "1px solid #bfdbfe", background: "#eff6ff", color: "#1d4ed8", borderRadius: 6, fontSize: 12, fontWeight: 500 }}
                     onClick={() => go?.("quotations", { quotLeadId: l.id })}
                     title="Send Quotation"
                   >
-                    <i className="ti ti-file-text me-1" />
+                    <i className="ti ti-file-text" />
                     Quote
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-danger px-2"
+                    className="btn btn-sm px-2 d-inline-flex align-items-center justify-content-center"
+                    style={{ height: 30, border: "1px solid #fecaca", background: "#fef2f2", color: "#dc2626", borderRadius: 6 }}
                     onClick={() => {
                       setDelCode(mkDelCode());
                       setDelInp("");
@@ -755,6 +779,7 @@ export default function Leads({ crm, openLead, go, filter }) {
           <Empty t="No leads found." />
         </div>
       )}
+      <RowContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
       {nw && <LeadForm crm={crm} onClose={() => setNw(false)} />}
       {ed && <LeadForm crm={crm} lead={ed} onClose={() => setEd(null)} />}
       {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}

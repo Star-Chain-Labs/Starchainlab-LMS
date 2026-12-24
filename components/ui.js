@@ -63,7 +63,47 @@ export function DataTable({head,children,renderCard:customCard}){
   <div className="crm-dt-mobile">{rows.map((r,i)=>renderCard(r,i))}</div>
  </>;
 }
-export const Tr=({children,onClick})=><tr className={'ant-table-row ant-table-row-level-0'+(onClick?' crm-click':'')} onClick={onClick}>{children}</tr>;
+export const Tr=({children,onClick,onContextMenu})=><tr className={'ant-table-row ant-table-row-level-0'+(onClick?' crm-click':'')} onClick={onClick} onContextMenu={onContextMenu}>{children}</tr>;
+export function RowContextMenu({menu,onClose}){
+ useEffect(()=>{
+  if(!menu)return;
+  const close=()=>onClose?.();
+  const onKey=e=>{if(e.key==='Escape')close()};
+  window.addEventListener('click',close);
+  window.addEventListener('scroll',close,true);
+  document.addEventListener('keydown',onKey);
+  return()=>{window.removeEventListener('click',close);window.removeEventListener('scroll',close,true);document.removeEventListener('keydown',onKey)};
+ },[menu,onClose]);
+ if(!menu||!menu.items?.length)return null;
+ const vw=typeof window!=='undefined'?window.innerWidth:1200;
+ const vh=typeof window!=='undefined'?window.innerHeight:800;
+ const left=Math.min(menu.x,Math.max(8,vw-215));
+ const top=Math.min(menu.y,Math.max(8,vh-(menu.items.length*36+16)));
+ const el=(
+  <div
+   className="bg-white border rounded-3 py-1"
+   style={{position:'fixed',left,top,minWidth:195,zIndex:10050,boxShadow:'0 12px 30px rgba(15,23,42,0.18)',borderColor:'#cbd5e1'}}
+   onClick={e=>e.stopPropagation()}
+   onContextMenu={e=>e.preventDefault()}
+  >
+   {menu.items.map((it,idx)=>(
+    <button
+     key={idx}
+     type="button"
+     onClick={()=>{onClose?.();it.onClick?.()}}
+     className={`border-0 bg-transparent px-3 py-2 w-100 ${it.danger?'text-danger':'text-dark'}`}
+     style={{display:'flex',alignItems:'center',gap:8,width:'100%',textAlign:'left',fontSize:13,cursor:'pointer'}}
+     onMouseEnter={e=>{e.currentTarget.style.background=it.danger?'#fef2f2':'#f1f5f9'}}
+     onMouseLeave={e=>{e.currentTarget.style.background='transparent'}}
+    >
+     {it.icon&&<i className={`ti ti-${it.icon}`} style={{fontSize:15}}/>}
+     <span className="fw-medium">{it.label}</span>
+    </button>
+   ))}
+  </div>
+ );
+ return typeof document!=='undefined'?createPortal(el,document.body):el;
+}
 export const Td=({children,wrap,className=''})=><td className={'ant-table-cell '+className} style={wrap?{whiteSpace:'normal',minWidth:220}:undefined}>{children}</td>;
 export const Lnk=({onClick,children})=><a href="#" className="fw-medium" onClick={e=>{e.preventDefault();e.stopPropagation();onClick()}}>{children}</a>;
 const CODES=[...new Set(COUNTRIES.map(c=>c[0]))].sort((a,b)=>b.length-a.length);
