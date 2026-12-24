@@ -7,14 +7,14 @@ import {STAGES,isOpen,inr,last10,LINES,USE_API,toDialogue,fmtFollow} from '../li
 import {usePagination} from '../lib/hooks';
 import {Badge,DataTable,Tr,Td,Empty,Avatar,PageHead,Btn,Modal,Field,PaginationBar,fmtPhone} from './ui';
 import {StageModal,ActModal,EstimateModal} from './Modals';
-import {LeadForm} from './Leads';
+import {LeadForm,DeleteLeadModal} from './Leads';
 import DocPreview from './DocPreview';
 import PaymentVerifications from './PaymentVerifications';
 import PaymentDetailModal from './PaymentDetailModal';
 import {WaCallModal,useCallingStatus} from './WaCalling';
 const IC={chat:['message-circle-2','info'],call:['phone-check','success'],note:['note','warning'],stage:['route','primary'],payment:['cash','success'],email:['mail','info']};
 export default function LeadDetail({crm,id,back,go}){
- const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[payDetail,setPayDetail]=useState(null),[payTab,setPayTab]=useState('all');
+ const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[delOpen,setDelOpen]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[payDetail,setPayDetail]=useState(null),[payTab,setPayTab]=useState('all');
  const {status:callingSt}=useCallingStatus(USE_API);
  const loadCalls=()=>{if(!USE_API||!id)return;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>setCalls(r.calls||[])).catch(()=>{});crm.api('/leads/'+encodeURIComponent(id)).then(r=>setCalRem(r?.calendarReminder||null)).catch(()=>{})};
  useEffect(()=>{loadCalls();const t=setTimeout(loadCalls,1500);return()=>clearTimeout(t)},[id,l?.follow]);
@@ -46,7 +46,7 @@ export default function LeadDetail({crm,id,back,go}){
    <div className="d-flex align-items-center gap-1 flex-shrink-0">
     <a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow" aria-label={`Call ${l.name}`} title="Call"><i className="ti ti-phone-call text-success"/></a>
     <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setEd(true)} title="Edit Lead" aria-label="Edit Lead"><i className="ti ti-edit"/></button>
-    <button type="button" className="btn btn-sm btn-outline-danger" style={{border:'1px solid #fecaca',background:'#fef2f2',color:'#dc2626'}} onClick={async()=>{if(window.confirm(`Move lead "${l.name}" to Trash?`)&&await crm.deleteLead?.(l.id)){back?.()}}} title="Delete Lead" aria-label="Delete Lead"><i className="ti ti-trash"/></button>
+    <button type="button" className="btn btn-sm btn-outline-danger" style={{border:'1px solid #fecaca',background:'#fef2f2',color:'#dc2626'}} onClick={()=>setDelOpen(true)} title="Delete Lead" aria-label="Delete Lead"><i className="ti ti-trash"/></button>
    </div>
   </div>
   <div className="crm-dt-card-rows" style={{padding:'12px 14px',gap:8}}>
@@ -225,6 +225,7 @@ export default function LeadDetail({crm,id,back,go}){
   {view&&<Modal title={`Call Summary — ${l.name}`} onClose={()=>setView(null)}><p className="text-muted fs-13 mb-3">{view.direction} · {Math.floor(view.duration/60)}m {view.duration%60}s · {new Date(view.at).toLocaleString('en-IN')}</p><div className="mb-3"><h6 className="mb-2">Summary</h6>{view.summary?<div className="p-2 rounded border bg-light" style={{whiteSpace:'pre-wrap'}}>{view.summary}</div>:<p className="text-muted mb-0">{view.error||(view.status==='pending'?'Summary is being generated…':'No summary available yet.')}</p>}</div><div><h6 className="mb-2">Transcription</h6>{view.transcript?<div className="p-2 rounded border bg-light" style={{maxHeight:260,overflowY:'auto'}}>{toDialogue(view.transcript).map((d,i)=><div key={i} className="mb-2"><b>{d.who}:</b> <span>{d.text}</span></div>)}</div>:<p className="text-muted mb-0">No transcription available yet.</p>}</div></Modal>}
   {est&&<EstimateModal lead={l} crm={crm} forceNew onClose={()=>{setEst(false);setMsg('Estimate PDF sent & WhatsApp opened.')}}/>}
   {ed&&<LeadForm crm={crm} lead={l} onClose={()=>setEd(false)}/>}
+  {delOpen&&<DeleteLeadModal lead={l} crm={crm} onClose={()=>setDelOpen(false)} onDeleted={()=>back?.()}/>}
   <PaymentDetailModal detail={payDetail} onClose={()=>setPayDetail(null)}/>
   {prv&&<DocPreview doc={prv} lead={l} crm={crm} onClose={()=>setPrv(null)}/>}
   {mv&&mv!==l.stage&&<StageModal lead={l} to={mv} onClose={()=>setMv(null)} onSave={(n,f)=>{crm.moveStage(id,mv,n,f);setMv(null)}}/>}

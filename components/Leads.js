@@ -170,6 +170,61 @@ export function LeadForm({ crm, lead, onClose }) {
     </Modal>
   );
 }
+export function DeleteLeadModal({ lead, crm, onClose, onDeleted }) {
+  const [code] = useState(() => {
+    const ch = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    return Array.from({ length: 8 }, () => ch[Math.floor(Math.random() * ch.length)]).join("");
+  });
+  const [inp, setInp] = useState("");
+  const [bz, setBz] = useState(false);
+  if (!lead) return null;
+  return (
+    <Modal title={`Delete Lead: ${lead.name}`} onClose={() => !bz && onClose?.()}>
+      <p className="text-muted mb-2">Type the 8-character security code below to permanently delete this lead (copy/paste is disabled):</p>
+      <div className="p-2 mb-3 rounded text-center fw-bold fs-18 border bg-light" style={{ letterSpacing: "4px", userSelect: "none", fontFamily: "monospace" }} onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
+        {code}
+      </div>
+      <Field l="Enter security code">
+        <input
+          className="form-control"
+          placeholder="Type 8-character code"
+          value={inp}
+          autoComplete="off"
+          onChange={(e) => setInp(e.target.value)}
+          onPaste={(e) => e.preventDefault()}
+          onCopy={(e) => e.preventDefault()}
+          onCut={(e) => e.preventDefault()}
+          onDrop={(e) => e.preventDefault()}
+          autoFocus
+        />
+      </Field>
+      <div className="d-flex justify-content-end gap-2">
+        <Btn disabled={bz} onClick={onClose}>Cancel</Btn>
+        <button
+          type="button"
+          className="btn btn-danger"
+          disabled={bz || inp !== code}
+          onClick={async () => {
+            setBz(true);
+            try {
+              if (await crm.deleteLead?.(lead.id)) {
+                playSync();
+                toast.success(`Lead "${lead.name}" moved to Trash`);
+                onClose?.();
+                onDeleted?.();
+              }
+            } finally {
+              setBz(false);
+            }
+          }}
+        >
+          <i className="ti ti-trash me-1" />{bz ? "Deleting…" : "Delete Permanently"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export default function Leads({ crm, openLead, go, filter }) {
   const [q, setQ] = useState(""),
     [o, setO] = useState(filter?.owner || ""),
@@ -848,50 +903,7 @@ export default function Leads({ crm, openLead, go, filter }) {
           )}
         </Modal>
       )}
-      {delL && (
-        <Modal title={`Delete Lead: ${delL.name}`} onClose={() => setDelL(null)}>
-          <p className="text-muted mb-2">Type the 8-character security code below to permanently delete this lead (copy/paste is disabled):</p>
-          <div className="p-2 mb-3 rounded text-center fw-bold fs-18 border bg-light" style={{ letterSpacing: "4px", userSelect: "none", fontFamily: "monospace" }} onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>
-            {delCode}
-          </div>
-          <Field l="Enter security code">
-            <input
-              className="form-control"
-              placeholder="Type 8-character code"
-              value={delInp}
-              autoComplete="off"
-              onChange={(e) => setDelInp(e.target.value)}
-              onPaste={(e) => e.preventDefault()}
-              onCopy={(e) => e.preventDefault()}
-              onCut={(e) => e.preventDefault()}
-              onDrop={(e) => e.preventDefault()}
-              autoFocus
-            />
-          </Field>
-          <div className="d-flex justify-content-end gap-2">
-            <Btn disabled={delBz} onClick={() => setDelL(null)}>Cancel</Btn>
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={delBz || delInp !== delCode}
-              onClick={async () => {
-                setDelBz(true);
-                try {
-                  if (await crm.deleteLead?.(delL.id)) {
-                    playSync();
-                    toast.success(`Lead "${delL.name}" moved to Trash`);
-                    setDelL(null);
-                  }
-                } finally {
-                  setDelBz(false);
-                }
-              }}
-            >
-              <i className="ti ti-trash me-1" />{delBz ? "Deleting…" : "Delete Permanently"}
-            </button>
-          </div>
-        </Modal>
-      )}
+      <DeleteLeadModal lead={delL} crm={crm} onClose={() => setDelL(null)} />
     </>
   );
 }
