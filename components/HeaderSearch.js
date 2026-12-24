@@ -19,6 +19,7 @@ const PAGES = [
   ['adreport', 'Ad Report'],
   ['users', 'Team & Numbers'],
   ['integrations', 'Integrations'],
+  ['notifications', 'Notifications'],
   ['trash', 'Trash'],
 ];
 
@@ -150,7 +151,7 @@ export default function HeaderSearch({ crm, openLead, go }) {
       {open && q.trim() && (
         <div className="card crm-search-drop">
           <div className="card-body p-2">
-            {busy && <div className="p-2 text-muted"><small><i className="ti ti-sparkles me-1" />Searching with Gemini AI…</small></div>}
+            {busy && <div className="p-2 text-muted"><small><i className="ti ti-sparkles me-1" />Searching with AI…</small></div>}
             {ai && (
               <div className="p-2 mb-2 rounded bg-light border">
                 <small className="fw-semibold d-block mb-1"><i className="ti ti-sparkles me-1 text-primary" />AI Context Search</small>
@@ -200,7 +201,7 @@ export default function HeaderSearch({ crm, openLead, go }) {
               </div>
             )}
             {!busy && !ai && !leadHits.length && !actHits.length && !pageHits.length && (
-              <p className="text-muted text-center mb-0 p-2"><small>No instant match. Press <b>Enter</b> or click <b>AI</b> for Gemini context search.</small></p>
+              <p className="text-muted text-center mb-0 p-2"><small>No instant match. Press <b>Enter</b> or click <b>AI</b> for AI context search.</small></p>
             )}
           </div>
         </div>
