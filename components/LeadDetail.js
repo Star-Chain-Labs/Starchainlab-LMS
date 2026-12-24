@@ -117,8 +117,8 @@ export default function LeadDetail({crm,id,back,go}){
    <div className="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
     <h5 className="mb-0">Payment Activity</h5>
     <div className="d-flex align-items-center gap-2 flex-wrap">
-     <button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-text me-1"/>Send Quotation</button>
-     <button type="button" className="btn btn-sm btn-outline-secondary" onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>Send Estimate</button>
+     <button type="button" className="btn btn-sm" style={{border:'1px solid #bfdbfe',background:'#eff6ff',color:'#1d4ed8',fontWeight:500}} onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-text me-1"/>Send Quotation</button>
+     <button type="button" className="btn btn-sm" style={{border:'1px solid #cbd5e1',background:'#fff',color:'#0f172a',fontWeight:500}} onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1 text-warning"/>Send Estimate</button>
      <button type="button" className="btn btn-sm btn-primary" onClick={()=>{const inv=docs.find(d=>d.type==='Invoice');if(inv){setPrv(inv);return}const se=docs.find(d=>d.type==='Estimate'&&d.status==='Sent')||docs.find(d=>d.type==='Estimate');if(se){const created=crm.toInvoice?.(se.id);if(created){setPrv(created);return}}setEst(true)}}><i className="ti ti-file-invoice me-1"/>Send Invoice</button>
     </div>
    </div>
@@ -208,7 +208,8 @@ export default function LeadDetail({crm,id,back,go}){
 
     {(payTab === 'all' || payTab === 'verify') && (
      <div>
-      <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} />
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payment Verifications ({leadReqs.length})</h6>}
+      <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} embedded />
      </div>
     )}
    </div>
