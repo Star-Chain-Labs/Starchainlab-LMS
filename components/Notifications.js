@@ -29,6 +29,8 @@ const TABS = [
 ];
 
 const RETENTION_OPTIONS = [
+  { days: 1, label: '1 Day', desc: 'Keep notifications for 1 day' },
+  { days: 3, label: '3 Days', desc: 'Keep notifications for 3 days' },
   { days: 7, label: '7 Days', desc: 'Keep notifications for 7 days' },
   { days: 14, label: '14 Days', desc: 'Keep notifications for 14 days' },
   { days: 30, label: '30 Days (Default)', desc: 'Keep notifications for 30 days' },
