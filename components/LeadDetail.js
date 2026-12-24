@@ -31,7 +31,7 @@ export default function LeadDetail({crm,id,back,go}){
   ...pays.filter(p=>{const u=p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'';return !u||!leadReqs.some(r=>r.utr===u)}).map(p=>({key:'pay-'+p.id,at:new Date(p.at||0).getTime(),amount:Number(p.amount)||0,status:'Approved',utr:p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1]||'',req:null,lp0:p})),
  ].sort((a,b)=>(b.at||0)-(a.at||0));
  return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
- <div className="crm-two"><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
+ <div className="crm-two"><div style={{display:'flex',flexDirection:'column',gap:16}}><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
   <div className="crm-dt-card-head">
    <div style={{display:'flex',alignItems:'center',gap:10,minWidth:0,flex:1}}>
     <Avatar n={l.name}/>
@@ -72,19 +72,19 @@ export default function LeadDetail({crm,id,back,go}){
    </div>
    {msg&&<small className="text-success d-block mt-2">{msg}</small>}
   </div>
- </div>
- <div className="card mt-3 mb-0">
-  <div className="card-header d-flex justify-content-between align-items-center py-2">
+ </div></div>
+ <div className="card mb-0 border shadow-sm" style={{overflow:'hidden'}}>
+  <div className="card-header d-flex justify-content-between align-items-center py-2 px-3" style={{background:'#f8fafc',borderBottom:'1px solid #e2e8f0'}}>
    <h6 className="mb-0 fw-bold">Payments</h6>
    <span className="badge badge-soft-success">{inr(pays.reduce((s,p)=>s+(+p.amount||0),0))}</span>
   </div>
   <div className="card-body p-0">
    {leadPayList.length ? (
-    <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: 12.5 }}>
-     <thead className="table-light">
-      <tr>
-       <th className="px-3 py-2">Payment</th>
-       <th className="px-3 py-2 text-end">Date</th>
+    <table className="table table-sm table-hover align-middle mb-0" style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 12.5 }}>
+     <thead>
+      <tr style={{ background: '#f1f5f9' }}>
+       <th style={{ textAlign: 'left', padding: '8px 14px', borderBottom: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>Payment</th>
+       <th style={{ textAlign: 'right', padding: '8px 14px', borderBottom: '1px solid #cbd5e1', fontWeight: 600, color: '#475569' }}>Date</th>
       </tr>
      </thead>
      <tbody>
@@ -92,13 +92,13 @@ export default function LeadDetail({crm,id,back,go}){
        const stCls = item.status === 'Approved' ? 'success' : item.status === 'Rejected' ? 'danger' : 'warning';
        return (
         <tr key={item.key} style={{ cursor: 'pointer' }} onClick={() => setPayDetail({ lead: l, req: item.req, lp0: item.lp0, status: item.status, utr: item.utr, amount: item.amount })}>
-         <td className="px-3 py-2">
-          <div className="fw-bold text-primary text-decoration-underline">{inr(item.amount)}</div>
+         <td style={{ textAlign: 'left', padding: '10px 14px', borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle' }}>
+          <div className="fw-bold text-primary text-decoration-underline" style={{ fontSize: 13.5 }}>{inr(item.amount)}</div>
           <span className={`badge badge-soft-${stCls} mt-1`}>{item.status}</span>
          </td>
-         <td className="px-3 py-2 text-end text-muted">
-          <div>{item.at ? new Date(item.at).toLocaleDateString('en-IN') : '-'}</div>
-          <small>{item.at ? new Date(item.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}</small>
+         <td style={{ textAlign: 'right', padding: '10px 14px', borderBottom: '1px solid #e2e8f0', verticalAlign: 'middle', color: '#475569' }}>
+          <div className="fw-medium text-dark">{item.at ? new Date(item.at).toLocaleDateString('en-IN') : '-'}</div>
+          <small className="text-muted">{item.at ? new Date(item.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}</small>
          </td>
         </tr>
        );
