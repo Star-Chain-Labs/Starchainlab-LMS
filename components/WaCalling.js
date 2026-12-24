@@ -147,6 +147,9 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
   const wsRef = useRef(null);
   const ctxRef = useRef(null);
   const streamRef = useRef(null);
+  const sourceRef = useRef(null);
+  const procRef = useRef(null);
+  const gainRef = useRef(null);
   const nextPlayAtRef = useRef(0);
 
   mutedRef.current = muted;
@@ -161,6 +164,10 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
     let cancelled = false;
     let audioCtx = null;
     const cleanup = () => {
+      try { procRef.current?.disconnect(); } catch {}
+      try { sourceRef.current?.disconnect(); } catch {}
+      try { gainRef.current?.disconnect(); } catch {}
+      procRef.current = null; sourceRef.current = null; gainRef.current = null;
       try { wsRef.current?.close(); } catch {}
       try { streamRef.current?.getTracks().forEach(t => t.stop()); } catch {}
       try { ctxRef.current?.close(); } catch {}
@@ -229,18 +236,27 @@ export function WaCallModal({ lead, phone, onClose, onEnded }) {
         {
           const source = audioCtx.createMediaStreamSource(micStream);
           const proc = audioCtx.createScriptProcessor(512, 1, 1);
+          const silentGain = audioCtx.createGain();
+          silentGain.gain.value = 0;
+          sourceRef.current = source;
+          procRef.current = proc;
+          gainRef.current = silentGain;
           proc.onaudioprocess = e => {
-            if (mutedRef.current || ws.readyState !== WebSocket.OPEN) return;
+            if (ws.readyState !== WebSocket.OPEN) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
             const input = e.inputBuffer.getChannelData(0);
             const i16 = new Int16Array(input.length);
-            for (let i = 0; i < input.length; i++) {
-              const s = Math.max(-1, Math.min(1, input[i]));
-              i16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+            if (!mutedRef.current) {
+              for (let i = 0; i < input.length; i++) {
+                const s = Math.max(-1, Math.min(1, input[i]));
+                i16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+              }
             }
             ws.send(i16.buffer);
           };
           source.connect(proc);
-          proc.connect(audioCtx.destination);
+          proc.connect(silentGain);
+          silentGain.connect(audioCtx.destination);
         }
       } catch (e) {
         if (!cancelled) {

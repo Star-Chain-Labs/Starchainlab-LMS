@@ -397,11 +397,13 @@ function startUplinkLoop() {
   let nextAt = Date.now();
   const tick = () => {
     if (!engine || !capturePtr || !activeCall) { uplinkTimer = null; return; }
+    const nowMs = Date.now();
+    if (nextAt < nowMs - 100) nextAt = nowMs;
     const frame = uplinkQueue.shift() || new Float32Array(step);
     try { engine.sendAudioData(frame, capturePtr); } catch {}
     activeCall.recorder?.pushAgent(frame);
     nextAt += intervalMs;
-    uplinkTimer = setTimeout(tick, Math.max(1, nextAt - Date.now()));
+    uplinkTimer = setTimeout(tick, Math.max(1, nextAt - nowMs));
   };
   uplinkTimer = setTimeout(tick, 0);
 }
@@ -875,6 +877,7 @@ async function placeCall({ leadId = '', phone }) {
   };
 
   log(`Placing WhatsApp call ${callId} -> ${p10}`);
+  try { engine.updateNetworkMedium(2, 0); } catch {}
   engine.startCall({
     peerJid: peerLid,
     peerPn: targetPnJid,
