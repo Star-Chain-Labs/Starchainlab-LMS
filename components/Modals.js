@@ -543,3 +543,65 @@ export function MeetModal({ lead, phone = '', name = '', email = '', crm, onClos
   </Modal>
  );
 }
+
+export function MergeLeadsModal({ primary, secondary, crm, onClose, onMerged }) {
+ const [keepId, setKeepId] = useState(primary?.id || '');
+ const [bz, setBz] = useState(false);
+ const [err, setErr] = useState('');
+ if (!primary || !secondary) return null;
+ const p = keepId === primary.id ? primary : secondary;
+ const s = keepId === primary.id ? secondary : primary;
+
+ const mergeNow = async () => {
+  setBz(true); setErr('');
+  try {
+   await crm.api('/leads/merge', { method: 'POST', body: { primaryId: p.id, secondaryId: s.id } });
+   toast.success(`Merged "${s.name}" into "${p.name}"`);
+   crm.refresh?.();
+   onMerged?.(p);
+   onClose();
+  } catch (e) {
+   const m = e?.msg || e?.message || 'Merge failed';
+   setErr(m); toast.error(m);
+  }
+  setBz(false);
+ };
+
+ return (
+  <Modal title="Merge Leads Preview" wide onClose={() => !bz && onClose()}>
+   <div className="alert alert-warning py-2 mb-3 fs-13">
+    <i className="ti ti-git-merge me-1" />Choose which lead to <b>Keep (Primary)</b>. All activities, payments, invoices, calls, and WhatsApp history from the other lead will be moved into it, and the duplicate will be removed.
+   </div>
+   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+    {[primary, secondary].map((l) => {
+     const isKeep = keepId === l.id;
+     return (
+      <div
+       key={l.id}
+       className={`p-3 rounded border crm-click ${isKeep ? 'border-primary bg-light' : ''}`}
+       onClick={() => setKeepId(l.id)}
+      >
+       <div className="d-flex justify-content-between align-items-center mb-2">
+        <span className="fw-bold">{l.name}</span>
+        <span className={`badge ${isKeep ? 'badge-soft-success' : 'badge-soft-secondary'}`}>
+         {isKeep ? 'Keep (Primary)' : 'Merge & Remove'}
+        </span>
+       </div>
+       <div className="small text-muted">Phone: <b className="text-dark">{l.phone}</b></div>
+       <div className="small text-muted">Email: <b className="text-dark">{l.email || '-'}</b></div>
+       <div className="small text-muted">Stage: <b className="text-dark">{l.stage}</b> · Owner: <b className="text-dark">{l.owner}</b></div>
+       <div className="small text-muted">Value: <b className="text-dark">₹{Number(l.value || 0).toLocaleString('en-IN')}</b></div>
+      </div>
+     );
+    })}
+   </div>
+   {err && <p className="text-danger fw-medium mt-2 mb-0">{err}</p>}
+   <div className="d-flex justify-content-end gap-2 mt-3">
+    <button type="button" className="btn btn-outline-light shadow" disabled={bz} onClick={onClose}>Cancel</button>
+    <button type="button" className="btn btn-danger" disabled={bz} onClick={mergeNow}>
+     <i className="ti ti-git-merge me-1" />{bz ? 'Merging…' : `Confirm Merge into "${p.name}"`}
+    </button>
+   </div>
+  </Modal>
+ );
+}

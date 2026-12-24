@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
 import {usePathname} from 'next/navigation';
 import {useCRM,USE_API,day,STAGES,OWNERS,LINES} from '../lib/store';
-import {readCrmDrag,startCrmDrag,clearCrmDrag,subscribeDragState,extractPhoneFromText} from '../lib/drag';
+import {readCrmDrag,startCrmDrag,clearCrmDrag,subscribeDragState,extractPhoneFromText,createDragItem} from '../lib/drag';
 import {isTargetValid,executeDropAction,executeSubDropAction} from '../lib/dnd-registry';
 import {toast} from '../lib/toast';
 import {preloadPage,preloadLeadDetail,preloadCorePages} from '../lib/preload';
@@ -38,6 +38,8 @@ const CallBar=dynamic(()=>retry(()=>import('../components/CallBar')),{ssr:false}
 const EstimateModal=dynamic(()=>retry(()=>import('../components/Modals').then(m=>({default:m.EstimateModal}))),{ssr:false});
 const ActModal=dynamic(()=>retry(()=>import('../components/Modals').then(m=>({default:m.ActModal}))),{ssr:false});
 const StageModal=dynamic(()=>retry(()=>import('../components/Modals').then(m=>({default:m.StageModal}))),{ssr:false});
+const DropDock=dynamic(()=>retry(()=>import('../components/DropDock')),{ssr:false});
+const SendToMenu=dynamic(()=>retry(()=>import('../components/SendToMenu')),{ssr:false});
 const NAV=[['dashboard','Dashboard','dashboard'],['leads','Leads','chart-arcs'],/* ['inbox','WhatsApp Inbox','brand-whatsapp'], */['waweb','WhatsApp Web','brand-whatsapp'],['gmail','Gmail','mail'],['pipeline','Pipeline','timeline-event-exclamation'],['follow','Follow-ups','calendar-time'],['calls','Calls','phone-call'],['tree','Number Tree','hierarchy'],['billing','Billing','file-invoice'],['quotations','Quotations','file-report'],['adreport','Ad Report','chart-bar'],['users','Team & Numbers','user-shield'],['integrations','Integrations','settings'],['trash','Trash','trash']];
 const V={dashboard:Dashboard,leads:Leads,pipeline:Pipeline,follow:FollowUps,calls:Calls,tree:NumberTree,billing:Billing,quotations:Quotations,users:TeamNumbers,/* inbox:WhatsApp, */waweb:WhatsAppWeb,gmail:Gmail,adreport:AdReport,integrations:Integrations,trash:Trash};
 const SLUG={dashboard:'dashboard',leads:'leads',/* inbox:'whatsapp-inbox', */waweb:'whatsapp-web',gmail:'gmail',pipeline:'pipeline',follow:'follow-ups',calls:'calls',tree:'number-tree',billing:'billing',quotations:'quotations',adreport:'ad-report',users:'team-numbers',integrations:'integrations',trash:'trash'};
@@ -45,9 +47,24 @@ const BY_SLUG=Object.fromEntries(Object.entries(SLUG).map(([k,v])=>[v,k]));
 const parsePath=p=>{const s=String(p||'/').replace(/^\/+|\/+$/g,'').split('/').filter(Boolean);if(!s.length)return{pg:'dashboard',lid:null};if(s[0]==='leads'&&s[1])return{pg:'leads',lid:s[1]};return{pg:BY_SLUG[s[0]]||'dashboard',lid:null}};
 export default function Page(){
  const path=usePathname(),init=parsePath(path);
- const crm=useCRM(),[pg,setPg]=useState(init.pg),[nav,setNav]=useState(false),[lid,setLid]=useState(init.lid),[flt,setFlt]=useState({}),[sideW,setSideW]=useState(252),[resizing,setResizing]=useState(false),[tip,setTip]=useState(null),[dragOver,setDragOver]=useState(null),[activeDrag,setActiveDrag]=useState(null),[subMenu,setSubMenu]=useState(null),[dropEst,setDropEst]=useState(null),[dropAct,setDropAct]=useState(null),[dropStage,setDropStage]=useState(null),[dropOwner,setDropOwner]=useState(null),[dropLine,setDropLine]=useState(null);
+ const crm=useCRM(),[pg,setPg]=useState(init.pg),[nav,setNav]=useState(false),[lid,setLid]=useState(init.lid),[flt,setFlt]=useState({}),[sideW,setSideW]=useState(252),[resizing,setResizing]=useState(false),[tip,setTip]=useState(null),[dragOver,setDragOver]=useState(null),[activeDrag,setActiveDrag]=useState(null),[subMenu,setSubMenu]=useState(null),[dockItems,setDockItems]=useState([]),[sendToItem,setSendToItem]=useState(null),[dropEst,setDropEst]=useState(null),[dropAct,setDropAct]=useState(null),[dropStage,setDropStage]=useState(null),[dropOwner,setDropOwner]=useState(null),[dropLine,setDropLine]=useState(null);
  const hoverSubRef=useRef(null);
  useEffect(()=>subscribeDragState(d=>{setActiveDrag(d);if(!d){clearTimeout(hoverSubRef.current);setSubMenu(null);setDragOver(null)}}),[]);
+ useEffect(()=>{
+  const onSend=e=>{if(e.detail)setSendToItem(createDragItem(e.detail))};
+  const onKey=e=>{
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+    e.preventDefault();
+    if(lid){
+     const cur=(crm.leads||[]).find(x=>x.id===lid);
+     if(cur)setSendToItem(createDragItem({type:'lead',leadId:cur.id,name:cur.name,phone:cur.phone,email:cur.email,stage:cur.stage,source:cur.source}));
+    }
+   }
+  };
+  window.addEventListener('crm-send-to',onSend);
+  window.addEventListener('keydown',onKey);
+  return()=>{window.removeEventListener('crm-send-to',onSend);window.removeEventListener('keydown',onKey)};
+ },[lid,crm.leads]);
  useEffect(()=>{
   const onStart=e=>{
    if(e.dataTransfer?.types?.includes('application/x-crm-entity'))return;
@@ -140,4 +157,5 @@ export default function Page(){
   <div className="page-wrapper"><div className={'content'+((curPg==='waweb'||curPg==='gmail')&&!lid?' p-0':'')}>
    {crm.offline&&<div className="alert alert-warning d-flex justify-content-between align-items-center gap-2 flex-wrap"><span><i className="ti ti-alert-triangle me-1"/>Unable to connect to the server. Working with local data{crm.pending?` (${crm.pending} change(s) pending sync)`:''}. Will retry automatically.</span><button className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={crm.retry}><i className="ti ti-refresh me-1"/>Retry</button></div>}
    {crm.err&&<div className="alert alert-warning d-flex justify-content-between align-items-center">{crm.err}<button className="btn btn-sm border-0" onClick={()=>crm.setErr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} go={go} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt} initialLeadId={curPg==='quotations'?(flt?.quotLeadId||''):''} onConsumedLead={()=>setFlt({})} openNav={()=>setNav(true)}/>}</div></div></div>{dropEst&&<EstimateModal lead={dropEst} crm={crm} forceNew onClose={()=>setDropEst(null)}/>}{dropAct&&<ActModal leads={crm.leads} lead={dropAct.lead} initialFollow={dropAct.follow||''} onClose={()=>setDropAct(null)} onSave={(...a)=>{crm.logAct(...a);setDropAct(null)}}/>}{dropStage&&<StageModal lead={dropStage.lead} to={dropStage.to} onClose={()=>setDropStage(null)} onSave={(n,f)=>{crm.moveStage(dropStage.lead.id,dropStage.to,n,f);setDropStage(null)}}/>}{dropOwner&&<Modal title={`Assign Owner — ${dropOwner.name}`} onClose={()=>setDropOwner(null)}><Field l="Select Team Member"><select className="form-select" defaultValue={dropOwner.owner||''} onChange={e=>{if(e.target.value){crm.updateLead(dropOwner.id,{owner:e.target.value});toast.success(`Assigned to ${e.target.value}`);setDropOwner(null)}}}>{OWNERS.map(o=><option key={o} value={o}>{o}</option>)}</select></Field></Modal>}{dropLine&&<Modal title={`Assign WhatsApp Line — ${dropLine.name}`} onClose={()=>setDropLine(null)}><Field l="Select Line"><select className="form-select" defaultValue={String(dropLine.line??0)} onChange={e=>{crm.updateLead(dropLine.id,{line:Number(e.target.value)});toast.success('WhatsApp line updated');setDropLine(null)}}>{LINES.map((ln,i)=><option key={i} value={i}>Line {i+1}: {ln}</option>)}</select></Field></Modal>}<CallBar crm={crm} openLead={openLead}/></div>}
+   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} go={go} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt} initialLeadId={curPg==='quotations'?(flt?.quotLeadId||''):''} onConsumedLead={()=>setFlt({})} openNav={()=>setNav(true)}/>}</div></div></div>{dropEst&&<EstimateModal lead={dropEst} crm={crm} forceNew onClose={()=>setDropEst(null)}/>}{dropAct&&<ActModal leads={crm.leads} lead={dropAct.lead} initialFollow={dropAct.follow||''} onClose={()=>setDropAct(null)} onSave={(...a)=>{crm.logAct(...a);setDropAct(null)}}/>}{dropStage&&<StageModal lead={dropStage.lead} to={dropStage.to} onClose={()=>setDropStage(null)} onSave={(n,f)=>{crm.moveStage(dropStage.lead.id,dropStage.to,n,f);setDropStage(null)}}/>}{dropOwner&&<Modal title={`Assign Owner — ${dropOwner.name}`} onClose={()=>setDropOwner(null)}><Field l="Select Team Member"><select className="form-select" defaultValue={dropOwner.owner||''} onChange={e=>{if(e.target.value){crm.updateLead(dropOwner.id,{owner:e.target.value});toast.success(`Assigned to ${e.target.value}`);setDropOwner(null)}}}>{OWNERS.map(o=><option key={o} value={o}>{o}</option>)}</select></Field></Modal>}{dropLine&&<Modal title={`Assign WhatsApp Line — ${dropLine.name}`} onClose={()=>setDropLine(null)}><Field l="Select Line"><select className="form-select" defaultValue={String(dropLine.line??0)} onChange={e=>{crm.updateLead(dropLine.id,{line:Number(e.target.value)});toast.success('WhatsApp line updated');setDropLine(null)}}>{LINES.map((ln,i)=><option key={i} value={i}>Line {i+1}: {ln}</option>)}</select></Field></Modal>} <DropDock crm={crm} items={dockItems} activeDrag={activeDrag} onAddItems={batch=>setDockItems(prev=>{const seen=new Set(prev.map(x=>x.leadId||x.phone10));return [...prev,...batch.filter(x=>!seen.has(x.leadId||x.phone10))]})} onRemoveItem={idx=>setDockItems(prev=>prev.filter((_,i)=>i!==idx))} onClear={()=>setDockItems([])}/>{sendToItem&&<SendToMenu item={sendToItem} role={crm.me?.role||''} onSelect={tid=>executeDropAction(sendToItem,tid,{crm,go,openLead,setDropEst,setDropAct:l=>setDropAct({lead:l,follow:''}),setDropOwner,setDropLine,toast,nextDay:day,role:crm.me?.role||''})} onClose={()=>setSendToItem(null)}/>}
+ <CallBar crm={crm} openLead={openLead}/></div>}

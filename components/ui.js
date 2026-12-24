@@ -63,7 +63,7 @@ export function DataTable({head,children,renderCard:customCard}){
   <div className="crm-dt-mobile">{rows.map((r,i)=>renderCard(r,i))}</div>
  </>;
 }
-export const Tr=({children,onClick,onContextMenu,draggable,onDragStart,onDragEnd})=><tr className={'ant-table-row ant-table-row-level-0'+(onClick?' crm-click':'')} onClick={onClick} onContextMenu={onContextMenu} draggable={draggable} onDragStart={onDragStart} onDragEnd={onDragEnd}>{children}</tr>;
+export const Tr=({children,onClick,onContextMenu,draggable,onDragStart,onDragEnd,onDragOver,onDragLeave,onDrop})=><tr className={'ant-table-row ant-table-row-level-0'+(onClick?' crm-click':'')} onClick={onClick} onContextMenu={onContextMenu} draggable={draggable} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>{children}</tr>;
 export function RowContextMenu({menu,onClose}){
  useEffect(()=>{
   if(!menu)return;

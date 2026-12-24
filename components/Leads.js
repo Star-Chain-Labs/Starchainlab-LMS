@@ -5,7 +5,7 @@ import { crmCache } from "../lib/waCache";
 import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen, followDay, fmtFollow } from "../lib/store";
 import { useDebounce, usePagination } from "../lib/hooks";
 import { preloadLeadDetail } from "../lib/preload";
-import { startCrmDrag, clearCrmDrag } from "../lib/drag";
+import { startCrmDrag, readCrmDrag, clearCrmDrag } from "../lib/drag";
 import { downloadQuotationPdf } from "../lib/quotation-pdf";
 import { toast } from "../lib/toast";
 import PaymentDetailModal from "./PaymentDetailModal";
@@ -28,7 +28,7 @@ import {
   RowContextMenu,
   fmtPhone,
 } from "./ui";
-import { AutoCallModal, EstimateModal, LeadImportModal, MeetModal } from "./Modals";
+import { AutoCallModal, EstimateModal, LeadImportModal, MeetModal, MergeLeadsModal } from "./Modals";
 import { playSync } from "../lib/sound";
 
 const mkDelCode = () => {
@@ -242,6 +242,7 @@ export default function Leads({ crm, openLead, go, filter }) {
     [imp, setImp] = useState(false),
     [est, setEst] = useState(null),
     [meetL, setMeetL] = useState(null),
+    [mergePair, setMergePair] = useState(null),
     [payDetail, setPayDetail] = useState(null),
     [payHistory, setPayHistory] = useState(null),
     [quotHistory, setQuotHistory] = useState(null),
@@ -614,8 +615,40 @@ export default function Leads({ crm, openLead, go, filter }) {
               <Tr
                 key={l.id}
                 draggable
-                onDragStart={(e) => startCrmDrag(e, { leadId: l.id, name: l.name, phone: l.phone, email: l.email, stage: l.stage, source: l.source })}
+                onDragStart={(e) => {
+                  const batch = selIds.includes(l.id) && selIds.length > 1
+                    ? selectedLeads.map((x) => ({ type: "lead", leadId: x.id, name: x.name, phone: x.phone, email: x.email, stage: x.stage, source: x.source }))
+                    : null;
+                  startCrmDrag(e, { type: "lead", leadId: l.id, name: l.name, phone: l.phone, email: l.email, stage: l.stage, source: l.source, items: batch });
+                }}
                 onDragEnd={clearCrmDrag}
+                onDragOver={(e) => { e.preventDefault(); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const files = e.dataTransfer?.files;
+                  if (files && files.length > 0) {
+                    const fn = files[0].name;
+                    if (window.confirm(`Attach file "${fn}" note to "${l.name}"?`)) {
+                      crm.logAct(l.id, "note", `Attached file: ${fn}`, "", l.follow || day(1));
+                      toast.success(`Attached "${fn}" to ${l.name}`);
+                    }
+                    return;
+                  }
+                  const item = readCrmDrag(e);
+                  clearCrmDrag();
+                  if (!item) return;
+                  if (item.type === "member" && crm.isAdmin && item.name) {
+                    if (window.confirm(`Assign "${l.name}" to ${item.name}?`)) {
+                      crm.updateLead(l.id, { owner: item.name });
+                      toast.success(`Assigned "${l.name}" to ${item.name}`);
+                    }
+                    return;
+                  }
+                  if (item.type === "lead" && item.leadId && item.leadId !== l.id) {
+                    const src = crm.leads.find((x) => x.id === item.leadId);
+                    if (src) setMergePair({ primary: l, secondary: src });
+                  }
+                }}
                 onClick={() => openLead(l.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -629,6 +662,7 @@ export default function Leads({ crm, openLead, go, filter }) {
                       { icon: "file-text", label: "Send Quotation", onClick: () => go?.("quotations", { quotLeadId: l.id }) },
                       { icon: "phone-call", label: "Call Lead", onClick: () => crm.startCall?.(l) },
                       { icon: "video", label: "Schedule Google Meet", onClick: () => setMeetL(l) },
+                      { icon: "bolt", label: "Send to… (Ctrl+K)", onClick: () => window.dispatchEvent(new CustomEvent("crm-send-to", { detail: { type: "lead", leadId: l.id, name: l.name, phone: l.phone, email: l.email, stage: l.stage, source: l.source } })) },
                       ...(l.stage !== "Lost" ? [{ icon: "ban", label: "Not Interested", danger: true, onClick: () => { if (window.confirm(`Mark "${l.name}" as Not Interested (Lost)?`)) { crm.moveStage(l.id, "Lost", "Marked Not Interested", ""); crm.updateLead(l.id, { optedOut: true }); } } }] : []),
                       { icon: "trash", label: "Delete Lead", danger: true, onClick: () => { setDelCode(mkDelCode()); setDelInp(""); setDelL(l); } },
                     ],
@@ -823,6 +857,7 @@ export default function Leads({ crm, openLead, go, filter }) {
       {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}
       {est && <EstimateModal lead={est} crm={crm} forceNew onClose={() => setEst(null)} />}
       {meetL && <MeetModal lead={meetL} crm={crm} onClose={() => setMeetL(null)} />}
+      {mergePair && <MergeLeadsModal primary={mergePair.primary} secondary={mergePair.secondary} crm={crm} onClose={() => setMergePair(null)} />}
       {ac && <AutoCallModal leads={selectedLeads} crm={crm} onClose={() => setAc(false)} />}
       <PaymentDetailModal detail={payDetail} onClose={() => setPayDetail(null)} onOpenLead={openLead} />
       {payHistory && (

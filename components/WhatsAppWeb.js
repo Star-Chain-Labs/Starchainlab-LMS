@@ -847,6 +847,7 @@ export default function WhatsAppWeb({crm,filter,openNav,openLead}){
    <button type="button" className="wa-ctx-item" onClick={()=>{togglePin(ctx.chat.id);setCtx(null)}}><PinIcon/>{pins.includes(ctx.chat.id)?'Unpin Chat':'Pin Chat'}</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{toggleUnread(ctx.chat);setCtx(null)}}><UnreadIcon/>{ctx.chat.unread>0?'Mark as read':'Mark as unread'}</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{addToLeads(ctx.chat);setCtx(null)}}><i className="ti ti-user-plus"/>Add to Leads</button>
+   <button type="button" className="wa-ctx-item" onClick={()=>{const ld=findLead(ctx.chat);window.dispatchEvent(new CustomEvent('crm-send-to',{detail:{type:ld?'lead':'contact',leadId:ld?.id||'',name:dispName(ctx.chat,ld),phone:last10(phoneOf(ctx.chat.id)),email:ld?.email||'',stage:ld?.stage||'',source:'WhatsApp'}}));setCtx(null)}}><i className="ti ti-bolt"/>Send to…</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{const p=last10(phoneOf(ctx.chat.id));setGrpModal({step:1,name:'',members:p.length===10?[p]:[],q:'',color:'#2563eb'});setCtx(null)}}><TagIcon/>Add to list / tag</button>
    <button type="button" className="wa-ctx-item" onClick={()=>{callChat(ctx.chat);setCtx(null)}}><i className="ti ti-phone"/>Call & Record</button>
    <button type="button" className="wa-ctx-item text-danger" onClick={()=>{setChatDel(ctx.chat);setCtx(null)}}><i className="ti ti-trash"/>Delete Chat</button>
