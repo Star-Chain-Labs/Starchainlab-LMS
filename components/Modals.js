@@ -37,13 +37,20 @@ export async function sendDocAuto({doc,lead,email,crm,paymentId=''}){
  }
  return {ok:true,to:mail};
 }
-export function EstimateModal({lead,leads,crm,forceNew=false,onClose}){
+export function EstimateModal({lead,leads,crm,onClose}){
  const list=leads||crm?.leads||[];
  const [lid,setLid]=useState(lead?.id||'');
  const cur=lead||list.find(x=>x.id===lid);
- const paidDocIds=new Set((crm?.payments||[]).map(p=>p.documentId).filter(Boolean));
- const editableDoc=(!forceNew&&cur)?(crm?.inv||[]).find(d=>d.leadId===cur.id&&d.type==='Estimate'&&d.status!=='Converted'&&d.status!=='Paid'&&!paidDocIds.has(d.id)):null;
- const [amt,setAmt]=useState(editableDoc?.amount||lead?.value||''),[mail,setMail]=useState(lead?.email||''),[e,setE]=useState(''),[bz,setBz]=useState(false);
+ const getDueInfo=(l)=>{
+  if(!l)return{total:0,paid:0,due:0};
+  const total=Number(l.value)||0;
+  const paid=(crm?.payments||[]).filter(p=>p.leadId===l.id).reduce((s,p)=>s+(Number(p.amount)||0),0);
+  const due=total>0?Math.max(0,total-paid):0;
+  return{total,paid,due};
+ };
+ const initInfo=getDueInfo(lead);
+ const [amt,setAmt]=useState(initInfo.due>0?String(initInfo.due):(lead?.value?String(lead.value):'')),[mail,setMail]=useState(lead?.email||''),[e,setE]=useState(''),[bz,setBz]=useState(false);
+ const dueInfo=getDueInfo(cur);
  const needMail=cur&&!cur.email;
  const go=async()=>{
   if(!cur)return setE('Select a lead');
@@ -51,20 +58,24 @@ export function EstimateModal({lead,leads,crm,forceNew=false,onClose}){
   const m=String(mail||cur.email||'').trim();
   if(!m||!m.includes('@'))return setE('Please enter lead email so Estimate PDF can be sent automatically');
   setBz(true);setE('');
-  const doc=editableDoc
-    ? crm.editDocAmount(editableDoc.id,+amt)
-    : crm.addDoc({leadId:cur.id,type:'Estimate',amount:+amt,status:'Sent'});
+  const doc=crm.addDoc({leadId:cur.id,type:'Estimate',amount:+amt,status:'Sent'});
   if(!doc){setBz(false);return}
   playAdd();
-  try{await sendDocAuto({doc,lead:cur,email:m,crm});toast.success(editableDoc?'Estimate updated & sent':'Estimate created & sent')}catch(x){const msg=x.msg||'Saved, but email failed';crm.setErr?.(msg);toast.error(msg)}
+  try{await sendDocAuto({doc,lead:cur,email:m,crm});toast.success('Estimate created & sent')}catch(x){const msg=x.msg||'Saved, but email failed';crm.setErr?.(msg);toast.error(msg)}
   setBz(false);onClose();
  };
- return <Modal title={cur?(editableDoc?`Edit Estimate — ${cur.name}`:`Create Estimate — ${cur.name}`):'Create Estimate'} onClose={()=>!bz&&onClose()}>
-  {!lead&&<Field l="Lead / Client *"><SearchableLeadSelect leads={list} value={lid} onChange={id=>{setLid(id);const s=list.find(l=>l.id===id);setAmt('');setMail(s?.email||'')}}/></Field>}
-  {editableDoc&&<div className="alert alert-info py-2 mb-3 fs-13"><div><b>Pending unpaid estimate</b> — updating its amount before payment.</div></div>}
+ return <Modal title={cur?`Create Estimate — ${cur.name}`:'Create Estimate'} onClose={()=>!bz&&onClose()}>
+  {!lead&&<Field l="Lead / Client *"><SearchableLeadSelect leads={list} value={lid} onChange={id=>{setLid(id);const s=list.find(l=>l.id===id);const d=getDueInfo(s);setAmt(d.due>0?String(d.due):(s?.value?String(s.value):''));setMail(s?.email||'')}}/></Field>}
+  {cur&&<div className="d-flex align-items-center justify-content-between rounded-2 px-3 py-2 mb-3" style={{background:'#fef2f2',border:'1px solid #fecaca'}}>
+   <div>
+    <div className="fs-11 fw-semibold text-uppercase" style={{color:'#dc2626',letterSpacing:'.03em'}}>Due Amount</div>
+    <div className="fs-12 text-muted">Total: ₹{dueInfo.total.toLocaleString('en-IN')} · Paid: ₹{dueInfo.paid.toLocaleString('en-IN')}</div>
+   </div>
+   <div className="fs-18 fw-bold" style={{color:'#dc2626'}}>₹{dueInfo.due.toLocaleString('en-IN')}</div>
+  </div>}
   <Field l="Estimate Amount (INR) *"><input className="form-control" type="text" inputMode="numeric" value={amt} onChange={x=>setAmt(x.target.value.replace(/[^0-9]/g,''))} onKeyDown={x=>x.key==='Enter'&&go()} placeholder="e.g. 25000" autoFocus={!!lead}/></Field>
   {needMail&&<div className="alert alert-warning py-2 mb-3"><small className="d-block fw-semibold mb-1"><i className="ti ti-alert-triangle me-1"/>Lead email is missing — enter email to auto-save &amp; send PDF:</small><input type="email" className="form-control form-control-sm" placeholder="client@example.com" value={mail} onChange={x=>setMail(x.target.value)}/></div>}
-  {e&&<p className="text-danger fw-medium">{e}</p>}<button data-sound="none" className="btn btn-primary" disabled={bz} onClick={go}>{bz?'Sending Estimate PDF…':(editableDoc?'Update & Send Estimate':'Create & Send Estimate')}</button></Modal>}
+  {e&&<p className="text-danger fw-medium">{e}</p>}<button data-sound="none" className="btn btn-primary" disabled={bz} onClick={go}>{bz?'Sending Estimate PDF…':'Create & Send Estimate'}</button></Modal>}
 export function SendDocModal({doc,lead,crm,onClose,onSent}){
  const [mail,setMail]=useState(lead?.email||''),[e,setE]=useState(''),[bz,setBz]=useState(false);
  const go=async()=>{
