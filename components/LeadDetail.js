@@ -15,7 +15,7 @@ import QuotationSendModal from './QuotationSendModal';
 import {WaCallModal,useCallingStatus} from './WaCalling';
 const IC={chat:['message-circle-2','info'],call:['phone-check','success'],note:['note','warning'],stage:['route','primary'],payment:['cash','success'],email:['mail','info']};
 export default function LeadDetail({crm,id,back,go}){
- const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[sendQt,setSendQt]=useState(null),[payDetail,setPayDetail]=useState(null);
+ const l=crm.leads.find(x=>x.id===id),[mv,setMv]=useState(null),[am,setAm]=useState(null),[msg,setMsg]=useState(''),[est,setEst]=useState(false),[ed,setEd]=useState(false),[prv,setPrv]=useState(null),[calls,setCalls]=useState([]),[calRem,setCalRem]=useState(null),[view,setView]=useState(null),[waCallOpen,setWaCallOpen]=useState(false),[sendQt,setSendQt]=useState(null),[payDetail,setPayDetail]=useState(null),[payTab,setPayTab]=useState('all');
  const {status:callingSt}=useCallingStatus(USE_API);
  const loadCalls=()=>{if(!USE_API||!id)return;crm.api('/calls?leadId='+encodeURIComponent(id)).then(r=>setCalls(r.calls||[])).catch(()=>{});crm.api('/leads/'+encodeURIComponent(id)).then(r=>setCalRem(r?.calendarReminder||null)).catch(()=>{})};
  useEffect(()=>{loadCalls();const t=setTimeout(loadCalls,1500);return()=>clearTimeout(t)},[id,l?.follow]);
@@ -113,10 +113,106 @@ export default function LeadDetail({crm,id,back,go}){
  <div className="d-grid gap-3">
   <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Timeline</h5><span className="badge badge-soft-primary">{tl.length}</span></div><div className="card-body">{tl.length?<><ul className="tl">{tlPg.pagedItems.map(a=>{const c=byAct.get(a.id),ic=IC[a.type]||IC.note;return <li key={a.id}><span className={`avatar avatar-sm rounded-circle bg-soft-${ic[1]} flex-shrink-0`}><span className={'avatar-title text-'+ic[1]}><i className={'ti ti-'+ic[0]}/></span></span><div>{a.text}{(a.rec||c?.rec)&&<> · <a href={a.rec||c.rec} target="_blank" rel="noopener noreferrer">Recording</a></>}{c&&(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<> · <a href="#" onClick={e=>{e.preventDefault();setView(c)}}>{c.summary||c.transcript?'Summary & Transcript':c.status==='pending'?'Processing…':'AI Error'}</a></>}<small className="text-muted d-block">{new Date(a.at).toLocaleString('en-IN')} · {a.by}</small></div></li>})}</ul><PaginationBar page={tlPg.page} totalPages={tlPg.totalPages} total={tlPg.total} pageSize={tlPg.pageSize} onPage={tlPg.setPage} onPageSize={tlPg.setPageSize}/></>:<Empty t="No notes recorded yet."/>}</div></div>
   <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Call Recordings &amp; Summaries</h5><span className="badge badge-soft-primary">{calls.length}</span></div><div className="card-body">{calls.length?<><ul className="tl">{callsPg.pagedItems.map(c=><li key={c.id} className="justify-content-between align-items-center flex-wrap gap-2"><div><b>{c.direction}</b> · {Math.floor(c.duration/60)}m {c.duration%60}s<small className="text-muted d-block">{new Date(c.at).toLocaleString('en-IN')}</small></div><div className="d-flex align-items-center gap-2">{c.rec&&<a className="btn btn-sm btn-outline-light shadow" href={c.rec} target="_blank" rel="noopener noreferrer"><i className="ti ti-phone-call me-1"/>Listen</a>}{(c.summary||c.transcript||(c.hasAudio&&(c.status==='pending'||c.status==='failed')))&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setView(c)}><i className="ti ti-sparkles me-1"/>{c.summary||c.transcript?'Summary':c.status==='pending'?'Processing…':'Error'}</button>}</div></li>)}</ul><PaginationBar page={callsPg.page} totalPages={callsPg.totalPages} total={callsPg.total} pageSize={callsPg.pageSize} onPage={callsPg.setPage} onPageSize={callsPg.setPageSize}/></>:<Empty t="No synced calls yet."/>}</div></div>
-  <div className="card mb-0"><div className="card-header"><h5 className="mb-0">Estimates &amp; Invoices</h5></div><div className="card-body">{docs.length?<ul className="tl">{docs.map(d=><li key={d.id} className="justify-content-between align-items-center"><div><Badge s={d.type}/> <b className="ms-2">{inr(d.amount)}</b><small className="text-muted d-block mt-1">{new Date(d.at).toLocaleString('en-IN')}</small></div><div className="d-flex align-items-center gap-2"><button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center justify-content-center" onClick={()=>setPrv(d)} title="Preview & Send PDF" aria-label="Preview & Send PDF"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button><Badge s={d.status}/></div></li>)}</ul>:<Empty t="No estimates or invoices yet."/>}</div></div>
-  <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Quotations</h5><button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-plus me-1"/>New Quotation</button></div><div className="card-body">{leadQuots.length?<ul className="tl">{leadQuots.map(qt=><li key={qt.id} className="justify-content-between align-items-center flex-wrap gap-2"><div><b>{qt.title}</b>{qt.amount>0&&<span className="ms-2 text-primary fw-semibold">{inr(qt.amount)}</span>}<small className="text-muted d-block mt-1">{new Date(qt.sentAt||qt.updatedAt||qt.createdAt).toLocaleString('en-IN')}{Array.isArray(qt.sentVia)&&qt.sentVia.length?` · ${qt.sentVia.join(', ')}`:''}</small></div><div className="d-flex align-items-center gap-2"><button type="button" className="btn btn-sm btn-outline-success" onClick={()=>setSendQt(qt)} title="Send via Gmail & WhatsApp"><i className="ti ti-send me-1"/>Send</button><button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>downloadQuotationPdf({title:qt.title,amount:qt.amount,leadName:l.name,html:qt.html,plainText:qt.plainText})} title="Download Quotation PDF"><i className="ti ti-download"/></button><Badge s={qt.status}/></div></li>)}</ul>:<Empty t="No quotations sent yet."/>}</div></div>
-  <div className="card mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Payments Received</h5><span className="badge badge-pill badge-soft-success">{inr(pays.reduce((s,p)=>s+(+p.amount||0),0))}</span></div><div className="card-body">{pays.length?<ul className="tl">{pays.map(p=>{const doc=docs.find(d=>d.id===p.documentId);return <li key={p.id} className="justify-content-between align-items-start flex-wrap gap-2"><div><b className="text-success">{inr(p.amount)}</b> <span className="badge badge-soft-info ms-1">{p.method}</span>{p.note&&<div className="fs-13 mt-1"><b>Paid By / ID:</b> {p.note}</div>}<div className="fs-12 text-muted"><b>For:</b> {doc?`${doc.type} (${doc.id})`:`Doc ${p.documentId}`}</div><small className="text-muted d-block"><b>When:</b> {new Date(p.at).toLocaleString('en-IN')}{p.byName?` · Recorded by ${p.byName}`:''}</small></div></li>})}</ul>:<Empty t="No payments recorded yet."/>}</div></div>
-  <PaymentVerifications crm={crm} leadId={l.id} compact/>
+  <div className="card mb-0">
+   <div className="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h5 className="mb-0">Payment Activity</h5>
+    <div className="d-flex align-items-center gap-2 flex-wrap">
+     <button type="button" className="btn btn-sm btn-outline-primary" onClick={()=>go?.('quotations',{quotLeadId:l.id})}><i className="ti ti-file-text me-1"/>Send Quotation</button>
+     <button type="button" className="btn btn-sm btn-outline-secondary" onClick={()=>{setMsg('');setEst(true)}}><i className="ti ti-file-report me-1"/>Send Estimate</button>
+     <button type="button" className="btn btn-sm btn-primary" onClick={()=>{const inv=docs.find(d=>d.type==='Invoice');if(inv){setPrv(inv);return}const se=docs.find(d=>d.type==='Estimate'&&d.status==='Sent')||docs.find(d=>d.type==='Estimate');if(se){const created=crm.toInvoice?.(se.id);if(created){setPrv(created);return}}setEst(true)}}><i className="ti ti-file-invoice me-1"/>Send Invoice</button>
+    </div>
+   </div>
+   <div className="card-body">
+    <div className="d-flex gap-2 flex-wrap mb-3 pb-2 border-bottom">
+     {[
+      ['all', 'All'],
+      ['docs', `Estimates & Invoices (${docs.length})`],
+      ['quots', `Quotations (${leadQuots.length})`],
+      ['pays', `Payments Received (${pays.length})`],
+      ['verify', `Payment Verifications (${leadReqs.length})`],
+     ].map(([k, lbl]) => (
+      <button key={k} type="button" className={`btn btn-sm ${payTab === k ? 'btn-primary' : 'btn-outline-light text-dark shadow-sm'}`} onClick={() => setPayTab(k)}>
+       {lbl}
+      </button>
+     ))}
+    </div>
+
+    {(payTab === 'all' || payTab === 'docs') && (
+     <div className="mb-3">
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Estimates &amp; Invoices ({docs.length})</h6>}
+      {docs.length ? (
+       <ul className="tl">
+        {docs.map(d => (
+         <li key={d.id} className="justify-content-between align-items-center">
+          <div><Badge s={d.type} /> <b className="ms-2">{inr(d.amount)}</b><small className="text-muted d-block mt-1">{new Date(d.at).toLocaleString('en-IN')}</small></div>
+          <div className="d-flex align-items-center gap-2">
+           <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={() => setPrv(d)} title="View PDF">
+            <i className="ti ti-file-type-pdf text-danger" />PDF
+           </button>
+           <Badge s={d.status} />
+          </div>
+         </li>
+        ))}
+       </ul>
+      ) : <div className="text-muted small py-2">No estimates or invoices yet.</div>}
+     </div>
+    )}
+
+    {(payTab === 'all' || payTab === 'quots') && (
+     <div className="mb-3">
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Quotations ({leadQuots.length})</h6>}
+      {leadQuots.length ? (
+       <ul className="tl">
+        {leadQuots.map(qt => (
+         <li key={qt.id} className="justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+           <b>{qt.title}</b>{qt.amount > 0 && <span className="ms-2 text-primary fw-semibold">{inr(qt.amount)}</span>}
+           <small className="text-muted d-block mt-1">{new Date(qt.sentAt || qt.updatedAt || qt.createdAt).toLocaleString('en-IN')}{Array.isArray(qt.sentVia) && qt.sentVia.length ? ` · ${qt.sentVia.join(', ')}` : ''}</small>
+          </div>
+          <div className="d-flex align-items-center gap-2">
+           <button type="button" className="btn btn-sm btn-outline-success" onClick={() => setSendQt(qt)} title="Send via Gmail & WhatsApp"><i className="ti ti-send me-1" />Send</button>
+           <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => downloadQuotationPdf({ title: qt.title, amount: qt.amount, leadName: l.name, html: qt.html, plainText: qt.plainText })} title="Download Quotation PDF"><i className="ti ti-download" /></button>
+           <Badge s={qt.status} />
+          </div>
+         </li>
+        ))}
+       </ul>
+      ) : <div className="text-muted small py-2">No quotations sent yet.</div>}
+     </div>
+    )}
+
+    {(payTab === 'all' || payTab === 'pays') && (
+     <div className="mb-3">
+      {payTab === 'all' && <h6 className="fw-bold text-muted small text-uppercase mb-2">Payments Received ({pays.length})</h6>}
+      {pays.length ? (
+       <ul className="tl">
+        {pays.map(p => {
+         const doc = docs.find(d => d.id === p.documentId);
+         const utr = p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || '';
+         const req = (utr && leadReqs.find(r => r.utr === utr)) || null;
+         return (
+          <li key={p.id} className="justify-content-between align-items-start flex-wrap gap-2">
+           <div>
+            <b className="text-success">{inr(p.amount)}</b> <span className="badge badge-soft-info ms-1">{p.method}</span>
+            {utr && <button type="button" className="btn btn-link btn-sm p-0 ms-2 fw-semibold text-primary text-decoration-underline" onClick={() => setPayDetail({ lead: l, req, lp0: p, status: 'Approved', utr, amount: p.amount })}>UTR: {utr}</button>}
+            <div className="fs-12 text-muted"><b>For:</b> {doc ? `${doc.type} (${doc.id})` : `Doc ${p.documentId}`}</div>
+            <small className="text-muted d-block"><b>When:</b> {new Date(p.at).toLocaleString('en-IN')}{p.byName ? ` · Recorded by ${p.byName}` : ''}</small>
+           </div>
+          </li>
+         );
+        })}
+       </ul>
+      ) : <div className="text-muted small py-2">No payments recorded yet.</div>}
+     </div>
+    )}
+
+    {(payTab === 'all' || payTab === 'verify') && (
+     <div>
+      <PaymentVerifications crm={crm} leadId={l.id} compact={payTab === 'all'} />
+     </div>
+    )}
+   </div>
+  </div>
  </div></div>
   {view&&<Modal title={`Call Summary — ${l.name}`} onClose={()=>setView(null)}><p className="text-muted fs-13 mb-3">{view.direction} · {Math.floor(view.duration/60)}m {view.duration%60}s · {new Date(view.at).toLocaleString('en-IN')}</p><div className="mb-3"><h6 className="mb-2">Summary</h6>{view.summary?<div className="p-2 rounded border bg-light" style={{whiteSpace:'pre-wrap'}}>{view.summary}</div>:<p className="text-muted mb-0">{view.error||(view.status==='pending'?'Summary is being generated…':'No summary available yet.')}</p>}</div><div><h6 className="mb-2">Transcription</h6>{view.transcript?<div className="p-2 rounded border bg-light" style={{maxHeight:260,overflowY:'auto'}}>{toDialogue(view.transcript).map((d,i)=><div key={i} className="mb-2"><b>{d.who}:</b> <span>{d.text}</span></div>)}</div>:<p className="text-muted mb-0">No transcription available yet.</p>}</div></Modal>}
   {est&&<EstimateModal lead={l} crm={crm} onClose={()=>{setEst(false);setMsg('Estimate PDF sent & WhatsApp opened.')}}/>}
