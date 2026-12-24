@@ -287,7 +287,7 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
   const actList = acts || [],
     actTypes = [
       ["call", "Calls", "#199d5b", () => go("calls")],
-      ["chat", "Chats", "#0dcaf0", () => go("inbox")],
+      ["chat", "Chats", "#0dcaf0", () => go("waweb")], // Meta inbox disabled: use WhatsApp Web
       ["note", "Notes", "#f7b924", () => go("leads")],
       ["stage", "Stage moves", "#7b4bd6", () => go("pipeline")],
     ].map(([k, l, c, fn]) => ({

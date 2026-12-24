@@ -100,7 +100,7 @@ export default function Integrations({crm}){
     <div className="d-flex align-items-center flex-wrap" style={{gap:8}}><input className="form-control form-control-sm" style={{maxWidth:130}} inputMode="numeric" maxLength={6} placeholder="6-digit code" value={totpCode} onChange={e=>setTotpCode(e.target.value.replace(/\D/g,''))}/><button type="button" className="btn btn-sm btn-primary" disabled={!!bz} onClick={enableTotp}>Verify &amp; Enable</button></div></>}
   </div>
   {totp.enabled&&<div className="pt-2 border-top"><Btn i="shield-off" disabled={!!bz} onClick={disableTotp}>Disable Authenticator</Btn></div>}
- </div></div></div>}{rows.map(r=>{const x=res[r.key];const wide=r.key==='exotel'||r.key==='whatsapp';return <div key={r.key} className={`col-12 col-md-6 ${wide?'col-xl-6':'col-xl-4'}`}><div className="card h-100 mb-0"><div className="card-body" style={cardBodyStyle}><div>
+ </div></div></div>}{rows.filter(r=>r.key!=='whatsapp' /* Meta WhatsApp Cloud API hidden */).map(r=>{const x=res[r.key];const wide=r.key==='exotel'||r.key==='whatsapp';return <div key={r.key} className={`col-12 col-md-6 ${wide?'col-xl-6':'col-xl-4'}`}><div className="card h-100 mb-0"><div className="card-body" style={cardBodyStyle}><div>
    <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2"><h5 className="mb-0">{r.name}</h5><span className={'badge badge-soft-'+(r.connected?'success':'warning')}>{r.connected?'Connected':'Not connected'}</span></div>
    {!r.connected&&<small className="text-muted d-block mb-2" style={{wordBreak:'break-word'}}>Missing in .env: <code>{r.missing.join(', ')}</code></small>}
    {r.key==='whatsapp'&&<div className="mb-2">

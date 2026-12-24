@@ -7,7 +7,7 @@ import { Badge } from './ui';
 const PAGES = [
   ['dashboard', 'Dashboard'],
   ['leads', 'Leads'],
-  ['inbox', 'WhatsApp Inbox'],
+  // ['inbox', 'WhatsApp Inbox'],
   ['waweb', 'WhatsApp Web'],
   ['gmail', 'Gmail'],
   ['pipeline', 'Pipeline'],
