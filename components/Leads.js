@@ -623,6 +623,7 @@ export default function Leads({ crm, openLead, go, filter }) {
                       { icon: "file-report", label: "Send Estimate", onClick: () => setEst(l) },
                       { icon: "file-text", label: "Send Quotation", onClick: () => go?.("quotations", { quotLeadId: l.id }) },
                       { icon: "phone-call", label: "Call Lead", onClick: () => crm.startCall?.(l) },
+                      ...(l.stage !== "Lost" ? [{ icon: "ban", label: "Not Interested", danger: true, onClick: () => { if (window.confirm(`Mark "${l.name}" as Not Interested (Lost)?`)) { crm.moveStage(l.id, "Lost", "Marked Not Interested", ""); crm.updateLead(l.id, { optedOut: true }); } } }] : []),
                       { icon: "trash", label: "Delete Lead", danger: true, onClick: () => { setDelCode(mkDelCode()); setDelInp(""); setDelL(l); } },
                     ],
                   });
