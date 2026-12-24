@@ -88,19 +88,26 @@ export default function Gmail({crm,openNav}){
  const modify=async(ids,op,extra={})=>{
   if(!ids.length)return;
   ids.forEach(id=>MAIL_MEM.delete(id));
+  const isInstant=op==='star'||op==='unstar'||op==='read'||op==='unread';
   if(op==='star'||op==='unstar'){
    const stVal=op==='star';
    setMsgs(prev=>folder==='STARRED'&&!stVal?prev.filter(x=>!ids.includes(x.id)):prev.map(x=>ids.includes(x.id)?{...x,starred:stVal}:x));
    if(selMail&&ids.includes(selMail.id))setSelMail(x=>x?({...x,starred:stVal}):x);
   }
-  setBz(true);
+  if(op==='read'||op==='unread'){
+   const unVal=op==='unread';
+   setMsgs(prev=>prev.map(x=>ids.includes(x.id)?{...x,unread:unVal}:x));
+   if(selMail&&ids.includes(selMail.id))setSelMail(x=>x?({...x,unread:unVal}):x);
+  }
+  if(!isInstant)setBz(true);
   try{
    await crm.api('/gmail/messages',{method:'POST',body:{action:'modify',ids,op,...extra}});
-   toast.success('Updated');
+   if(!isInstant)toast.success('Updated');
    if(sel&&ids.includes(sel.id)&&['trash','untrash','delete','archive'].includes(op)){setSel(null);setSelMail(null)}
-   loadList();loadLabels();
+   if(!isInstant){loadList();loadLabels()}
+   else if(op==='read'||op==='unread'){loadLabels()}
   }catch(e){toast.error(e.msg||'Action failed');loadList()}
-  setBz(false);
+  if(!isInstant)setBz(false);
  };
  const openAddToLabel=async(label,sq='')=>{
   setAddLblModal({label,items:[],q:sq,selIds:[],ld:true});
