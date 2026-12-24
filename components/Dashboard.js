@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {STAGES,OWNERS,isOpen,inr,day,USE_API,followDay,fmtFollow} from '../lib/store';
+import {getPinnedLeadIds,togglePinLeadId} from '../lib/drag';
 import {Empty,PageHead,Avatar,Lnk,DataTable,Tr,Td,STG} from './ui';
 import DashboardCharts from './DashboardCharts';
 import {LeadForm} from './Leads';
@@ -8,7 +9,13 @@ import {FollowModal,EstimateModal,SarvamCallModal} from './Modals';
 const sum=a=>a.reduce((s,l)=>s+(+l.value||0),0);
 const money=(n,c)=>n==null?'—':new Intl.NumberFormat('en-IN',{style:'currency',currency:c||'INR',maximumFractionDigits:0}).format(n);
 export default function Dashboard({crm,openLead,go}){
- const {leads}=crm,t=day(),op=leads.filter(isOpen),won=leads.filter(l=>l.stage==='Won'),[ad,setAd]=useState(null),[qa,setQa]=useState(null),[waStats,setWaStats]=useState(null);
+ const {leads}=crm,t=day(),op=leads.filter(isOpen),won=leads.filter(l=>l.stage==='Won'),[ad,setAd]=useState(null),[qa,setQa]=useState(null),[waStats,setWaStats]=useState(null),[pinIds,setPinIds]=useState([]);
+ useEffect(()=>{
+  setPinIds(getPinnedLeadIds());
+  const h=()=>setPinIds(getPinnedLeadIds());
+  window.addEventListener('crm-pins-changed',h);
+  return()=>window.removeEventListener('crm-pins-changed',h);
+ },[]);
  useEffect(()=>{if(!USE_API)return;let ok=true;crm.api('/wa-web/chats').then(r=>{if(!ok||!Array.isArray(r?.chats))return;const cs=r.chats,unread=cs.filter(c=>c.unread>0).length,newMsgs=cs.filter(c=>c.at&&Date.now()-c.at<864e5).length,hot=cs.filter(c=>/price|cost|quote|demo|interested|chahiye|details|plan|buy/i.test(c.last||'')).length;setWaStats({unread,newMsgs,hot})}).catch(()=>{});return()=>{ok=false}},[]);
  useEffect(()=>{if(!USE_API||!crm.isAdmin)return;let ok=true;crm.api('/ad-report').then(r=>{if(ok)setAd(r)}).catch(()=>{});return()=>{ok=false}},[crm.isAdmin]);
  if(!leads.length)return <><PageHead title="Dashboard"/><div className="card"><Empty t="No leads yet. Add your first lead from the Leads page."/></div></>;
@@ -29,6 +36,7 @@ export default function Dashboard({crm,openLead,go}){
    <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setQa('est')} title="Create Estimate" aria-label="Create Estimate"><i className="ti ti-file-report"/></button>
    {USE_API&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={()=>setQa('ai')} title="Sarvam AI Calling Assistant" aria-label="Sarvam AI Calling Assistant"><i className="ti ti-sparkles text-primary"/></button>}
   </PageHead>
+  {pinIds.length>0&&(()=>{const pinned=pinIds.map(id=>leads.find(l=>l.id===id)).filter(Boolean);return pinned.length?<div className="card mb-3 border-primary shadow-sm"><div className="card-header py-2 d-flex justify-content-between align-items-center" style={{background:'#f8fafc'}}><h6 className="mb-0 fw-bold"><i className="ti ti-pin text-primary me-1"/>Pinned Leads ({pinned.length})</h6><small className="text-muted">Drag any lead to Dashboard to pin</small></div><div className="card-body py-2"><div className="d-flex flex-wrap gap-2">{pinned.map(l=><div key={l.id} className="d-inline-flex align-items-center gap-2 px-2 py-1 rounded border bg-white crm-click" onClick={()=>openLead(l.id)}><Avatar n={l.name}/><span className="fw-medium small">{l.name}</span><span className={`badge badge-soft-${STG[l.stage]?.[0]||'secondary'}`}>{l.stage}</span><button type="button" className="btn btn-sm border-0 p-0 text-muted" title="Unpin" aria-label={`Unpin ${l.name}`} onClick={e=>{e.stopPropagation();togglePinLeadId(l.id,false)}}><i className="ti ti-x"/></button></div>)}</div></div></div>:null})()}
   <div className="stat-grid compact">{S.map(([l,v,i,c,fn])=><div key={l} className="card mb-0 crm-click" role="button" tabIndex={0} onClick={fn} onKeyDown={e=>e.key==='Enter'&&fn()}><div className="card-body d-flex align-items-center justify-content-between"><div className="min-width-0" style={{minWidth:0}}><span className="text-muted">{l}</span><h4 className="mb-0 mt-1">{v}</h4></div><span className={`avatar rounded bg-soft-${c}`}><span className={'avatar-title text-'+c}><i className={'ti ti-'+i+' fs-20'}/></span></span></div></div>)}</div>
   {waStats&&<><h5 className="mb-2 mt-3">WhatsApp Live Insights</h5><div className="stat-grid compact">{[['New messages (24h)',waStats.newMsgs,'message-circle','info','new'],['Unread chats',waStats.unread,'mail-opened','warning','unread'],['High conversion chance',waStats.hot,'flame','success','hot']].map(([l,v,i,c,tab])=><div key={l} className="card mb-0 crm-click" role="button" tabIndex={0} onClick={()=>go('waweb',{waTab:tab})} onKeyDown={e=>e.key==='Enter'&&go('waweb',{waTab:tab})}><div className="card-body d-flex align-items-center justify-content-between"><div className="min-width-0" style={{minWidth:0}}><span className="text-muted">{l}</span><h4 className="mb-0 mt-1">{v}</h4></div><span className={`avatar rounded bg-soft-${c}`}><span className={'avatar-title text-'+c}><i className={'ti ti-'+i+' fs-20'}/></span></span></div></div>)}</div></>}
   {T&&<><h5 className="mb-2">Meta Ads overview</h5><div className="stat-grid compact">{[['Spend',money(T.spend,ac),'report-money','warning'],['Meta leads',T.metaLeads||0,'chart-bar','info'],['CRM leads',T.adLeads,'chart-arcs','info'],['Cost per lead',money(T.cpl,ac),'target','primary'],['Won leads',T.won,'trophy','success'],...(TD?[["Today's ad spend",money(TD.spend,ac),'cash','warning'],["Today's ad leads",TD.metaLeads||0,'speakerphone','info'],["Today's cost / lead",money(TD.cpl,ac),'coin-rupee','primary']]:[])].map(([l,v,i,c])=><div key={l} className="card mb-0 crm-click" role="button" tabIndex={0} onClick={()=>go('adreport')} onKeyDown={e=>e.key==='Enter'&&go('adreport')}><div className="card-body d-flex align-items-center justify-content-between"><div className="min-width-0" style={{minWidth:0}}><span className="text-muted">{l}</span><h4 className="mb-0 mt-1">{v}</h4></div><span className={`avatar rounded bg-soft-${c}`}><span className={'avatar-title text-'+c}><i className={'ti ti-'+i+' fs-20'}/></span></span></div></div>)}</div></>}

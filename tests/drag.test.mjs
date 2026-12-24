@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePhone91, createDragItem, findDuplicateLead } from '../lib/drag.js';
+import { normalizePhone91, createDragItem, findDuplicateLead, extractPhoneFromText } from '../lib/drag.js';
 import { isTargetValid, resolveOrCreateLead } from '../lib/dnd-registry.js';
 
 test('normalizePhone91 normalizes 10-digit and +91 numbers', () => {
@@ -34,12 +34,24 @@ test('resolveOrCreateLead prevents duplicate creation and creates when missing',
   assert.equal(calls, 1);
 });
 
-test('isTargetValid enforces target constraints', () => {
+test('isTargetValid enforces target constraints and admin roles', () => {
   const contact = createDragItem({ type: 'contact', phone: '9876543210', name: 'Ravi' });
   const lead = createDragItem({ type: 'lead', leadId: 'l1', phone: '9876543210', name: 'Ravi' });
-  assert.equal(isTargetValid(contact, 'leads'), true);
-  assert.equal(isTargetValid(contact, 'follow'), true);
-  assert.equal(isTargetValid(contact, 'quotations'), true);
-  assert.equal(isTargetValid(contact, 'trash'), false);
-  assert.equal(isTargetValid(lead, 'trash'), true);
+  assert.equal(isTargetValid(contact, 'leads', 'sales'), true);
+  assert.equal(isTargetValid(contact, 'follow', 'sales'), true);
+  assert.equal(isTargetValid(contact, 'quotations', 'sales'), true);
+  assert.equal(isTargetValid(contact, 'dashboard', 'sales'), true);
+  assert.equal(isTargetValid(contact, 'tree', 'sales'), true);
+  assert.equal(isTargetValid(contact, 'users', 'sales'), false);
+  assert.equal(isTargetValid(contact, 'users', 'admin'), true);
+  assert.equal(isTargetValid(contact, 'adreport', 'sales'), false);
+  assert.equal(isTargetValid(contact, 'integrations', 'admin'), true);
+  assert.equal(isTargetValid(contact, 'trash', 'sales'), false);
+  assert.equal(isTargetValid(lead, 'trash', 'sales'), true);
+});
+
+test('extractPhoneFromText detects 10-digit and +91 phone strings', () => {
+  assert.equal(extractPhoneFromText('Call +91 98260 00001 today'), '9826000001');
+  assert.equal(extractPhoneFromText('9876543210'), '9876543210');
+  assert.equal(extractPhoneFromText('hello world'), '');
 });

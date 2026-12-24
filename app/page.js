@@ -1,13 +1,13 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import dynamic from 'next/dynamic';
 import {usePathname} from 'next/navigation';
-import {useCRM,USE_API,day} from '../lib/store';
-import {readCrmDrag,clearCrmDrag,subscribeDragState} from '../lib/drag';
-import {isTargetValid,executeDropAction} from '../lib/dnd-registry';
+import {useCRM,USE_API,day,STAGES,OWNERS,LINES} from '../lib/store';
+import {readCrmDrag,startCrmDrag,clearCrmDrag,subscribeDragState,extractPhoneFromText} from '../lib/drag';
+import {isTargetValid,executeDropAction,executeSubDropAction} from '../lib/dnd-registry';
 import {toast} from '../lib/toast';
 import {preloadPage,preloadLeadDetail,preloadCorePages} from '../lib/preload';
-import {PageSkeleton,Avatar} from '../components/ui';
+import {PageSkeleton,Avatar,Modal,Field} from '../components/ui';
 import Bell from '../components/Bell';
 import WhatsAppIcon from '../components/WhatsAppIcon';
 import HeaderSearch from '../components/HeaderSearch';
@@ -37,6 +37,7 @@ const Login=dynamic(()=>retry(()=>import('../components/Login')),{loading:Skel})
 const CallBar=dynamic(()=>retry(()=>import('../components/CallBar')),{ssr:false});
 const EstimateModal=dynamic(()=>retry(()=>import('../components/Modals').then(m=>({default:m.EstimateModal}))),{ssr:false});
 const ActModal=dynamic(()=>retry(()=>import('../components/Modals').then(m=>({default:m.ActModal}))),{ssr:false});
+const StageModal=dynamic(()=>retry(()=>import('../components/Modals').then(m=>({default:m.StageModal}))),{ssr:false});
 const NAV=[['dashboard','Dashboard','dashboard'],['leads','Leads','chart-arcs'],/* ['inbox','WhatsApp Inbox','brand-whatsapp'], */['waweb','WhatsApp Web','brand-whatsapp'],['gmail','Gmail','mail'],['pipeline','Pipeline','timeline-event-exclamation'],['follow','Follow-ups','calendar-time'],['calls','Calls','phone-call'],['tree','Number Tree','hierarchy'],['billing','Billing','file-invoice'],['quotations','Quotations','file-report'],['adreport','Ad Report','chart-bar'],['users','Team & Numbers','user-shield'],['integrations','Integrations','settings'],['trash','Trash','trash']];
 const V={dashboard:Dashboard,leads:Leads,pipeline:Pipeline,follow:FollowUps,calls:Calls,tree:NumberTree,billing:Billing,quotations:Quotations,users:TeamNumbers,/* inbox:WhatsApp, */waweb:WhatsAppWeb,gmail:Gmail,adreport:AdReport,integrations:Integrations,trash:Trash};
 const SLUG={dashboard:'dashboard',leads:'leads',/* inbox:'whatsapp-inbox', */waweb:'whatsapp-web',gmail:'gmail',pipeline:'pipeline',follow:'follow-ups',calls:'calls',tree:'number-tree',billing:'billing',quotations:'quotations',adreport:'ad-report',users:'team-numbers',integrations:'integrations',trash:'trash'};
@@ -44,8 +45,21 @@ const BY_SLUG=Object.fromEntries(Object.entries(SLUG).map(([k,v])=>[v,k]));
 const parsePath=p=>{const s=String(p||'/').replace(/^\/+|\/+$/g,'').split('/').filter(Boolean);if(!s.length)return{pg:'dashboard',lid:null};if(s[0]==='leads'&&s[1])return{pg:'leads',lid:s[1]};return{pg:BY_SLUG[s[0]]||'dashboard',lid:null}};
 export default function Page(){
  const path=usePathname(),init=parsePath(path);
- const crm=useCRM(),[pg,setPg]=useState(init.pg),[nav,setNav]=useState(false),[lid,setLid]=useState(init.lid),[flt,setFlt]=useState({}),[sideW,setSideW]=useState(252),[resizing,setResizing]=useState(false),[tip,setTip]=useState(null),[dragOver,setDragOver]=useState(null),[activeDrag,setActiveDrag]=useState(null),[dropEst,setDropEst]=useState(null),[dropAct,setDropAct]=useState(null);
- useEffect(()=>subscribeDragState(setActiveDrag),[]);
+ const crm=useCRM(),[pg,setPg]=useState(init.pg),[nav,setNav]=useState(false),[lid,setLid]=useState(init.lid),[flt,setFlt]=useState({}),[sideW,setSideW]=useState(252),[resizing,setResizing]=useState(false),[tip,setTip]=useState(null),[dragOver,setDragOver]=useState(null),[activeDrag,setActiveDrag]=useState(null),[subMenu,setSubMenu]=useState(null),[dropEst,setDropEst]=useState(null),[dropAct,setDropAct]=useState(null),[dropStage,setDropStage]=useState(null),[dropOwner,setDropOwner]=useState(null),[dropLine,setDropLine]=useState(null);
+ const hoverSubRef=useRef(null);
+ useEffect(()=>subscribeDragState(d=>{setActiveDrag(d);if(!d){clearTimeout(hoverSubRef.current);setSubMenu(null);setDragOver(null)}}),[]);
+ useEffect(()=>{
+  const onStart=e=>{
+   if(e.dataTransfer?.types?.includes('application/x-crm-entity'))return;
+   const sel=window.getSelection?.()?.toString?.()||'';
+   const phone=extractPhoneFromText(sel);
+   if(phone)startCrmDrag(e,{type:'text_phone',phone,name:phone,source:'Text Selection'});
+  };
+  const onEnd=()=>clearCrmDrag();
+  document.addEventListener('dragstart',onStart);
+  document.addEventListener('dragend',onEnd);
+  return()=>{document.removeEventListener('dragstart',onStart);document.removeEventListener('dragend',onEnd)};
+ },[]);
  useEffect(()=>{try{const w=Number(localStorage.getItem('crm_side_w'));if(w>=72&&w<=340)setSideW(w<135?72:w)}catch{}},[]);
  useEffect(()=>{const sync=()=>{const x=parsePath(window.location.pathname);setPg(x.pg);setLid(x.lid)};window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync)},[]);
  useEffect(()=>installUiSounds(),[]);
@@ -90,11 +104,24 @@ export default function Page(){
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
  };
  const showTip=(e,text)=>{if(!collapsed||window.innerWidth<992)return;const r=e.currentTarget.getBoundingClientRect();setTip({text,top:r.top+r.height/2})};
+ const getSubItems=k=>{
+  if(k==='pipeline')return STAGES.map(s=>({value:s,label:s}));
+  if(k==='follow')return [{value:day(0),label:'Today'},{value:day(1),label:'Tomorrow'},{value:day(7),label:'Next Week'}];
+  if(k==='users')return OWNERS.map(o=>({value:o,label:o}));
+  if(k==='tree')return LINES.map((ln,idx)=>({value:String(idx),label:`Line ${idx+1}: ${ln}`}));
+  return [];
+ };
  const onDropSidebar=(e,k)=>{
-  e.preventDefault();setDragOver(null);
+  e.preventDefault();clearTimeout(hoverSubRef.current);setDragOver(null);setSubMenu(null);
   const item=readCrmDrag(e);clearCrmDrag();
   if(!item)return;
-  executeDropAction(item,k,{crm,go,openLead,setDropEst,setDropAct,toast,nextDay:day,role:crm.me?.role||''});
+  executeDropAction(item,k,{crm,go,openLead,setDropEst,setDropAct:l=>setDropAct({lead:l,follow:''}),setDropOwner,setDropLine,toast,nextDay:day,role:crm.me?.role||''});
+ };
+ const onDropSub=(e,k,val)=>{
+  e.preventDefault();e.stopPropagation();clearTimeout(hoverSubRef.current);setDragOver(null);setSubMenu(null);
+  const item=readCrmDrag(e);clearCrmDrag();
+  if(!item)return;
+  executeSubDropAction(item,k,val,{crm,setDropStage,setDropAct,toast,nextDay:day,role:crm.me?.role||''});
  };
  const doLogout=()=>{if(!crm.pending||window.confirm(crm.pending+' change(s) have not been saved to the server yet. Logging out will discard them. Are you sure you want to log out?')){try{localStorage.setItem('crm_last_path',window.location.pathname)}catch{}crm.logout()}};
  return <div className={'main-wrapper'+(resizing?' resizing':'')+(curPg==='waweb'&&!lid?' waweb-page':'')+(curPg==='gmail'&&!lid?' gmail-page':'')} style={{'--sidenav-width':sideW+'px'}}>
@@ -103,13 +130,14 @@ export default function Page(){
    <HeaderSearch crm={crm} openLead={openLead} go={go}/>
    <div className="d-flex align-items-center gap-2 flex-shrink-0">{crm.busy&&<small className="text-muted">Syncing…</small>}{USE_API&&<Bell crm={crm} openLead={openLead}/>}<ProfileMenu crm={crm} go={go} onLogout={doLogout} useApi={USE_API}/></div></div></header>
   <div className={'sidebar'+(nav?' open':'')+(collapsed?' collapsed':'')} id="sidebar"><div className="sidebar-logo"><a className="logo logo-normal"><img src="/logo.png" alt="StarChain Labs" className="crm-sidebar-logo"/></a><button className="sidebar-close border-0 bg-transparent p-0 d-lg-none" onClick={()=>setNav(false)} aria-label="Close"><i className="ti ti-x"/></button></div>
-   <div className="sidebar-inner"><div id="sidebar-menu" className="sidebar-menu"><ul><li className="menu-title"><span>CRM</span></li><li><ul>{menu.map(([k,l,i])=>{const valid=activeDrag?isTargetValid(activeDrag,k,crm.me?.role||''):false;const dimmed=activeDrag&&!valid;return <li key={k} className="submenu"><a className={(curPg===k&&!lid?'active':'')+(dragOver===k?' border border-danger':'')} style={{...(dragOver===k?{background:'rgba(228,31,7,0.12)',outline:'2px dashed #e41f07',outlineOffset:'-2px',borderRadius:8}:valid?{outline:'1px dashed rgba(228,31,7,0.35)',outlineOffset:'-2px',borderRadius:8}:undefined),...(dimmed?{opacity:0.4}:undefined),transition:'opacity .15s ease'}} onClick={()=>go(k)} onDragOver={e=>{const cur=activeDrag||readCrmDrag(e);if(!cur||!isTargetValid(cur,k,crm.me?.role||''))return;e.preventDefault();if(dragOver!==k)setDragOver(k)}} onDragLeave={()=>{if(dragOver===k)setDragOver(null)}} onDrop={e=>onDropSidebar(e,k)} onMouseEnter={e=>{preloadPage(k,crm.api);showTip(e,l)}} onTouchStart={()=>preloadPage(k,crm.api)} onMouseLeave={()=>setTip(null)} onFocus={e=>{preloadPage(k,crm.api);showTip(e,l)}} onBlur={()=>setTip(null)} role="button" tabIndex={0} aria-label={l} onKeyDown={e=>e.key==='Enter'&&go(k)}><i className={k==='inbox'||k==='waweb'?'':'ti ti-'+i}>{(k==='inbox'||k==='waweb')&&<WhatsAppIcon/>}</i><span>{l}</span></a></li>})}</ul></li></ul></div></div>
+   <div className="sidebar-inner"><div id="sidebar-menu" className="sidebar-menu"><ul><li className="menu-title"><span>CRM</span></li><li><ul>{menu.map(([k,l,i])=>{const valid=activeDrag?isTargetValid(activeDrag,k,crm.me?.role||''):false;const dimmed=activeDrag&&!valid;return <li key={k} className="submenu"><a className={(curPg===k&&!lid?'active':'')+(dragOver===k?' border border-danger':'')} style={{...(dragOver===k?{background:'rgba(228,31,7,0.12)',outline:'2px dashed #e41f07',outlineOffset:'-2px',borderRadius:8}:valid?{outline:'1px dashed rgba(228,31,7,0.35)',outlineOffset:'-2px',borderRadius:8}:undefined),...(dimmed?{opacity:0.4}:undefined),transition:'opacity .15s ease'}} onClick={()=>go(k)} onDragOver={e=>{const cur=activeDrag||readCrmDrag(e);if(!cur||!isTargetValid(cur,k,crm.me?.role||''))return;e.preventDefault();if(dragOver!==k){setDragOver(k);clearTimeout(hoverSubRef.current);const subs=getSubItems(k);if(subs.length){const r=e.currentTarget.getBoundingClientRect();hoverSubRef.current=setTimeout(()=>setSubMenu({k,label:l,top:Math.max(12,Math.min(window.innerHeight-240,r.top)),left:sideW+8,items:subs}),320)}}}} onDragLeave={()=>{if(dragOver===k)setDragOver(null)}} onDrop={e=>onDropSidebar(e,k)} onMouseEnter={e=>{preloadPage(k,crm.api);showTip(e,l)}} onTouchStart={()=>preloadPage(k,crm.api)} onMouseLeave={()=>setTip(null)} onFocus={e=>{preloadPage(k,crm.api);showTip(e,l)}} onBlur={()=>setTip(null)} role="button" tabIndex={0} aria-label={l} onKeyDown={e=>e.key==='Enter'&&go(k)}><i className={k==='inbox'||k==='waweb'?'':'ti ti-'+i}>{(k==='inbox'||k==='waweb')&&<WhatsAppIcon/>}</i><span>{l}</span></a></li>})}</ul></li></ul></div></div>
    {crm.me&&<div className="crm-side-profile"><div onMouseEnter={e=>showTip(e,`${crm.me.name} (${crm.me.role})`)} onMouseLeave={()=>setTip(null)}><Avatar n={crm.me.name}/></div><div className="min-width-0 crm-side-user" style={{flex:1}}><div className="fw-semibold text-truncate fs-14">{crm.me.name}</div><small className="text-muted text-capitalize d-block">{crm.me.role}</small></div><button type="button" className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={doLogout} onMouseEnter={e=>showTip(e,'Logout')} onMouseLeave={()=>setTip(null)} aria-label="Logout"><i className="ti ti-arrow-bar-to-left"/></button></div>}
    <div className="crm-side-resizer" onPointerDown={startResize} onDoubleClick={()=>setWidth(collapsed?252:72)} role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · Double-click to collapse/expand"/>
    <button type="button" data-sound="none" className="crm-side-toggle" onClick={()=>setWidth(collapsed?252:72)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} title={collapsed?'Expand sidebar':'Collapse sidebar'}><i className={'ti ti-chevron-'+(collapsed?'right':'left')}/></button></div>
   {collapsed&&tip&&<div className="crm-side-tip" style={{top:tip.top,left:sideW+10}}>{tip.text}</div>}
+  {subMenu&&activeDrag&&<div className="card shadow-lg border" style={{position:'fixed',top:subMenu.top,left:subMenu.left,zIndex:10070,minWidth:190,maxWidth:250,padding:6}} onDragOver={e=>e.preventDefault()}><div className="px-2 py-1 border-bottom mb-1 fw-semibold text-muted" style={{fontSize:11}}>{subMenu.label} — Drop to pick:</div><div className="d-flex flex-column gap-1">{subMenu.items.map(it=><div key={it.value} className="px-2 py-1 rounded border" style={{fontSize:12.5,cursor:'copy',background:'#f8fafc'}} onDragOver={e=>{e.preventDefault();e.currentTarget.style.background='#fee2e2'}} onDragLeave={e=>{e.currentTarget.style.background='#f8fafc'}} onDrop={e=>onDropSub(e,subMenu.k,it.value)}>{it.label}</div>)}</div></div>}
   {nav&&<div className="sidebar-overlay" onClick={()=>setNav(false)}/>}
   <div className="page-wrapper"><div className={'content'+((curPg==='waweb'||curPg==='gmail')&&!lid?' p-0':'')}>
    {crm.offline&&<div className="alert alert-warning d-flex justify-content-between align-items-center gap-2 flex-wrap"><span><i className="ti ti-alert-triangle me-1"/>Unable to connect to the server. Working with local data{crm.pending?` (${crm.pending} change(s) pending sync)`:''}. Will retry automatically.</span><button className="btn btn-sm btn-outline-light shadow flex-shrink-0" onClick={crm.retry}><i className="ti ti-refresh me-1"/>Retry</button></div>}
    {crm.err&&<div className="alert alert-warning d-flex justify-content-between align-items-center">{crm.err}<button className="btn btn-sm border-0" onClick={()=>crm.setErr('')} aria-label="Close"><i className="ti ti-x"/></button></div>}
-   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} go={go} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt} initialLeadId={curPg==='quotations'?(flt?.quotLeadId||''):''} onConsumedLead={()=>setFlt({})} openNav={()=>setNav(true)}/>}</div></div></div>{dropEst&&<EstimateModal lead={dropEst} crm={crm} forceNew onClose={()=>setDropEst(null)}/>}{dropAct&&<ActModal leads={crm.leads} lead={dropAct} onClose={()=>setDropAct(null)} onSave={(...a)=>{crm.logAct(...a);setDropAct(null)}}/>}<CallBar crm={crm} openLead={openLead}/></div>}
+   <div key={lid?'lead-'+lid:curPg} className="crm-page-enter">{lid?<LeadDetail crm={crm} id={lid} go={go} back={()=>openLead(null)}/>:<View crm={crm} openLead={openLead} go={go} filter={flt} initialLeadId={curPg==='quotations'?(flt?.quotLeadId||''):''} onConsumedLead={()=>setFlt({})} openNav={()=>setNav(true)}/>}</div></div></div>{dropEst&&<EstimateModal lead={dropEst} crm={crm} forceNew onClose={()=>setDropEst(null)}/>}{dropAct&&<ActModal leads={crm.leads} lead={dropAct.lead} initialFollow={dropAct.follow||''} onClose={()=>setDropAct(null)} onSave={(...a)=>{crm.logAct(...a);setDropAct(null)}}/>}{dropStage&&<StageModal lead={dropStage.lead} to={dropStage.to} onClose={()=>setDropStage(null)} onSave={(n,f)=>{crm.moveStage(dropStage.lead.id,dropStage.to,n,f);setDropStage(null)}}/>}{dropOwner&&<Modal title={`Assign Owner — ${dropOwner.name}`} onClose={()=>setDropOwner(null)}><Field l="Select Team Member"><select className="form-select" defaultValue={dropOwner.owner||''} onChange={e=>{if(e.target.value){crm.updateLead(dropOwner.id,{owner:e.target.value});toast.success(`Assigned to ${e.target.value}`);setDropOwner(null)}}}>{OWNERS.map(o=><option key={o} value={o}>{o}</option>)}</select></Field></Modal>}{dropLine&&<Modal title={`Assign WhatsApp Line — ${dropLine.name}`} onClose={()=>setDropLine(null)}><Field l="Select Line"><select className="form-select" defaultValue={String(dropLine.line??0)} onChange={e=>{crm.updateLead(dropLine.id,{line:Number(e.target.value)});toast.success('WhatsApp line updated');setDropLine(null)}}>{LINES.map((ln,i)=><option key={i} value={i}>Line {i+1}: {ln}</option>)}</select></Field></Modal>}<CallBar crm={crm} openLead={openLead}/></div>}

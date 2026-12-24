@@ -13,8 +13,8 @@ export function StageModal({lead,to,onSave,onClose}){
   <Field l="Discussion summary *"><textarea className="form-control" rows={4} value={note} onChange={x=>setNote(x.target.value)} autoFocus/></Field>
   {open&&<Field l="Next follow-up *"><FollowInput min={day()} value={f} onChange={setF}/></Field>}
   {e&&<p className="text-danger fw-medium">{e}</p>}<button className="btn btn-primary" onClick={go}>Save Stage</button></Modal>}
-export function ActModal({leads,lead,type='call',onSave,onClose}){
- const [lid,setLid]=useState(lead?.id||''),[t,setT]=useState(type),[txt,setTxt]=useState(''),[rec,setRec]=useState(''),[f,setF]=useState(''),[e,setE]=useState('');
+export function ActModal({leads,lead,type='call',initialFollow='',onSave,onClose}){
+ const [lid,setLid]=useState(lead?.id||''),[t,setT]=useState(type),[txt,setTxt]=useState(''),[rec,setRec]=useState(''),[f,setF]=useState(initialFollow),[e,setE]=useState('');
  const L=leads.find(x=>x.id===lid),open=L&&isOpen(L);
  const go=()=>{if(!L)return setE('Select a lead');if(!txt.trim())return setE('Note is required');if(rec&&!/^https?:\/\//i.test(rec.trim()))return setE('Recording link must start with http:// or https://');if(open&&!f)return setE('Next follow-up date is required');onSave(lid,t,txt.trim(),t==='call'?rec.trim():'',open?f:'')};
  return <Modal title="Add Note" onClose={onClose}>
