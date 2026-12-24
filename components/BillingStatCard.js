@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { inr } from '../lib/store';
 
 function buildSeries(items) {
@@ -19,27 +20,37 @@ function buildSeries(items) {
   }
   let thisWeek = 0;
   let prevWeek = 0;
-  const weekCutoff = nowMs - 7 * dayMs;
-  const prevCutoff = nowMs - 14 * dayMs;
+  let weekCount = 0;
+  let olderCount = 0;
+  const weekCutoff = days[0].sMs;
+  const prevCutoff = weekCutoff - 7 * dayMs;
 
   for (const it of items || []) {
     const amt = +it.amount || 0;
-    const ts = it.at ? new Date(it.at).getTime() : 0;
-    if (!ts || !amt) continue;
-    if (ts >= weekCutoff) thisWeek += amt;
-    else if (ts >= prevCutoff) prevWeek += amt;
+    const rawAt = it.at || it.createdAt || it.date;
+    const ts = rawAt ? new Date(rawAt).getTime() : 0;
+    if (!ts || !amt || Number.isNaN(ts)) continue;
+    if (ts >= weekCutoff) {
+      thisWeek += amt;
+      weekCount += 1;
+    } else if (ts >= prevCutoff) {
+      prevWeek += amt;
+    } else {
+      olderCount += 1;
+    }
     for (const d of days) {
       if (ts >= d.sMs && ts < d.eMs) { d.val += amt; break; }
     }
   }
   const diff = thisWeek - prevWeek;
-  const pct = prevWeek > 0 ? Math.round((diff / prevWeek) * 100) : (thisWeek > 0 ? 100 : 0);
-  return { days, thisWeek, prevWeek, diff, pct };
+  const pct = prevWeek > 0 ? Math.round((diff / prevWeek) * 100) : null;
+  return { days, thisWeek, prevWeek, diff, pct, weekCount, olderCount };
 }
 
 export default function BillingStatCard({ index, label, total, items, icon, color, hex, active, onClick }) {
   const [hoverIdx, setHoverIdx] = useState(null);
-  const { days, thisWeek, prevWeek, diff, pct } = buildSeries(items);
+  const chartRef = useRef(null);
+  const { days, thisWeek, prevWeek, diff, pct, weekCount, olderCount } = buildSeries(items);
   const W = 128, H = 56, PAD = 6;
   const maxV = Math.max(1, ...days.map(d => d.val));
   const pts = days.map((d, i) => ({
@@ -52,6 +63,14 @@ export default function BillingStatCard({ index, label, total, items, icon, colo
   const gradId = `bsg-${index}-${color}`;
   const isUp = diff >= 0;
   const hi = hoverIdx != null ? pts[hoverIdx] : null;
+  let tipPos = null;
+  if (hi && chartRef.current && typeof window !== 'undefined') {
+    const rect = chartRef.current.getBoundingClientRect();
+    const rawLeft = rect.left + hi.x;
+    const clampedLeft = Math.max(76, Math.min(window.innerWidth - 76, rawLeft));
+    const top = Math.max(12, rect.top + hi.y - 12);
+    tipPos = { left: clampedLeft, top };
+  }
 
   return (
     <div
@@ -65,16 +84,25 @@ export default function BillingStatCard({ index, label, total, items, icon, colo
       <div className="card-body p-3" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="d-flex align-items-center gap-2 mb-1">
-            <span className={`avatar avatar-xs rounded bg-soft-${color}`} style={{ width: 24, height: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-              <i className={`ti ti-${icon} text-${color}`} style={{ fontSize: 13 }} />
+            <span
+              className="rounded flex-shrink-0"
+              style={{
+                width: 26,
+                height: 26,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: `${hex}1a`,
+                color: hex,
+              }}
+            >
+              <i className={`ti ti-${icon}`} style={{ fontSize: 15, color: hex, lineHeight: 1 }} />
             </span>
             <span className="text-muted fw-semibold text-truncate" style={{ fontSize: 12.5 }}>{index}. {label}</span>
           </div>
           <div className="fw-bold text-dark" style={{ fontSize: 22, lineHeight: 1.2 }}>{inr(total)}</div>
           <div className="mt-1 d-flex align-items-center gap-1 flex-wrap" style={{ fontSize: 11.5 }}>
-            {prevWeek === 0 && thisWeek === 0 ? (
-              <span className="text-muted">No activity in last 7d</span>
-            ) : (
+            {prevWeek > 0 ? (
               <>
                 <span className={`fw-semibold ${isUp ? 'text-success' : 'text-danger'}`}>
                   <i className={`ti ti-trending-${isUp ? 'up' : 'down'} me-1`} />
@@ -84,23 +112,59 @@ export default function BillingStatCard({ index, label, total, items, icon, colo
                   ({isUp ? '+' : '-'}{inr(Math.abs(diff))} vs last wk)
                 </span>
               </>
+            ) : thisWeek > 0 ? (
+              <>
+                <span className="fw-semibold" style={{ color: hex }}>
+                  +{inr(thisWeek)} in 7d
+                </span>
+                <span className="text-muted">
+                  ({weekCount} {weekCount === 1 ? 'entry' : 'entries'} · ₹0 last wk)
+                </span>
+              </>
+            ) : (
+              <span className="text-muted">
+                {olderCount > 0 ? `₹0 in last 7d (${olderCount} earlier)` : 'No activity in last 7d'}
+              </span>
             )}
           </div>
         </div>
 
         <div
+          ref={chartRef}
           className="position-relative flex-shrink-0"
           style={{ width: W, height: H + 16 }}
           onClick={(e) => e.stopPropagation()}
           onMouseLeave={() => setHoverIdx(null)}
         >
-          {hi && (
+          {hi && tipPos && typeof document !== 'undefined' && createPortal(
             <div
-              className="position-absolute bg-dark text-white rounded px-2 py-0"
-              style={{ top: -18, right: 0, fontSize: 10.5, whiteSpace: 'nowrap', zIndex: 5, pointerEvents: 'none', lineHeight: '18px' }}
+              style={{
+                position: 'fixed',
+                left: tipPos.left,
+                top: tipPos.top,
+                transform: 'translate(-50%, -100%)',
+                zIndex: 10050,
+                pointerEvents: 'none',
+                background: '#0f172a',
+                color: '#ffffff',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRadius: 6,
+                padding: '4px 9px',
+                fontSize: 11,
+                fontWeight: 600,
+                lineHeight: '16px',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 8px 20px rgba(15,23,42,0.28)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
             >
-              {hi.label}: {inr(hi.val)}
-            </div>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: hex, flexShrink: 0 }} />
+              <span style={{ color: '#cbd5e1', fontWeight: 500 }}>{hi.label}:</span>
+              <span style={{ color: '#ffffff' }}>{inr(hi.val)}</span>
+            </div>,
+            document.body
           )}
           <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: 'block', overflow: 'visible' }}>
             <defs>
