@@ -91,6 +91,8 @@ export default function Gmail({crm,openNav}){
   const isInstant=op==='star'||op==='unstar'||op==='read'||op==='unread';
   if(op==='star'||op==='unstar'){
    const stVal=op==='star';
+   const delta=ids.filter(id=>{const m=msgs.find(x=>x.id===id);return m?!m.starred===stVal:true}).length*(stVal?1:-1);
+   if(delta)setCounts(c=>({...c,STARRED:Math.max(0,(Number(c.STARRED)||0)+delta)}));
    setMsgs(prev=>folder==='STARRED'&&!stVal?prev.filter(x=>!ids.includes(x.id)):prev.map(x=>ids.includes(x.id)?{...x,starred:stVal}:x));
    if(selMail&&ids.includes(selMail.id))setSelMail(x=>x?({...x,starred:stVal}):x);
   }
