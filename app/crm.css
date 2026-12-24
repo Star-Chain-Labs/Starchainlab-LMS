@@ -9,7 +9,7 @@
 .stat-grid.compact .avatar{width:30px;height:30px;min-width:30px}
 .stat-grid.compact .avatar i{font-size:16px!important}
 .crm-two{display:grid;grid-template-columns:330px 1fr;gap:16px;align-items:start}
-.crm-ov{position:fixed;inset:0;background:#0009;z-index:2000;display:grid;place-items:center;padding:12px;overflow-y:auto}.crm-md{width:100%;max-width:470px;max-height:calc(100dvh - 24px);display:flex;flex-direction:column;overflow:hidden}.crm-md>.card-header{flex-shrink:0}.crm-md>.card-body{overflow-y:auto;flex:1;min-height:0}
+.crm-ov{position:fixed;inset:0;background:#0009;z-index:9999;display:grid;place-items:center;padding:12px;overflow-y:auto}.crm-md{width:100%;max-width:470px;max-height:calc(100dvh - 24px);display:flex;flex-direction:column;overflow:hidden}.crm-md>.card-header{flex-shrink:0}.crm-md>.card-body{overflow-y:auto;flex:1;min-height:0}
 .crm-bar{height:8px;background:#e8e8e8;border-radius:8px}.crm-bar i{display:block;height:100%;background:var(--primary);border-radius:8px}
 .tl{list-style:none;margin:0;padding:0}.tl li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #e8e8e8}.tl li:last-child{border:0}
 .sidebar-menu li a{cursor:pointer}details>summary{cursor:pointer;list-style:none}

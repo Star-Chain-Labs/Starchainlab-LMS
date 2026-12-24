@@ -1,5 +1,6 @@
 'use client';
 import {Children,isValidElement,useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {COUNTRIES} from '../lib/countries';
 export const STG={New:['info','rgb(13,202,240)'],Contacted:['warning','rgb(247,185,36)'],Interested:['primary','rgb(228,31,7)'],Proposal:['secondary','rgb(123,75,214)'],Won:['success','rgb(25,157,91)'],Lost:['danger','rgb(100,100,100)']};
 const DS={Draft:'secondary',Sent:'info',Converted:'warning',Paid:'success',Estimate:'warning',Invoice:'info'};
@@ -7,8 +8,16 @@ export const Badge=({s})=><span className={'badge badge-soft-'+(STG[s]?.[0]||DS[
 const CL=['info','danger','success','warning','primary'];
 export const Avatar=({n=''})=>{const c=CL[(n.charCodeAt(0)||0)%5];return <span className={`avatar rounded-circle bg-soft-${c} flex-shrink-0 me-2`}><span className={'avatar-title text-'+c}>{n.slice(0,2).toUpperCase()}</span></span>};
 export function Modal({title,onClose,wide,children}){
- useEffect(()=>{const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27){e.preventDefault();onClose?.()}};document.addEventListener('keydown',k,true);return()=>document.removeEventListener('keydown',k,true)},[onClose]);
- return <div className="crm-ov" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="card crm-md mb-0" style={wide?{maxWidth:'min(1020px, 95vw)',width:'100%'}:undefined} role="dialog" aria-label={title}><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">{title}</h5><button className="btn btn-icon btn-sm btn-outline-light" onClick={onClose} aria-label="Close"><i className="ti ti-x"/></button></div><div className="card-body">{children}</div></div></div>}
+ useEffect(()=>{
+  const prev=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  const k=e=>{if(e.key==='Escape'||e.key==='Esc'||e.keyCode===27){e.preventDefault();onClose?.()}};
+  document.addEventListener('keydown',k,true);
+  return()=>{document.body.style.overflow=prev;document.removeEventListener('keydown',k,true)};
+ },[onClose]);
+ const el=<div className="crm-ov" style={{zIndex:9999}} onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="card crm-md mb-0" style={wide?{maxWidth:'min(1020px, 95vw)',width:'100%'}:undefined} role="dialog" aria-label={title}><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">{title}</h5><button className="btn btn-icon btn-sm btn-outline-light" onClick={onClose} aria-label="Close"><i className="ti ti-x"/></button></div><div className="card-body">{children}</div></div></div>;
+ return typeof document!=='undefined'?createPortal(el,document.body):el;
+}
 export const Empty=({t,children})=><div className="text-center text-muted p-4"><i className="ti ti-box fs-24 d-block mb-2"/><p className="mb-2">{t}</p>{children}</div>;
 export const Field=({l,children})=><div className="mb-3"><label className="form-label">{l}</label>{children}</div>;
 export function FollowInput({value,onChange,min,small=false}){
