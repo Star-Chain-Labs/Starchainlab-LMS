@@ -5,14 +5,17 @@ import { crmCache } from '../lib/waCache';
 import { useDebounce, usePagination } from '../lib/hooks';
 import { preloadLeadDetail } from '../lib/preload';
 import { toast } from '../lib/toast';
-import { PageHead, PageSkeleton, Empty, DataTable, Tr, Td, PaginationBar, Btn } from './ui';
+import { PageHead, PageSkeleton, Empty, DataTable, Tr, Td, PaginationBar, Btn, Modal } from './ui';
 
 const KIND_META = {
   payment: { label: 'Payment', icon: 'report-money', color: '#16a34a', bg: '#dcfce7' },
   overdue: { label: 'Overdue', icon: 'alert-triangle', color: '#dc2626', bg: '#fee2e2' },
   today: { label: 'Follow-up', icon: 'calendar-time', color: '#0284c7', bg: '#e0f2fe' },
+  calendar: { label: 'Calendar', icon: 'calendar-event', color: '#7c3aed', bg: '#ede9fe' },
   whatsapp: { label: 'WhatsApp', icon: 'brand-whatsapp', color: '#16a34a', bg: '#dcfce7' },
+  wa_msg: { label: 'WhatsApp', icon: 'brand-whatsapp', color: '#16a34a', bg: '#dcfce7' },
   gmail: { label: 'Gmail', icon: 'mail', color: '#d97706', bg: '#fef3c7' },
+  gmail_msg: { label: 'Gmail', icon: 'mail', color: '#d97706', bg: '#fef3c7' },
   dismissed: { label: 'Dismissed', icon: 'bell-off', color: '#64748b', bg: '#f1f5f9' },
 };
 
@@ -25,12 +28,22 @@ const TABS = [
   ['gmail', 'Gmail'],
 ];
 
+const RETENTION_OPTIONS = [
+  { days: 7, label: '7 Days', desc: 'Keep notifications for 7 days' },
+  { days: 14, label: '14 Days', desc: 'Keep notifications for 14 days' },
+  { days: 30, label: '30 Days (Default)', desc: 'Keep notifications for 30 days' },
+];
+
 const fmtAt = (a) => (a ? new Date(a).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
 export default function Notifications({ crm, openLead }) {
   const [tab, setTab] = useState('all');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState([]);
+  const [delModal, setDelModal] = useState(null);
+  const [gearOpen, setGearOpen] = useState(false);
+  const [pickDays, setPickDays] = useState(30);
   const dq = useDebounce(q, 200);
 
   const { data, isPending, refetch } = useQuery({
@@ -40,6 +53,7 @@ export default function Notifications({ crm, openLead }) {
   }, crmCache);
 
   const items = useMemo(() => (Array.isArray(data?.items) ? data.items : []), [data]);
+  const retentionDays = data?.retentionDays || 30;
   const unreadCount = useMemo(() => items.filter((x) => !x.read).length, [items]);
 
   const filtered = useMemo(() => {
@@ -47,15 +61,30 @@ export default function Notifications({ crm, openLead }) {
     return items.filter((n) => {
       if (tab === 'unread' && n.read) return false;
       if (tab === 'payment' && n.kind !== 'payment') return false;
-      if (tab === 'followup' && n.kind !== 'overdue' && n.kind !== 'today') return false;
-      if (tab === 'whatsapp' && n.kind !== 'whatsapp') return false;
-      if (tab === 'gmail' && n.kind !== 'gmail') return false;
+      if (tab === 'followup' && n.kind !== 'overdue' && n.kind !== 'today' && n.kind !== 'calendar') return false;
+      if (tab === 'whatsapp' && n.kind !== 'whatsapp' && n.kind !== 'wa_msg') return false;
+      if (tab === 'gmail' && n.kind !== 'gmail' && n.kind !== 'gmail_msg') return false;
       if (needle && !`${n.text || ''} ${n.kind || ''}`.toLowerCase().includes(needle)) return false;
       return true;
     });
   }, [items, tab, dq]);
 
   const pg = usePagination(filtered, 20);
+  const pageIds = useMemo(() => pg.pagedItems.map((x) => x.id), [pg.pagedItems]);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+
+  const toggleSelectAllPage = () => {
+    if (allPageSelected) {
+      const s = new Set(pageIds);
+      setSelected((prev) => prev.filter((id) => !s.has(id)));
+    } else {
+      setSelected((prev) => [...new Set([...prev, ...pageIds])]);
+    }
+  };
+
+  const toggleOne = (id) => {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const markAllRead = async () => {
     setBusy(true);
@@ -87,23 +116,97 @@ export default function Notifications({ crm, openLead }) {
     }
   };
 
+  const confirmDelete = async () => {
+    if (!delModal) return;
+    setBusy(true);
+    try {
+      if (delModal.mode === 'all') {
+        await crm.api('/notifications', { method: 'POST', body: { action: 'deleteAll' } });
+        setSelected([]);
+        toast.success('All notifications deleted permanently');
+      } else {
+        await crm.api('/notifications', { method: 'POST', body: { action: 'deleteSelected', ids: delModal.ids } });
+        const removed = new Set(delModal.ids);
+        setSelected((prev) => prev.filter((id) => !removed.has(id)));
+        toast.success(`${delModal.ids.length} notification(s) deleted permanently`);
+      }
+      setDelModal(null);
+      await refetch();
+    } catch (e) {
+      toast.error(e.msg || 'Failed to delete notifications');
+    }
+    setBusy(false);
+  };
+
+  const saveRetention = async () => {
+    setBusy(true);
+    try {
+      const r = await crm.api('/notifications', { method: 'POST', body: { action: 'retention', days: pickDays } });
+      const purgedMsg = r?.purged > 0 ? ` (${r.purged} older notification(s) deleted)` : '';
+      toast.success(`Auto-delete set to ${pickDays} days${purgedMsg}`);
+      setGearOpen(false);
+      await refetch();
+    } catch (e) {
+      toast.error(e.msg || 'Failed to save retention setting');
+    }
+    setBusy(false);
+  };
+
   return (
     <>
       <PageHead title="Notifications" count={items.length}>
         <Btn i="refresh" onClick={() => refetch()}>Refresh</Btn>
+        {selected.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-outline-danger"
+            disabled={busy}
+            onClick={() => setDelModal({ mode: 'selected', ids: selected })}
+          >
+            <i className="ti ti-trash me-1" />Delete Selected ({selected.length})
+          </button>
+        )}
+        {items.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-outline-danger"
+            disabled={busy}
+            onClick={() => setDelModal({ mode: 'all', count: items.length })}
+          >
+            <i className="ti ti-trash-x me-1" />Delete All
+          </button>
+        )}
         {unreadCount > 0 && (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={markAllRead}>
             <i className="ti ti-checks me-1" />Mark all read ({unreadCount})
           </button>
         )}
+        <button
+          type="button"
+          className="btn btn-outline-light shadow-sm"
+          title={`Auto-delete settings (${retentionDays} days)`}
+          aria-label="Auto-delete settings"
+          onClick={() => { setPickDays(retentionDays); setGearOpen(true); }}
+        >
+          <i className="ti ti-settings fs-18" />
+        </button>
       </PageHead>
 
       <div className="alert alert-light border d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 mb-3">
         <span className="text-muted fs-13">
           <i className="ti ti-clock-hour-4 me-1 text-primary" />
-          Showing all notifications from the last <b>30 days</b>. Notifications older than 30 days are automatically deleted from the database.
+          Showing notifications from the last <b>{retentionDays} days</b>. Notifications older than {retentionDays} days are automatically deleted from the database.
         </span>
-        <span className="badge badge-soft-primary">{unreadCount} Unread</span>
+        <div className="d-flex align-items-center gap-2">
+          <span className="badge badge-soft-primary">{unreadCount} Unread</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-light text-dark py-0 px-2"
+            onClick={() => { setPickDays(retentionDays); setGearOpen(true); }}
+          >
+            <i className="ti ti-settings me-1" />{retentionDays}d
+          </button>
+        </div>
       </div>
 
       <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
@@ -135,9 +238,26 @@ export default function Notifications({ crm, openLead }) {
       ) : filtered.length ? (
         <div className="card mb-0 border shadow-sm" style={{ overflow: 'hidden' }}>
           <div className="card-body p-0">
-            <DataTable head={['Type', 'Notification', 'Status', 'Time', 'Action']}>
+            <DataTable
+              head={[
+                <input
+                  key="chk-all"
+                  type="checkbox"
+                  className="form-check-input"
+                  aria-label="Select all on page"
+                  checked={allPageSelected}
+                  onChange={toggleSelectAllPage}
+                />,
+                'Type',
+                'Notification',
+                'Status',
+                'Time',
+                'Action',
+              ]}
+            >
               {pg.pagedItems.map((n) => {
                 const km = KIND_META[n.kind] || { label: n.kind || 'Alert', icon: 'bell', color: '#475569', bg: '#f1f5f9' };
+                const isSel = selected.includes(n.id);
                 return (
                   <Tr
                     key={n.id}
@@ -146,6 +266,16 @@ export default function Notifications({ crm, openLead }) {
                       if (n.leadId) openLead?.(n.leadId);
                     }}
                   >
+                    <Td>
+                      <input
+                        type="checkbox"
+                        className="form-check-input"
+                        aria-label={`Select notification ${n.id}`}
+                        checked={isSel}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggleOne(n.id)}
+                      />
+                    </Td>
                     <Td>
                       <span
                         className="badge d-inline-flex align-items-center gap-1"
@@ -235,8 +365,77 @@ export default function Notifications({ crm, openLead }) {
         </div>
       ) : (
         <div className="card">
-          <Empty t="No notifications found in the last 30 days." />
+          <Empty t={`No notifications found in the last ${retentionDays} days.`} />
         </div>
+      )}
+
+      {delModal && (
+        <Modal title={delModal.mode === 'all' ? 'Delete All Notifications' : 'Delete Selected Notifications'} onClose={() => !busy && setDelModal(null)}>
+          <div className="d-flex align-items-start gap-3 mb-3">
+            <span className="avatar rounded-circle bg-soft-danger flex-shrink-0">
+              <span className="avatar-title text-danger"><i className="ti ti-trash fs-20" /></span>
+            </span>
+            <div>
+              <div className="fw-semibold text-dark mb-1">
+                {delModal.mode === 'all'
+                  ? `Permanently delete all ${delModal.count} notifications?`
+                  : `Permanently delete ${delModal.ids.length} selected notification(s)?`}
+              </div>
+              <small className="text-muted">They will be removed from the database permanently and cannot be restored.</small>
+            </div>
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <Btn onClick={() => !busy && setDelModal(null)}>Cancel</Btn>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={confirmDelete}>
+              {busy ? 'Deleting…' : 'Delete Forever'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {gearOpen && (
+        <Modal title="Notification Auto-Delete Settings" onClose={() => !busy && setGearOpen(false)}>
+          <p className="text-muted fs-13 mb-3">
+            Choose how long notifications are kept in the database before automatic deletion. Saving a shorter period immediately deletes older notifications.
+          </p>
+          <div className="d-flex flex-column gap-2 mb-3">
+            {RETENTION_OPTIONS.map((opt) => {
+              const active = pickDays === opt.days;
+              return (
+                <label
+                  key={opt.days}
+                  className="d-flex align-items-center justify-content-between p-3 rounded-2 border"
+                  style={{
+                    cursor: 'pointer',
+                    background: active ? '#fef2f2' : '#ffffff',
+                    borderColor: active ? '#e41f07' : '#e2e8f0',
+                  }}
+                >
+                  <div className="d-flex align-items-center gap-2">
+                    <input
+                      type="radio"
+                      name="notifRetention"
+                      className="form-check-input mt-0"
+                      checked={active}
+                      onChange={() => setPickDays(opt.days)}
+                    />
+                    <div>
+                      <div className="fw-semibold text-dark">{opt.label}</div>
+                      <small className="text-muted">{opt.desc}</small>
+                    </div>
+                  </div>
+                  {active && <span className="badge badge-soft-danger">Selected</span>}
+                </label>
+              );
+            })}
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <Btn onClick={() => !busy && setGearOpen(false)}>Cancel</Btn>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={saveRetention}>
+              {busy ? 'Saving…' : 'Save & Apply'}
+            </button>
+          </div>
+        </Modal>
       )}
     </>
   );
