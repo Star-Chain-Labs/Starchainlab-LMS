@@ -671,30 +671,36 @@ export default function Leads({ crm, openLead, filter }) {
             const stCls = status === "Approved" ? "success" : status === "Rejected" ? "danger" : "warning";
             const paidWhen = req?.createdAt || lp0?.at;
             const paidBy = s.payerName || req?.payerName || req?.payerEmail || lp0?.note || "-";
+            const row = (label, val) => (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, paddingBottom: 6, borderBottom: "1px solid #e2e8f0", flexWrap: "wrap" }}>
+                <span className="text-muted" style={{ flexShrink: 0 }}>{label}</span>
+                <span className="text-end" style={{ wordBreak: "break-word", maxWidth: "100%" }}>{val}</span>
+              </div>
+            );
             return (
               <div className="row g-3">
-                <div className="col-12 col-md-6">
+                <div className="col-12 col-lg-7">
                   <div className="p-3 rounded bg-light border h-100">
-                    <h6 className="fw-bold mb-2">Transaction Info</h6>
-                    <div className="small d-flex flex-column gap-2">
-                      <div>Lead: <b>{lead?.name || "-"}</b> {lead?.phone ? `(${fmtPhone(lead.phone)})` : ""}</div>
-                      <div>Status: <span className={`badge badge-soft-${stCls}`}>{status || "Pending"}</span></div>
-                      <div>Amount: <b className="text-success">{inr(amount)}</b></div>
-                      <div>UTR No.: <b>{utr || "-"}</b></div>
-                      <div>Paid By: <b>{paidBy}</b>{s.payerUpi ? ` (${s.payerUpi})` : ""}</div>
-                      {req?.payerEmail && <div>Customer Email: <b>{req.payerEmail}</b></div>}
-                      <div>Method / App: <b>{s.app || lp0?.method || "UPI"}</b></div>
-                      {s.payeeUpi && <div>Paid To UPI: <b>{s.payeeUpi}</b></div>}
-                      {s.paidToUs === true && <div>AI Check: <span className="badge badge-soft-success">Our UPI Verified</span></div>}
-                      {s.paidToUs === false && <div>AI Check: <span className="badge badge-soft-danger">UPI Mismatch</span></div>}
-                      <div>When: <b>{paidWhen ? new Date(paidWhen).toLocaleString("en-IN") : "-"}</b></div>
-                      {req?.reviewedBy && <div>Reviewed By: <b>{req.reviewedBy}</b>{req?.reviewedAt ? ` (${new Date(req.reviewedAt).toLocaleString("en-IN")})` : ""}</div>}
-                      {req?.reason && <div className="text-danger">Rejection Reason: <b>{req.reason}</b></div>}
-                      {s.summary && <div className="text-muted"><i>{s.summary}</i></div>}
+                    <h6 className="fw-bold mb-3">Transaction Info</h6>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13 }}>
+                      {row("Lead", <b>{lead?.name || "-"}{lead?.phone ? ` (${fmtPhone(lead.phone)})` : ""}</b>)}
+                      {row("Status", <span className={`badge badge-soft-${stCls}`}>{status || "Pending"}</span>)}
+                      {row("Amount", <b className="text-success">{inr(amount)}</b>)}
+                      {row("UTR No.", <b>{utr || "-"}</b>)}
+                      {row("Paid By", <b>{paidBy}{s.payerUpi ? ` (${s.payerUpi})` : ""}</b>)}
+                      {req?.payerEmail && row("Customer Email", <b>{req.payerEmail}</b>)}
+                      {row("Method / App", <b>{s.app || lp0?.method || "UPI"}</b>)}
+                      {s.payeeUpi && row("Paid To UPI", <b>{s.payeeUpi}</b>)}
+                      {s.paidToUs === true && row("AI Check", <span className="badge badge-soft-success">Our UPI Verified</span>)}
+                      {s.paidToUs === false && row("AI Check", <span className="badge badge-soft-danger">UPI Mismatch</span>)}
+                      {row("When", <b>{paidWhen ? new Date(paidWhen).toLocaleString("en-IN") : "-"}</b>)}
+                      {req?.reviewedBy && row("Reviewed By", <b>{req.reviewedBy}{req?.reviewedAt ? ` (${new Date(req.reviewedAt).toLocaleString("en-IN")})` : ""}</b>)}
+                      {req?.reason && row("Rejection Reason", <b className="text-danger">{req.reason}</b>)}
+                      {s.summary && <div className="text-muted pt-1" style={{ fontSize: 12 }}><i>{s.summary}</i></div>}
                     </div>
                   </div>
                 </div>
-                <div className="col-12 col-md-6 text-center">
+                <div className="col-12 col-lg-5 text-center">
                   {req?.screenshotUrl ? (
                     <img
                       src={req.screenshotUrl}
