@@ -1,7 +1,7 @@
 'use client';
 import SheetImport from './SheetImport';
 import {useEffect,useRef,useState} from 'react';
-import {Modal,Field,FollowInput} from './ui';
+import {Modal,Field,FollowInput,SearchableLeadSelect} from './ui';
 import {isOpen,day,USE_API,last10} from '../lib/store';
 import {playAdd,playNote} from '../lib/sound';
 import {toast} from '../lib/toast';
@@ -37,36 +37,33 @@ export async function sendDocAuto({doc,lead,email,crm}){
  }
  return {ok:true,to:mail};
 }
-export function EstimateModal({lead,leads,crm,onClose}){
+export function EstimateModal({lead,leads,crm,forceNew=false,onClose}){
  const list=leads||crm?.leads||[];
  const [lid,setLid]=useState(lead?.id||'');
  const cur=lead||list.find(x=>x.id===lid);
- const existingEst=cur?(crm?.inv||[]).find(d=>d.leadId===cur.id&&d.type==='Estimate'):null;
- const existingInv=cur?(crm?.inv||[]).find(d=>d.leadId===cur.id&&d.type==='Invoice'):null;
- const existingDoc=existingEst||existingInv;
+ const paidDocIds=new Set((crm?.payments||[]).map(p=>p.documentId).filter(Boolean));
+ const editableDoc=(!forceNew&&cur)?(crm?.inv||[]).find(d=>d.leadId===cur.id&&d.type==='Estimate'&&d.status!=='Converted'&&d.status!=='Paid'&&!paidDocIds.has(d.id)):null;
  const paidSum=cur?(crm?.payments||[]).filter(p=>p.leadId===cur.id).reduce((s,p)=>s+(+p.amount||0),0):0;
- const [amt,setAmt]=useState(existingInv?.amount||existingEst?.amount||lead?.value||''),[mail,setMail]=useState(lead?.email||''),[e,setE]=useState(''),[bz,setBz]=useState(false);
+ const [amt,setAmt]=useState(editableDoc?.amount||lead?.value||''),[mail,setMail]=useState(lead?.email||''),[e,setE]=useState(''),[bz,setBz]=useState(false);
  const needMail=cur&&!cur.email;
- const newDue=Math.max(0,Math.round(+amt||0)-paidSum);
  const go=async()=>{
   if(!cur)return setE('Select a lead');
   if(!(+amt>0))return setE('Enter a valid amount');
-  if(existingDoc&&+amt<paidSum)return setE(`Amount cannot be less than already paid (₹${paidSum.toLocaleString('en-IN')})`);
   const m=String(mail||cur.email||'').trim();
   if(!m||!m.includes('@'))return setE('Please enter lead email so Estimate PDF can be sent automatically');
   setBz(true);setE('');
-  const doc=existingDoc
-    ? crm.editDocAmount(existingDoc.id,+amt)
+  const doc=editableDoc
+    ? crm.editDocAmount(editableDoc.id,+amt)
     : crm.addDoc({leadId:cur.id,type:'Estimate',amount:+amt,status:'Sent'});
   if(!doc){setBz(false);return}
   playAdd();
-  try{await sendDocAuto({doc,lead:cur,email:m,crm});toast.success(existingDoc?'Estimate updated & due mail sent':'Estimate created & sent')}catch(x){const msg=x.msg||'Saved, but email failed';crm.setErr?.(msg);toast.error(msg)}
+  try{await sendDocAuto({doc,lead:cur,email:m,crm});toast.success(editableDoc?'Estimate updated & sent':'Estimate created & sent')}catch(x){const msg=x.msg||'Saved, but email failed';crm.setErr?.(msg);toast.error(msg)}
   setBz(false);onClose();
  };
- return <Modal title={cur?(existingDoc?`Edit Estimate — ${cur.name}`:`Create Estimate — ${cur.name}`):'Create Estimate'} onClose={()=>!bz&&onClose()}>
-  {!lead&&<Field l="Lead *"><select className="form-select" value={lid} onChange={x=>{const id=x.target.value;setLid(id);const s=list.find(l=>l.id===id);const ex=(crm?.inv||[]).find(d=>d.leadId===id&&(d.type==='Invoice'||d.type==='Estimate'));setAmt(ex?.amount||s?.value||'');setMail(s?.email||'')}}><option value="">Select…</option>{list.map(l=><option key={l.id} value={l.id}>{l.name} ({l.owner})</option>)}</select></Field>}
-  {existingDoc&&<div className="alert alert-info py-2 mb-3 fs-13"><div><b>Estimate already exists</b> — you can only edit the total amount.</div>{paidSum>0&&<div className="mt-1">Already Paid: <b className="text-success">₹{paidSum.toLocaleString('en-IN')}</b> · New Due: <b className="text-danger">₹{newDue.toLocaleString('en-IN')}</b></div>}</div>}
-  <Field l="Total Amount (INR) *"><input className="form-control" type="number" min={Math.max(1,paidSum)} value={amt} onChange={x=>setAmt(x.target.value)} onKeyDown={x=>x.key==='Enter'&&go()} autoFocus={!!lead}/></Field>
+ return <Modal title={cur?(editableDoc?`Edit Estimate — ${cur.name}`:`Create Estimate — ${cur.name}`):'Create Estimate'} onClose={()=>!bz&&onClose()}>
+  {!lead&&<Field l="Lead / Client *"><SearchableLeadSelect leads={list} value={lid} onChange={id=>{setLid(id);const s=list.find(l=>l.id===id);setAmt('');setMail(s?.email||'')}}/></Field>}
+  {editableDoc&&<div className="alert alert-info py-2 mb-3 fs-13"><div><b>Pending unpaid estimate</b> — updating its amount before payment.</div></div>}
+  <Field l="Estimate Amount (INR) *"><input className="form-control" type="text" inputMode="numeric" value={amt} onChange={x=>setAmt(x.target.value.replace(/[^0-9]/g,''))} onKeyDown={x=>x.key==='Enter'&&go()} placeholder="e.g. 25000" autoFocus={!!lead}/></Field>
   {needMail&&<div className="alert alert-warning py-2 mb-3"><small className="d-block fw-semibold mb-1"><i className="ti ti-alert-triangle me-1"/>Lead email is missing — enter email to auto-save &amp; send PDF:</small><input type="email" className="form-control form-control-sm" placeholder="client@example.com" value={mail} onChange={x=>setMail(x.target.value)}/></div>}
   {e&&<p className="text-danger fw-medium">{e}</p>}<button data-sound="none" className="btn btn-primary" disabled={bz} onClick={go}>{bz?'Sending Due Mail & PDF…':(existingDoc?(paidSum>0&&newDue>0?`Update & Send Due Mail (₹${newDue.toLocaleString('en-IN')})`:'Update & Send Mail'):'Create & Send Estimate')}</button></Modal>}
 export function SendDocModal({doc,lead,crm,onClose,onSent}){

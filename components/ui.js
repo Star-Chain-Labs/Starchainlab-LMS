@@ -1,5 +1,5 @@
 'use client';
-import {Children,isValidElement,useEffect,useRef,useState} from 'react';
+import {Children,isValidElement,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {COUNTRIES} from '../lib/countries';
 export const STG={New:['info','rgb(13,202,240)'],Contacted:['warning','rgb(247,185,36)'],Interested:['primary','rgb(228,31,7)'],Proposal:['secondary','rgb(123,75,214)'],Won:['success','rgb(25,157,91)'],Lost:['danger','rgb(100,100,100)']};
@@ -150,4 +150,71 @@ export function PaginationBar({page,totalPages,total,pageSize,onPage,onPageSize}
    </div>}
   </div>
  </div>;
+}
+
+export function SearchableLeadSelect({leads,value,onChange}){
+ const [open,setOpen]=useState(false);
+ const [search,setSearch]=useState('');
+ const wrapRef=useRef(null);
+ const inputRef=useRef(null);
+ const selected=(leads||[]).find(l=>l.id===value);
+ useEffect(()=>{
+  if(!open)return;
+  setTimeout(()=>inputRef.current?.focus(),20);
+  const onDoc=e=>{if(wrapRef.current&&!wrapRef.current.contains(e.target))setOpen(false)};
+  const onKey=e=>{if(e.key==='Escape')setOpen(false)};
+  document.addEventListener('mousedown',onDoc);
+  document.addEventListener('keydown',onKey);
+  return()=>{document.removeEventListener('mousedown',onDoc);document.removeEventListener('keydown',onKey)};
+ },[open]);
+ const filtered=useMemo(()=>{
+  const q=search.trim().toLowerCase();
+  const list=leads||[];
+  if(!q)return list.slice(0,80);
+  return list.filter(l=>`${l.name||''} ${l.phone||''} ${l.email||''}`.toLowerCase().includes(q)).slice(0,80);
+ },[leads,search]);
+ return (
+  <div ref={wrapRef} className="position-relative">
+   <button type="button" className="form-control form-control-sm d-flex align-items-center justify-content-between text-start bg-white" style={{minHeight:34,cursor:'pointer'}} onClick={()=>setOpen(o=>!o)}>
+    <span className={`text-truncate ${selected?'fw-semibold text-dark':'text-muted'}`}>{selected?`${selected.name}${selected.phone?` (${selected.phone})`:''}`:'— Choose Lead —'}</span>
+    <span className="d-inline-flex align-items-center gap-1 ms-2 flex-shrink-0">
+     {selected&&<i className="ti ti-x text-muted" title="Clear selection" onClick={e=>{e.stopPropagation();onChange('');setOpen(false)}}/>}
+     <i className={`ti ti-chevron-${open?'up':'down'} text-muted`}/>
+    </span>
+   </button>
+   {open&&(
+    <div className="position-absolute start-0 mt-1 bg-white border rounded-3" style={{zIndex:2050,minWidth:'100%',width:460,maxWidth:'90vw',overflow:'hidden',boxShadow:'0 12px 28px rgba(15, 23, 42, 0.16)',borderColor:'#cbd5e1'}}>
+     <div className="p-2 border-bottom" style={{background:'#f8fafc'}}>
+      <div className="input-group input-group-sm">
+       <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted"/></span>
+       <input ref={inputRef} type="text" className="form-control border-start-0" placeholder="Search lead by name, phone, email..." value={search} onChange={e=>setSearch(e.target.value)}/>
+       {search&&<button type="button" className="btn btn-outline-secondary" onClick={()=>setSearch('')}><i className="ti ti-x"/></button>}
+      </div>
+     </div>
+     <div style={{maxHeight:240,overflowY:'auto'}}>
+      {!filtered.length?<div className="p-3 text-center text-muted small">No matching leads found</div>:(
+       <table className="table table-sm table-hover mb-0" style={{tableLayout:'fixed',borderCollapse:'collapse',width:'100%',fontSize:12}}>
+        <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
+         <tr>
+          <th className="py-1 px-2 fw-semibold text-muted" style={{width:'40%',borderBottom:'1px solid #cbd5e1'}}>Lead Name</th>
+          <th className="py-1 px-2 fw-semibold text-muted" style={{width:'26%',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #cbd5e1'}}>Phone</th>
+          <th className="py-1 px-2 fw-semibold text-muted" style={{width:'34%',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #cbd5e1'}}>Email</th>
+         </tr>
+        </thead>
+        <tbody>
+         {filtered.map(l=>{const active=l.id===value;return (
+          <tr key={l.id} onClick={()=>{onChange(l.id);setOpen(false);setSearch('')}} className={active?'table-primary':''} style={{cursor:'pointer'}}>
+           <td className="py-2 px-2 fw-semibold text-truncate" style={{borderBottom:'1px solid #e2e8f0'}} title={l.name||'Unnamed Lead'}>{active&&<i className="ti ti-check text-primary me-1"/>}{l.name||'Unnamed Lead'}</td>
+           <td className="py-2 px-2 text-muted text-truncate" style={{borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #e2e8f0'}} title={l.phone||''}>{l.phone||'—'}</td>
+           <td className="py-2 px-2 text-muted text-truncate" style={{borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #e2e8f0'}} title={l.email||''}>{l.email||'—'}</td>
+          </tr>
+         )})}
+        </tbody>
+       </table>
+      )}
+     </div>
+    </div>
+   )}
+  </div>
+ );
 }

@@ -11,7 +11,7 @@ import DocPreview from './DocPreview';
 import PaymentVerifications from './PaymentVerifications';
 import PaymentDetailModal from './PaymentDetailModal';
 export default function Billing({crm,openLead}){
- const [nw,setNw]=useState(false),[edLead,setEdLead]=useState(null),[prv,setPrv]=useState(null),[payDetail,setPayDetail]=useState(null),[flt,setFlt]=useState('');
+ const [nw,setNw]=useState(false),[prv,setPrv]=useState(null),[payDetail,setPayDetail]=useState(null),[flt,setFlt]=useState('');
  const {data:reqData}=useQuery({queryKey:['paymentRequests','all'],queryFn:()=>crm.api('/payments/requests')},crmCache);
  const reqByUtr=useMemo(()=>{const m=new Map();for(const r of reqData?.requests||[])if(r.utr&&!m.has(r.utr))m.set(r.utr,r);return m},[reqData]);
  const reqByLead=useMemo(()=>{const m=new Map();for(const r of reqData?.requests||[])if(r.leadId&&!m.has(r.leadId))m.set(r.leadId,r);return m},[reqData]);
@@ -22,11 +22,7 @@ export default function Billing({crm,openLead}){
  const F=[['Estimate',T('Estimate'),'file-report','warning','Estimate'],['Invoice (billed)',T('Invoice'),'file-invoice','info','Invoice'],['Payment received',paidTotal||T('Invoice',d=>d.status==='Paid'),'report-money','success','Paid']];
  const rows=crm.inv.filter(d=>!flt||(flt==='Paid'?d.type==='Invoice'&&d.status==='Paid':d.type===flt));
  const act=d=>{const L=lead(d.leadId);
-  const pv=<button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={ev=>{ev.stopPropagation();setPrv({doc:d,lead:L})}} title="View PDF"><i className="ti ti-file-type-pdf text-danger"/>PDF</button>;
-  if(d.type==='Estimate'){
-   return <div className="d-flex gap-2 flex-wrap">{pv}<button type="button" className="btn btn-sm btn-outline-primary" onClick={ev=>{ev.stopPropagation();if(L)setEdLead(L)}}><i className="ti ti-plus me-1"/>Create New Estimate</button></div>;
-  }
-  return <div className="d-flex gap-2 flex-wrap">{pv}</div>;
+  return <button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={ev=>{ev.stopPropagation();setPrv({doc:d,lead:L})}} title="View PDF"><i className="ti ti-file-type-pdf text-danger"/>PDF</button>;
  };
  const invRows=useMemo(()=>rows.filter(d=>d.type==='Invoice'),[rows]),estRows=useMemo(()=>rows.filter(d=>d.type==='Estimate'),[rows]);
  const invPayRows=useMemo(()=>{
@@ -61,9 +57,8 @@ export default function Billing({crm,openLead}){
   <div className="stat-grid">{F.map(([l,v,i,c,fk],k)=><div key={l} className={'card mb-0 crm-click'+(flt===fk?' border-primary':'')} role="button" tabIndex={0} onClick={()=>setFlt(flt===fk?'':fk)} onKeyDown={e=>e.key==='Enter'&&setFlt(flt===fk?'':fk)}><div className="card-body d-flex align-items-center justify-content-between"><div><span className="text-muted fs-13">{k+1}. {l}</span><h4 className="mb-0 mt-1">{inr(v)}</h4></div><span className={`avatar rounded bg-soft-${c}`}><span className={'avatar-title text-'+c}><i className={'ti ti-'+i+' fs-20'}/></span></span></div></div>)}</div>
   <PaymentVerifications crm={crm} openLead={openLead}/>
   {(!flt||flt==='Invoice'||flt==='Paid')&&<div className="card mt-3 mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Invoices &amp; Payments ({invPayRows.length})</h5></div><div className="card-body p-0">{invPayRows.length?<><DataTable head={['Lead','Type','Amount','Status','UTR No.','Method & Date','Action']}>{invPg.pagedItems.map(r=>{const L=lead(r.leadId);return <Tr key={r.key} onClick={()=>openLead(r.leadId)}><Td><span onMouseEnter={preloadLeadDetail} onTouchStart={preloadLeadDetail}><a href={`/leads/${r.leadId}`} className="fw-semibold text-primary text-decoration-underline" onClick={ev=>{ev.preventDefault();ev.stopPropagation();openLead(r.leadId)}}>{L?.name||'?'}</a></span></Td><Td><Badge s={r.kind==='Invoice'?'Invoice':'Paid'}/></Td><Td><b>{inr(r.amount)}</b>{r.kind==='Invoice'&&r.paid>0&&r.due>0&&<><small className="d-block text-success">Paid: {inr(r.paid)}</small><small className="d-block text-danger fw-semibold">Due: {inr(r.due)}</small></>}</Td><Td><Badge s={r.status}/></Td><Td>{r.utr?<button type="button" className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline" onClick={ev=>{ev.stopPropagation();setPayDetail({lead:L,req:r.req,lp0:r.lp0,status:r.req?.status||'Approved',utr:r.utr,amount:r.lp0?.amount||r.paid||r.amount})}}>{r.utr}</button>:<span className="text-muted">-</span>}</Td><Td><span className="badge badge-soft-info me-1">{r.method}</span><small className="d-block text-muted">{r.at?new Date(r.at).toLocaleString('en-IN'):'-'}</small></Td><Td>{r.doc?<button type="button" className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1" onClick={ev=>{ev.stopPropagation();setPrv({doc:r.doc,lead:L})}} title="View PDF"><i className="ti ti-file-type-pdf text-danger"/>PDF</button>:<button type="button" className="btn btn-sm btn-outline-primary" onClick={ev=>{ev.stopPropagation();setPayDetail({lead:L,req:r.req,lp0:r.lp0,status:r.status,utr:r.utr,amount:r.amount})}}>View</button>}</Td></Tr>})}</DataTable><PaginationBar page={invPg.page} totalPages={invPg.totalPages} total={invPg.total} pageSize={invPg.pageSize} onPage={invPg.setPage} onPageSize={invPg.setPageSize}/></>:<Empty t="No invoices or payments yet."/>}</div></div>}
-  {(!flt||flt==='Estimate')&&<div className="card mt-3 mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Estimates ({estRows.length})</h5></div><div className="card-body p-0">{estRows.length?estTable(estPg):<Empty t="No estimates yet."/>}</div></div>}
+  {(!flt||flt==='Estimate')&&<div className="card mt-3 mb-0"><div className="card-header d-flex justify-content-between align-items-center"><h5 className="mb-0">Estimates ({estRows.length})</h5><Pri i="plus" onClick={()=>setNw(true)}>Create Estimate</Pri></div><div className="card-body p-0">{estRows.length?estTable(estPg):<Empty t="No estimates yet."/>}</div></div>}
   <PaymentDetailModal detail={payDetail} onClose={()=>setPayDetail(null)} onOpenLead={openLead}/>
-  {nw&&<EstimateModal leads={crm.leads} crm={crm} onClose={()=>setNw(false)}/>}
-  {edLead&&<EstimateModal lead={edLead} crm={crm} onClose={()=>setEdLead(null)}/>}
+  {nw&&<EstimateModal leads={crm.leads} crm={crm} forceNew onClose={()=>setNw(false)}/>}
   {prv&&<DocPreview doc={prv.doc} lead={prv.lead} crm={crm} onClose={()=>setPrv(null)}/>}
  </>}
