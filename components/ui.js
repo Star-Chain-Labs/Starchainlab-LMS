@@ -192,20 +192,51 @@ export function PaginationBar({page,totalPages,total,pageSize,onPage,onPageSize}
  </div>;
 }
 
+export function computeDropdownPos(rect, desiredW = 460, maxH = 300) {
+ const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+ const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+ const width = Math.min(Math.max(desiredW, rect.width), Math.max(220, vw - 16));
+ const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+ const spaceBelow = vh - rect.bottom - 10;
+ const spaceAbove = rect.top - 10;
+ const flipUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+ const maxHeight = Math.max(140, Math.min(maxH, flipUp ? spaceAbove : spaceBelow));
+ return flipUp
+  ? { left, bottom: vh - rect.top + 6, width, maxHeight }
+  : { left, top: rect.bottom + 6, width, maxHeight };
+}
+
 export function SearchableLeadSelect({leads,value,onChange}){
  const [open,setOpen]=useState(false);
  const [search,setSearch]=useState('');
+ const [pos,setPos]=useState(null);
  const wrapRef=useRef(null);
+ const menuRef=useRef(null);
  const inputRef=useRef(null);
  const selected=(leads||[]).find(l=>l.id===value);
  useEffect(()=>{
   if(!open)return;
+  const upd=()=>{
+   const r=wrapRef.current?.getBoundingClientRect();
+   if(r)setPos(computeDropdownPos(r,460,295));
+  };
+  upd();
   setTimeout(()=>inputRef.current?.focus(),20);
-  const onDoc=e=>{if(wrapRef.current&&!wrapRef.current.contains(e.target))setOpen(false)};
+  const onDoc=e=>{
+   if(wrapRef.current?.contains(e.target)||menuRef.current?.contains(e.target))return;
+   setOpen(false);
+  };
   const onKey=e=>{if(e.key==='Escape')setOpen(false)};
   document.addEventListener('mousedown',onDoc);
   document.addEventListener('keydown',onKey);
-  return()=>{document.removeEventListener('mousedown',onDoc);document.removeEventListener('keydown',onKey)};
+  window.addEventListener('resize',upd);
+  window.addEventListener('scroll',upd,true);
+  return()=>{
+   document.removeEventListener('mousedown',onDoc);
+   document.removeEventListener('keydown',onKey);
+   window.removeEventListener('resize',upd);
+   window.removeEventListener('scroll',upd,true);
+  };
  },[open]);
  const filtered=useMemo(()=>{
   const q=search.trim().toLowerCase();
@@ -213,6 +244,39 @@ export function SearchableLeadSelect({leads,value,onChange}){
   if(!q)return list.slice(0,80);
   return list.filter(l=>`${l.name||''} ${l.phone||''} ${l.email||''}`.toLowerCase().includes(q)).slice(0,80);
  },[leads,search]);
+ const menu=open&&pos?(
+  <div ref={menuRef} className="bg-white border rounded-3" style={{position:'fixed',left:pos.left,top:pos.top,bottom:pos.bottom,width:pos.width,zIndex:10050,overflow:'hidden',boxShadow:'0 14px 32px rgba(15,23,42,0.22)',borderColor:'#94a3b8'}} onClick={e=>e.stopPropagation()}>
+   <div className="p-2 border-bottom" style={{background:'#f8fafc'}}>
+    <div className="input-group input-group-sm">
+     <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted"/></span>
+     <input ref={inputRef} type="text" className="form-control border-start-0" placeholder="Search lead by name, phone, email..." value={search} onChange={e=>setSearch(e.target.value)}/>
+     {search&&<button type="button" className="btn btn-outline-secondary" onClick={()=>setSearch('')}><i className="ti ti-x"/></button>}
+    </div>
+   </div>
+   <div style={{maxHeight:Math.max(110,pos.maxHeight-48),overflowY:'auto'}}>
+    {!filtered.length?<div className="p-3 text-center text-muted small">No matching leads found</div>:(
+     <table className="table table-sm table-hover mb-0" style={{tableLayout:'fixed',borderCollapse:'collapse',width:'100%',fontSize:12}}>
+      <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
+       <tr>
+        <th className="py-1 px-2 fw-semibold text-muted" style={{textAlign:'left',width:'40%',borderBottom:'1px solid #cbd5e1'}}>Lead Name</th>
+        <th className="py-1 px-2 fw-semibold text-muted" style={{textAlign:'left',width:'26%',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #cbd5e1'}}>Phone</th>
+        <th className="py-1 px-2 fw-semibold text-muted" style={{textAlign:'left',width:'34%',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #cbd5e1'}}>Email</th>
+       </tr>
+      </thead>
+      <tbody>
+       {filtered.map(l=>{const active=l.id===value;return (
+        <tr key={l.id} onClick={()=>{onChange(l.id);setOpen(false);setSearch('')}} className={active?'table-primary':''} style={{cursor:'pointer'}}>
+         <td className="py-2 px-2 fw-semibold text-truncate" style={{textAlign:'left',borderBottom:'1px solid #e2e8f0'}} title={l.name||'Unnamed Lead'}>{active&&<i className="ti ti-check text-primary me-1"/>}{l.name||'Unnamed Lead'}</td>
+         <td className="py-2 px-2 text-muted text-truncate" style={{textAlign:'left',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #e2e8f0'}} title={l.phone||''}>{l.phone||'—'}</td>
+         <td className="py-2 px-2 text-muted text-truncate" style={{textAlign:'left',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #e2e8f0'}} title={l.email||''}>{l.email||'—'}</td>
+        </tr>
+       )})}
+      </tbody>
+     </table>
+    )}
+   </div>
+  </div>
+ ):null;
  return (
   <div ref={wrapRef} className="position-relative">
    <button type="button" className="form-control form-control-sm d-flex align-items-center justify-content-between text-start bg-white" style={{minHeight:34,cursor:'pointer'}} onClick={()=>setOpen(o=>!o)}>
@@ -222,39 +286,7 @@ export function SearchableLeadSelect({leads,value,onChange}){
      <i className={`ti ti-chevron-${open?'up':'down'} text-muted`}/>
     </span>
    </button>
-   {open&&(
-    <div className="position-absolute start-0 mt-1 bg-white border rounded-3" style={{zIndex:2050,minWidth:'100%',width:460,maxWidth:'90vw',overflow:'hidden',boxShadow:'0 12px 28px rgba(15, 23, 42, 0.16)',borderColor:'#cbd5e1'}}>
-     <div className="p-2 border-bottom" style={{background:'#f8fafc'}}>
-      <div className="input-group input-group-sm">
-       <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted"/></span>
-       <input ref={inputRef} type="text" className="form-control border-start-0" placeholder="Search lead by name, phone, email..." value={search} onChange={e=>setSearch(e.target.value)}/>
-       {search&&<button type="button" className="btn btn-outline-secondary" onClick={()=>setSearch('')}><i className="ti ti-x"/></button>}
-      </div>
-     </div>
-     <div style={{maxHeight:240,overflowY:'auto'}}>
-      {!filtered.length?<div className="p-3 text-center text-muted small">No matching leads found</div>:(
-       <table className="table table-sm table-hover mb-0" style={{tableLayout:'fixed',borderCollapse:'collapse',width:'100%',fontSize:12}}>
-        <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
-         <tr>
-          <th className="py-1 px-2 fw-semibold text-muted" style={{width:'40%',borderBottom:'1px solid #cbd5e1'}}>Lead Name</th>
-          <th className="py-1 px-2 fw-semibold text-muted" style={{width:'26%',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #cbd5e1'}}>Phone</th>
-          <th className="py-1 px-2 fw-semibold text-muted" style={{width:'34%',borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #cbd5e1'}}>Email</th>
-         </tr>
-        </thead>
-        <tbody>
-         {filtered.map(l=>{const active=l.id===value;return (
-          <tr key={l.id} onClick={()=>{onChange(l.id);setOpen(false);setSearch('')}} className={active?'table-primary':''} style={{cursor:'pointer'}}>
-           <td className="py-2 px-2 fw-semibold text-truncate" style={{borderBottom:'1px solid #e2e8f0'}} title={l.name||'Unnamed Lead'}>{active&&<i className="ti ti-check text-primary me-1"/>}{l.name||'Unnamed Lead'}</td>
-           <td className="py-2 px-2 text-muted text-truncate" style={{borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #e2e8f0'}} title={l.phone||''}>{l.phone||'—'}</td>
-           <td className="py-2 px-2 text-muted text-truncate" style={{borderLeft:'1px solid #cbd5e1',borderBottom:'1px solid #e2e8f0'}} title={l.email||''}>{l.email||'—'}</td>
-          </tr>
-         )})}
-        </tbody>
-       </table>
-      )}
-     </div>
-    </div>
-   )}
+   {menu&&(typeof document!=='undefined'?createPortal(menu,document.body):menu)}
   </div>
  );
 }

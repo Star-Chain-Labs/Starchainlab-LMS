@@ -6,7 +6,7 @@ import {downloadDocPdf,waDocUrl} from '../lib/pdf';
 import {UPI_ID,upiPayUrl,upiQrDataUrl} from '../lib/upi';
 import {playNote} from '../lib/sound';
 import {toast} from '../lib/toast';
-import {Modal,fmtPhone} from './ui';
+import {Modal,computeDropdownPos,fmtPhone} from './ui';
 import {sendDocAuto} from './Modals';
 export default function DocPreview({doc,lead,crm,onClose}){
  const [mail,setMail]=useState(lead?.email||''),[bz,setBz]=useState(false),[msg,setMsg]=useState(''),[err,setErr]=useState('');
@@ -31,7 +31,7 @@ export default function DocPreview({doc,lead,crm,onClose}){
   if(!payDropOpen)return;
   const upd=()=>{
    const r=payDropRef.current?.getBoundingClientRect();
-   if(r)setPayPos({left:r.left,top:r.bottom+6,width:r.width});
+   if(r)setPayPos(computeDropdownPos(r,r.width,290));
   };
   upd();
   setTimeout(()=>payInputRef.current?.focus(),20);
@@ -110,7 +110,7 @@ export default function DocPreview({doc,lead,crm,onClose}){
      </span>
     </button>
     {payDropOpen&&payPos&&(typeof document!=='undefined'?createPortal(
-     <div ref={payMenuRef} className="bg-white border rounded-3" style={{position:'fixed',left:payPos.left,top:payPos.top,width:payPos.width,zIndex:10050,overflow:'hidden',boxShadow:'0 14px 32px rgba(15,23,42,0.24)',borderColor:'#94a3b8'}} onClick={e=>e.stopPropagation()}>
+     <div ref={payMenuRef} className="bg-white border rounded-3" style={{position:'fixed',left:payPos.left,top:payPos.top,bottom:payPos.bottom,width:payPos.width,zIndex:10050,overflow:'hidden',boxShadow:'0 14px 32px rgba(15,23,42,0.24)',borderColor:'#94a3b8'}} onClick={e=>e.stopPropagation()}>
       <div className="p-2 border-bottom" style={{background:'#f8fafc'}}>
        <div className="input-group input-group-sm">
         <span className="input-group-text bg-white border-end-0"><i className="ti ti-search text-muted"/></span>
@@ -118,7 +118,7 @@ export default function DocPreview({doc,lead,crm,onClose}){
         {paySearch&&<button type="button" className="btn btn-outline-secondary" onClick={()=>setPaySearch('')}><i className="ti ti-x"/></button>}
        </div>
       </div>
-      <div style={{maxHeight:240,overflowY:'auto'}}>
+      <div style={{maxHeight:Math.max(110,payPos.maxHeight-48),overflowY:'auto'}}>
        <table className="table table-sm table-hover mb-0" style={{fontSize:12,borderCollapse:'collapse',width:'100%'}}>
         <thead style={{position:'sticky',top:0,background:'#f1f5f9',zIndex:1}}>
          <tr>
