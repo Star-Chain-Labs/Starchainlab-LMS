@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { crmCache } from "../lib/waCache";
 import { OWNERS, LINES, STAGES, inr, day, last10, csv, isOpen, followDay, fmtFollow } from "../lib/store";
 import { useDebounce, usePagination } from "../lib/hooks";
 import { preloadLeadDetail } from "../lib/preload";
@@ -180,6 +182,7 @@ export default function Leads({ crm, openLead, filter }) {
     [delBz, setDelBz] = useState(false),
     [imp, setImp] = useState(false),
     [est, setEst] = useState(null),
+    [payDetail, setPayDetail] = useState(null),
     [selIds, setSelIds] = useState([]),
     [ac, setAc] = useState(false),
     t = day();
@@ -188,6 +191,17 @@ export default function Leads({ crm, openLead, filter }) {
     setSt(filter?.stage || "");
   }, [filter?.owner, filter?.stage]);
   const dq = useDebounce(q, 160);
+  const { data: reqData } = useQuery({
+    queryKey: ["paymentRequests", "all"],
+    queryFn: () => crm.api("/payments/requests"),
+  }, crmCache);
+  const reqByLead = useMemo(() => {
+    const m = new Map();
+    for (const r of reqData?.requests || []) {
+      if (r.leadId && !m.has(r.leadId)) m.set(r.leadId, r);
+    }
+    return m;
+  }, [reqData]);
   const payByLead = useMemo(() => {
     const m = new Map();
     for (const p of crm.payments || []) {
@@ -197,6 +211,16 @@ export default function Leads({ crm, openLead, filter }) {
     }
     return m;
   }, [crm.payments]);
+  const getPayMeta = (leadId) => {
+    const pi = payByLead.get(leadId);
+    const req = reqByLead.get(leadId) || null;
+    const paid = pi?.total || 0;
+    const lp0 = pi?.latest || null;
+    const status = req?.status || (paid > 0 ? "Approved" : "");
+    const utr = req?.utr || (lp0?.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || "");
+    const amount = paid > 0 ? paid : (Number(req?.amount) || 0);
+    return { paid, lp0, req, status, utr, amount };
+  };
   const estLeads = useMemo(() => {
     const s = new Set();
     for (const d of crm.inv || []) if (d.type === "Estimate") s.add(d.leadId);
@@ -373,16 +397,17 @@ export default function Leads({ crm, openLead, filter }) {
       {rows.length ? (
         <>
           <DataTable
-            head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payments", "Follow-up", "Created", "Action"]}
+            head={["Select", "Lead", "Phone", "Owner", "Stage", "Value", "Payment Status", "UTR No.", "Follow-up", "Created", "Action"]}
             renderCard={(row) => {
               const l = pg.pagedItems.find((x) => x.id === row.key);
               if (!l) return null;
-              const pi = payByLead.get(l.id);
-              const paid = pi?.total || 0;
+              const pm = getPayMeta(l.id);
+              const paid = pm.paid;
               const hasEst = crm.inv.some((d) => d.leadId === l.id && d.type === "Estimate" && d.status !== "Converted");
               const checked = selIds.includes(l.id);
               const la = lastActByLead.get(l.id);
               const od = isOpen(l) && l.follow && followDay(l.follow) < t;
+              const stCls = pm.status === "Approved" ? "success" : pm.status === "Rejected" ? "danger" : "warning";
               return (
                 <div key={l.id} className="card crm-dt-card mb-0 border shadow-sm h-100 crm-click" onClick={() => openLead(l.id)}>
                   <div className="crm-dt-card-body">
@@ -411,10 +436,23 @@ export default function Leads({ crm, openLead, filter }) {
                         <i className="ti ti-calendar-due flex-shrink-0" />
                         <span className="text-truncate">{fmtFollow(l.follow) || "No follow-up"}</span>
                       </div>
-                      {paid > 0 && (
-                        <div style={{ display: "flex", alignItems: "center", gap: 5 }} className="text-success fw-medium">
-                          <i className="ti ti-cash flex-shrink-0" />
-                          <span>Paid {inr(paid)}</span>
+                      {pm.status && (
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", gridColumn: "1 / -1" }}>
+                          <span className={`badge badge-soft-${stCls}`}>{pm.status}</span>
+                          {pm.amount > 0 && <b className="text-success small">{inr(pm.amount)}</b>}
+                          {pm.utr && (
+                            <button
+                              type="button"
+                              className="btn btn-link btn-sm p-0 text-primary fw-semibold"
+                              style={{ fontSize: 12 }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPayDetail({ lead: l, ...pm });
+                              }}
+                            >
+                              UTR: {pm.utr}
+                            </button>
+                          )}
                         </div>
                       )}
                       {l.createdAt && (
@@ -443,9 +481,8 @@ export default function Leads({ crm, openLead, filter }) {
             }}
           >
             {pg.pagedItems.map((l) => {
-              const pi = payByLead.get(l.id);
-              const paid = pi?.total || 0;
-              const lp0 = pi?.latest;
+              const pm = getPayMeta(l.id);
+              const stCls = pm.status === "Approved" ? "success" : pm.status === "Rejected" ? "danger" : "warning";
               const hasEst = estLeads.has(l.id);
               const checked = selSet.has(l.id);
               return (
@@ -518,17 +555,33 @@ export default function Leads({ crm, openLead, filter }) {
                 <Badge s={l.stage} />
               </Td>
               <Td>{inr(l.value)}</Td>
-                <Td>
-                  {paid > 0 ? (
-                    <div>
-                      <b className="text-success">{inr(paid)}</b>
-                      {lp0?.note && <small className="d-block text-muted">{lp0.note}</small>}
-                      <small className="d-block text-muted">{new Date(lp0.at).toLocaleDateString("en-IN")}</small>
-                    </div>
-                  ) : (
-                    <span className="text-muted">-</span>
-                  )}
-                </Td>
+              <Td>
+                {pm.status ? (
+                  <div>
+                    <span className={`badge badge-soft-${stCls}`}>{pm.status}</span>
+                    {pm.amount > 0 && <div className="fw-semibold text-success small mt-1">{inr(pm.amount)}</div>}
+                  </div>
+                ) : (
+                  <span className="text-muted">-</span>
+                )}
+              </Td>
+              <Td>
+                {pm.utr ? (
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 fw-semibold text-primary text-decoration-underline"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPayDetail({ lead: l, ...pm });
+                    }}
+                    title="Click to view full payment details & screenshot"
+                  >
+                    {pm.utr}
+                  </button>
+                ) : (
+                  <span className="text-muted">-</span>
+                )}
+              </Td>
               <Td
                 className={
                   isOpen(l) && l.follow && followDay(l.follow) < t
@@ -606,6 +659,71 @@ export default function Leads({ crm, openLead, filter }) {
       {imp && <LeadImportModal crm={crm} onClose={() => setImp(false)} />}
       {est && <EstimateModal lead={est} crm={crm} onClose={() => setEst(null)} />}
       {ac && <AutoCallModal leads={selectedLeads} crm={crm} onClose={() => setAc(false)} />}
+      {payDetail && (
+        <Modal
+          title={`Payment Details — ${payDetail.lead?.name || "Client"}`}
+          wide
+          onClose={() => setPayDetail(null)}
+        >
+          {(() => {
+            const { lead, req, lp0, status, utr, amount } = payDetail;
+            const s = req?.scan || {};
+            const stCls = status === "Approved" ? "success" : status === "Rejected" ? "danger" : "warning";
+            const paidWhen = req?.createdAt || lp0?.at;
+            const paidBy = s.payerName || req?.payerName || req?.payerEmail || lp0?.note || "-";
+            return (
+              <div className="row g-3">
+                <div className="col-12 col-md-6">
+                  <div className="p-3 rounded bg-light border h-100">
+                    <h6 className="fw-bold mb-2">Transaction Info</h6>
+                    <div className="small d-flex flex-column gap-2">
+                      <div>Lead: <b>{lead?.name || "-"}</b> {lead?.phone ? `(${fmtPhone(lead.phone)})` : ""}</div>
+                      <div>Status: <span className={`badge badge-soft-${stCls}`}>{status || "Pending"}</span></div>
+                      <div>Amount: <b className="text-success">{inr(amount)}</b></div>
+                      <div>UTR No.: <b>{utr || "-"}</b></div>
+                      <div>Paid By: <b>{paidBy}</b>{s.payerUpi ? ` (${s.payerUpi})` : ""}</div>
+                      {req?.payerEmail && <div>Customer Email: <b>{req.payerEmail}</b></div>}
+                      <div>Method / App: <b>{s.app || lp0?.method || "UPI"}</b></div>
+                      {s.payeeUpi && <div>Paid To UPI: <b>{s.payeeUpi}</b></div>}
+                      {s.paidToUs === true && <div>AI Check: <span className="badge badge-soft-success">Our UPI Verified</span></div>}
+                      {s.paidToUs === false && <div>AI Check: <span className="badge badge-soft-danger">UPI Mismatch</span></div>}
+                      <div>When: <b>{paidWhen ? new Date(paidWhen).toLocaleString("en-IN") : "-"}</b></div>
+                      {req?.reviewedBy && <div>Reviewed By: <b>{req.reviewedBy}</b>{req?.reviewedAt ? ` (${new Date(req.reviewedAt).toLocaleString("en-IN")})` : ""}</div>}
+                      {req?.reason && <div className="text-danger">Rejection Reason: <b>{req.reason}</b></div>}
+                      {s.summary && <div className="text-muted"><i>{s.summary}</i></div>}
+                    </div>
+                  </div>
+                </div>
+                <div className="col-12 col-md-6 text-center">
+                  {req?.screenshotUrl ? (
+                    <img
+                      src={req.screenshotUrl}
+                      alt="Payment Screenshot"
+                      className="img-fluid rounded border shadow-sm"
+                      style={{ maxHeight: 380, objectFit: "contain" }}
+                    />
+                  ) : (
+                    <div className="p-4 border rounded text-muted h-100 d-flex align-items-center justify-content-center">
+                      No screenshot attached for this payment.
+                    </div>
+                  )}
+                  {req?.driveUrl && (
+                    <div className="mt-2">
+                      <a href={req.driveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-primary">
+                        <i className="ti ti-external-link me-1" />Open Screenshot in Google Drive
+                      </a>
+                    </div>
+                  )}
+                </div>
+                <div className="col-12 d-flex justify-content-end gap-2 pt-2 border-top">
+                  <Btn onClick={() => { const id = lead?.id; setPayDetail(null); if (id) openLead(id); }}>Open Lead Detail</Btn>
+                  <Btn onClick={() => setPayDetail(null)}>Close</Btn>
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+      )}
       {delL && (
         <Modal title={`Delete Lead: ${delL.name}`} onClose={() => setDelL(null)}>
           <p className="text-muted mb-2">Type the 8-character security code below to permanently delete this lead (copy/paste is disabled):</p>
