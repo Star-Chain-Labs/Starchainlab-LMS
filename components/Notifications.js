@@ -5,7 +5,7 @@ import { crmCache } from '../lib/waCache';
 import { useDebounce, usePagination } from '../lib/hooks';
 import { preloadLeadDetail } from '../lib/preload';
 import { toast } from '../lib/toast';
-import { PageHead, PageSkeleton, Empty, DataTable, Tr, Td, PaginationBar, Btn, Modal } from './ui';
+import { PageHead, PageSkeleton, Empty, DataTable, Tr, Td, PaginationBar, Btn, Modal, RowContextMenu } from './ui';
 
 const KIND_META = {
   payment: { label: 'Payment', icon: 'report-money', color: '#16a34a', bg: '#dcfce7' },
@@ -44,6 +44,7 @@ export default function Notifications({ crm, openLead }) {
   const [delModal, setDelModal] = useState(null);
   const [gearOpen, setGearOpen] = useState(false);
   const [pickDays, setPickDays] = useState(30);
+  const [ctxMenu, setCtxMenu] = useState(null);
   const dq = useDebounce(q, 200);
 
   const { data, isPending, refetch } = useQuery({
@@ -301,6 +302,21 @@ export default function Notifications({ crm, openLead }) {
                       markOneRead(n);
                       if (n.leadId) openLead?.(n.leadId);
                     }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setCtxMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        items: [
+                          ...(n.leadId ? [{ icon: 'user', label: 'Open Lead Detail', onClick: () => { markOneRead(n); openLead?.(n.leadId); } }] : []),
+                          !n.read
+                            ? { icon: 'check', label: 'Mark as Read', onClick: () => markOneRead(n) }
+                            : { icon: 'mail', label: 'Mark as Unread', onClick: () => markOneUnread(n) },
+                          ...(n.kind !== 'dismissed' ? [{ icon: 'bell-off', label: 'Dismiss from Bell', onClick: () => dismissOne(n.id) }] : []),
+                          { icon: 'trash', label: 'Delete Forever', danger: true, onClick: () => setDelModal({ mode: 'selected', ids: [n.id] }) },
+                        ],
+                      });
+                    }}
                   >
                     <Td>
                       <input
@@ -517,6 +533,7 @@ export default function Notifications({ crm, openLead }) {
           </div>
         </Modal>
       )}
+      <RowContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
     </>
   );
 }
