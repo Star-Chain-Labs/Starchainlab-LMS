@@ -7,6 +7,7 @@ import { useDebounce, usePagination } from '../lib/hooks';
 import { downloadQuotationPdf } from '../lib/quotation-pdf';
 import { playNote } from '../lib/sound';
 import { toast } from '../lib/toast';
+import { startCrmDrag, clearCrmDrag } from '../lib/drag';
 import { Badge, Btn, DataTable, Empty, Lnk, PageHead, PageSkeleton, PaginationBar, Pri, SearchableLeadSelect, Td, Tr } from './ui';
 import QuotationSendModal from './QuotationSendModal';
 import QuotationEditor, { QuotationToolbar } from './QuotationEditor';
@@ -377,8 +378,16 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
             {!filtered.length ? <Empty t="No quotations yet. Click New Quotation to create & send one!" /> : (
               <>
                 <DataTable head={['Lead', 'Quotation Title', 'Value (₹)', 'Status / Sent Via', 'Date', 'Action']}>
-                  {pg.pagedItems.map((item) => (
-                    <Tr key={item.id} onClick={() => openExisting(item)}>
+                  {pg.pagedItems.map((item) => {
+                    const qLead = item.lead || leads.find((l) => l.id === item.leadId);
+                    return (
+                    <Tr
+                      key={item.id}
+                      draggable
+                      onDragStart={(e) => startCrmDrag(e, { type: 'quotation', leadId: item.leadId || '', name: qLead?.name || item.leadName || item.title, phone: qLead?.phone || '', email: qLead?.email || '', stage: qLead?.stage || '', source: 'Quotation', meta: { quotationId: item.id, title: item.title, amount: item.amount } })}
+                      onDragEnd={clearCrmDrag}
+                      onClick={() => openExisting(item)}
+                    >
                       <Td>
                         {item.leadId ? (
                           <Lnk onClick={() => openLead?.(item.leadId)}>{item.lead?.name || item.leadName || '?'}</Lnk>
@@ -405,7 +414,8 @@ export default function Quotations({ crm, openLead, initialLeadId = '', onConsum
                         </div>
                       </Td>
                     </Tr>
-                  ))}
+                    );
+                  })}
                 </DataTable>
                 <PaginationBar page={pg.page} totalPages={pg.totalPages} total={pg.total} pageSize={pg.pageSize} onPage={pg.setPage} onPageSize={pg.setPageSize} />
               </>

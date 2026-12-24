@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {toast} from '../lib/toast';
+import {startCrmDrag,clearCrmDrag} from '../lib/drag';
 import {Modal,Field,Btn} from './ui';
 
 const FOLDERS=[
@@ -283,7 +284,7 @@ export default function Gmail({crm,openNav}){
         {activeUserLabel&&<button type="button" className="btn btn-sm btn-primary" onClick={()=>openAddToLabel(activeUserLabel)}><i className="ti ti-plus me-1"/>Add Emails to "{activeUserLabel.name}"</button>}
        </div>
       </div>}
-      {msgs.map(m=>{const chk=picked.includes(m.id);const mLabels=labels.filter(l=>(m.labels||[]).includes(l.id));return <div key={m.id} className={'gmail-row'+(m.unread?' unread':'')+(sel?.id===m.id?' active':'')} onMouseEnter={()=>prefetchMail(m.id)} onTouchStart={()=>prefetchMail(m.id)} onClick={()=>openMail(m)}>
+      {msgs.map(m=>{const chk=picked.includes(m.id);const mLabels=labels.filter(l=>(m.labels||[]).includes(l.id));const emailAddr=(String(m.from||'').match(/<([^>]+)>/)?.[1]||m.from||'').trim();return <div key={m.id} className={'gmail-row'+(m.unread?' unread':'')+(sel?.id===m.id?' active':'')} draggable onDragStart={e=>startCrmDrag(e,{type:'email',name:senderName(m.from),email:emailAddr,source:'Gmail',meta:{messageId:m.id,subject:m.subject}})} onDragEnd={clearCrmDrag} onMouseEnter={()=>prefetchMail(m.id)} onTouchStart={()=>prefetchMail(m.id)} onClick={()=>openMail(m)}>
         <input type="checkbox" className="form-check-input flex-shrink-0" checked={chk} onClick={e=>e.stopPropagation()} onChange={()=>setPicked(p=>chk?p.filter(x=>x!==m.id):[...p,m.id])}/>
         <button type="button" className="btn btn-sm border-0 p-1 flex-shrink-0" onClick={e=>{e.stopPropagation();modify([m.id],m.starred?'unstar':'star')}} title={m.starred?'Remove star':'Star'} aria-label="Star"><StarIcon filled={!!m.starred}/></button>
         {m.unread&&<span className="gmail-unread-dot" title="Unread"/>}

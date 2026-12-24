@@ -5,6 +5,7 @@ import {crmCache} from '../lib/waCache';
 import {downloadQuotationPdf} from '../lib/quotation-pdf';
 import {STAGES,isOpen,inr,last10,LINES,USE_API,toDialogue,fmtFollow} from '../lib/store';
 import {useDebounce,usePagination} from '../lib/hooks';
+import {startCrmDrag,clearCrmDrag} from '../lib/drag';
 import {Badge,DataTable,Tr,Td,Empty,Avatar,PageHead,Btn,Modal,Field,PaginationBar,Search,fmtPhone} from './ui';
 import {StageModal,ActModal,EstimateModal,MeetModal} from './Modals';
 import {LeadForm,DeleteLeadModal} from './Leads';
@@ -67,7 +68,7 @@ export default function LeadDetail({crm,id,back,go}){
  },[leadPayList.length,tlManualSize]);
  return <><PageHead title="Lead detail"><Btn i="chevron-left" onClick={back}>Back</Btn></PageHead>
  <div className="crm-two"><div style={{display:'flex',flexDirection:'column',gap:16,height:'100%'}}><div className="card crm-dt-card mb-0 border shadow-sm"><div className="crm-dt-card-body">
-  <div className="crm-dt-card-head">
+  <div className="crm-dt-card-head" draggable onDragStart={e=>startCrmDrag(e,{type:'lead',leadId:l.id,name:l.name,phone:l.phone,email:l.email,stage:l.stage,source:l.source})} onDragEnd={clearCrmDrag} title="Drag to any sidebar page">
    <div style={{display:'flex',alignItems:'center',gap:10,minWidth:0,flex:1}}>
     <Avatar n={l.name}/>
     <div style={{minWidth:0,flex:1}}>
