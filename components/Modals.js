@@ -61,8 +61,7 @@ export function EstimateModal({lead,leads,crm,onClose}){
   const doc=crm.addDoc({leadId:cur.id,type:'Estimate',amount:+amt,status:'Sent'});
   if(!doc){setBz(false);return}
   playAdd();
-  try{await sendDocAuto({doc,lead:cur,email:m,crm});toast.success('Estimate created & sent')}catch(x){const msg=x.msg||'Saved, but email failed';crm.setErr?.(msg);toast.error(msg)}
-  setBz(false);onClose();
+  try{await sendDocAuto({doc,lead:cur,email:m,crm});toast.success('Estimate created & sent')}catch(x){const msg=x.msg||'Saved, but email failed';crm.setErr?.(msg);toast.error(msg)}finally{setBz(false);onClose()}
  };
  return <Modal title={cur?`Create Estimate — ${cur.name}`:'Create Estimate'} onClose={()=>!bz&&onClose()}>
   {!lead&&<Field l="Lead / Client *"><SearchableLeadSelect leads={list} value={lid} onChange={id=>{setLid(id);const s=list.find(l=>l.id===id);const d=getDueInfo(s);setAmt(d.due>0?String(d.due):(s?.value?String(s.value):''));setMail(s?.email||'')}}/></Field>}

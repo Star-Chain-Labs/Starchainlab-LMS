@@ -88,21 +88,28 @@ export const POST = route(async ({ user, params, body, url }) => {
 
   const baseUrl = (process.env.APP_URL || '').trim() || url?.origin || '';
   const out = { ok: true };
+  const tasks = [];
 
   if (channel === 'email' || channel === 'both') {
-    const mailRes = await sendInvoiceMail({ to, doc: sendDoc, lead: doc.lead, owner: doc.lead?.owner, senderUid: user.id });
-    Object.assign(out, mailRes);
+    tasks.push(
+      sendInvoiceMail({ to, doc: sendDoc, lead: doc.lead, owner: doc.lead?.owner, senderUid: user.id })
+        .then((mailRes) => Object.assign(out, mailRes))
+    );
   }
   if (channel === 'whatsapp' || channel === 'both') {
-    try {
-      const waRes = await sendDocViaWaWeb({ userId: user.id, doc: sendDoc, lead: doc.lead, payments: refPayments, baseUrl });
-      out.waSent = true;
-      out.waFile = waRes.filename;
-    } catch (e) {
-      if (channel === 'whatsapp') throw e;
-      out.waSent = false;
-      out.waError = e?.message || 'WhatsApp Web send failed';
-    }
+    tasks.push(
+      sendDocViaWaWeb({ userId: user.id, doc: sendDoc, lead: doc.lead, payments: refPayments, baseUrl })
+        .then((waRes) => {
+          out.waSent = true;
+          out.waFile = waRes.filename;
+        })
+        .catch((e) => {
+          if (channel === 'whatsapp') throw e;
+          out.waSent = false;
+          out.waError = e?.message || 'WhatsApp Web send failed';
+        })
+    );
   }
+  await Promise.all(tasks);
   return out;
 });
