@@ -249,3 +249,64 @@ model MetaAd {
   @@index([campaignId])
   @@map("meta_ads")
 }
+
+model UpiPaymentLink {
+  id                    String              @id @default(cuid()) @map("_id")
+  token                 String              @unique
+  studentName           String              @map("student_name")
+  phone                 String
+  course                String
+  amountPaise           Int                 @map("amount_paise")
+  status                String              @default("PENDING") // PENDING | PAID
+  paidAttemptId         String              @default("") @map("paid_attempt_id")
+  paidAt                DateTime?           @map("paid_at")
+  accessGrantedAt       DateTime?           @map("access_granted_at")
+  needsRefundReview     Boolean             @default(false) @map("needs_refund_review")
+  duplicatePaymentCount Int                 @default(0) @map("duplicate_payment_count")
+  amountMismatchFlag    Boolean             @default(false) @map("amount_mismatch_flag")
+  createdById           String              @map("created_by_id")
+  createdByName         String              @default("") @map("created_by_name")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+  attempts              UpiPaymentAttempt[]
+  courseAccess          CourseAccess?
+
+  @@index([status, createdAt])
+  @@index([phone])
+  @@map("upi_payment_links")
+}
+
+model UpiPaymentAttempt {
+  id                  String         @id @default(cuid()) @map("_id")
+  orderId             String         @unique @map("order_id")
+  linkId              String         @map("link_id")
+  link                UpiPaymentLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  amountPaise         Int            @map("amount_paise")
+  status              String         @default("PENDING") // PENDING | SUCCESS | FAILED | AMOUNT_MISMATCH
+  transactionId       String         @default("") @map("transaction_id")
+  providerState       String         @default("") @map("provider_state")
+  receivedAmountPaise Int?           @map("received_amount_paise")
+  amountMismatch      Boolean        @default(false) @map("amount_mismatch")
+  duplicatePayment    Boolean        @default(false) @map("duplicate_payment")
+  checkedAt           DateTime?      @map("checked_at")
+  paidAt              DateTime?      @map("paid_at")
+  createdAt           DateTime       @default(now()) @map("created_at")
+
+  @@index([linkId, createdAt])
+  @@index([status, createdAt])
+  @@map("upi_payment_attempts")
+}
+
+model CourseAccess {
+  id            String         @id @default(cuid()) @map("_id")
+  linkId        String         @unique @map("link_id")
+  link          UpiPaymentLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  phone         String
+  course        String
+  orderId       String         @map("order_id")
+  transactionId String         @default("") @map("transaction_id")
+  grantedAt     DateTime       @default(now()) @map("granted_at")
+
+  @@index([phone, course])
+  @@map("course_accesses")
+}

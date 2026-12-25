@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { UPI_ID, upiPayUrl, upiQrDataUrl } from '@/lib/upi';
+import UpiCheckout from '@/components/UpiCheckout';
 
 const compressScreenshot = (file) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -26,6 +27,11 @@ const compressScreenshot = (file) => new Promise((resolve, reject) => {
 
 export default function PayPage({ params }) {
   const id = String(params?.id || '');
+  if (id.startsWith('up_')) return <UpiCheckout token={id} />;
+  return <DocPayPage id={id} />;
+}
+
+function DocPayPage({ id }) {
   const [doc, setDoc] = useState(null);
   const [qr, setQr] = useState('');
   const [name, setName] = useState('');

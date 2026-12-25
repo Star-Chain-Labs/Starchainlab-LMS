@@ -98,6 +98,10 @@ const Notifications = dynamic(
   () => retry(() => import("../components/Notifications")),
   { loading: Skel },
 );
+const UpiPayments = dynamic(
+  () => retry(() => import("../components/UpiPayments")),
+  { loading: Skel },
+);
 const Trash = dynamic(() => retry(() => import("../components/Trash")), {
   loading: Skel,
 });
@@ -151,6 +155,7 @@ const NAV = [
   ["calls", "Calls", "phone-call"],
   ["tree", "Number Tree", "hierarchy"],
   ["billing", "Billing", "file-invoice"],
+  ["upiPayments", "Payments", "report-money"],
   ["quotations", "Quotations", "file-report"],
   ["adreport", "Ad Report", "chart-bar"],
   ["users", "Team & Numbers", "user-shield"],
@@ -166,6 +171,7 @@ const V = {
   calls: Calls,
   tree: NumberTree,
   billing: Billing,
+  upiPayments: UpiPayments,
   quotations: Quotations,
   users: TeamNumbers,
   /* inbox:WhatsApp, */ waweb: WhatsAppWeb,
@@ -185,6 +191,7 @@ const SLUG = {
   calls: "calls",
   tree: "number-tree",
   billing: "billing",
+  upiPayments: "payments",
   quotations: "quotations",
   adreport: "ad-report",
   users: "team-numbers",
@@ -404,11 +411,11 @@ export default function Page() {
     );
   const adm = crm.isAdmin,
     menu = NAV.filter(
-      (n) => adm || !["users", "adreport", "integrations"].includes(n[0]),
+      (n) => adm || !["users", "adreport", "integrations", "upiPayments"].includes(n[0]),
     ).filter(
       (n) =>
         USE_API ||
-        !["users", "inbox", "adreport", "integrations", "waweb"].includes(n[0]),
+        !["users", "inbox", "adreport", "integrations", "waweb", "upiPayments"].includes(n[0]),
     );
   const curPg = menu.some((m) => m[0] === pg) ? pg : "dashboard";
   const openLead = (id) => {
@@ -717,18 +724,26 @@ export default function Page() {
                             )}
                             {k === "notifications" && (
                               <svg
+                                xmlns="http://www.w3.org/2000/svg"
                                 width="16"
                                 height="16"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                class="icon icon-tabler icons-tabler-outline icon-tabler-bell-ringing"
                               >
-                                <path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
+                                <path
+                                  stroke="none"
+                                  d="M0 0h24v24H0z"
+                                  fill="none"
+                                />
+                                <path d="M10 5a2 2 0 0 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
                                 <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+                                <path d="M21 6.727a11.05 11.05 0 0 0 -2.794 -3.727" />
+                                <path d="M3 6.727a11.05 11.05 0 0 1 2.792 -3.727" />
                               </svg>
                             )}
                           </i>
