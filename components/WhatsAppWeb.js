@@ -292,7 +292,7 @@ function WaAudioBubble({ src }) {
           </svg>
         )}
       </button>
-      <div className="flex-grow-1 min-width-0 d-flex flex-column gap-1">
+      <div style={{ flex: 1, minWidth: 145, display: "flex", flexDirection: "column", gap: 4 }}>
         <div
           onClick={seek}
           role="slider"
@@ -303,6 +303,7 @@ function WaAudioBubble({ src }) {
           tabIndex={0}
           style={{
             position: "relative",
+            width: "100%",
             height: 16,
             display: "flex",
             alignItems: "center",
@@ -343,10 +344,14 @@ function WaAudioBubble({ src }) {
           />
         </div>
         <div
-          className="d-flex justify-content-between align-items-center"
           style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            width: "100%",
+            gap: 8,
             fontSize: 11,
-            lineHeight: 1,
+            lineHeight: 1.1,
             color: "#64748b",
             fontVariantNumeric: "tabular-nums",
           }}

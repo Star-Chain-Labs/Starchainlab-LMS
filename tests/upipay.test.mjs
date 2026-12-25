@@ -10,8 +10,14 @@ import {
   createAttemptAndOrder,
   verifyAndFinalizeAttempt,
   buildPublicLinkState,
+  resolvePublicPayStatus,
+  isAttemptDueForRecheck,
+  RECHECK_BACKOFF_MS,
+  RECHECK_CUTOFF_MS,
 } from '../lib/server/upipay.js';
 import { checkRateLimit, resetRateLimits } from '../lib/server/rate-limit.js';
+import { createDragItem } from '../lib/drag.js';
+import { isTargetValid, executeDropAction } from '../lib/dnd-registry.js';
 
 function createMockDb({ link, attempts = [] }) {
   const state = {
@@ -25,9 +31,13 @@ function createMockDb({ link, attempts = [] }) {
     upiPaymentAttempt: {
       updateMany: async ({ where, data }) => {
         let count = 0;
+        const statusOk = (st) => !where.status || (typeof where.status === 'object' && Array.isArray(where.status.in) ? where.status.in.includes(st) : st === where.status);
         for (const a of state.attempts) {
-          if ((!where.id || a.id === where.id) && (!where.status || a.status === where.status)) {
-            Object.assign(a, data);
+          if ((!where.id || a.id === where.id) && statusOk(a.status)) {
+            for (const [k, v] of Object.entries(data)) {
+              if (v && typeof v === 'object' && 'increment' in v) a[k] = (a[k] || 0) + v.increment;
+              else a[k] = v;
+            }
             count++;
           }
         }
@@ -119,6 +129,12 @@ function createMockDb({ link, attempts = [] }) {
       findUnique: async ({ where }) => {
         const a = state.attempts.find((x) => x.orderId === where.orderId || x.id === where.id);
         return a ? { ...a, link: { ...state.link } } : null;
+      },
+      findFirst: async ({ where }) => {
+        const a = state.attempts.find((x) =>
+          (!where.orderId || x.orderId === where.orderId) && (!where.linkId || x.linkId === where.linkId)
+        );
+        return a ? { ...a } : null;
       },
     },
     $transaction: async (fn) => fn(makeTx()),
@@ -322,7 +338,7 @@ test('public link state hides phone and personal data', () => {
   assert.equal(pub.amountPaise, 50000);
 });
 
-test('PhonePeV2Adapter verifyWebhook validates SHA256(username:password) Authorization header', () => {
+test('PhonePeV2Adapter verifyWebhook validates SHA256(username:password) Authorization header and reads sample v2 orderId', () => {
   const adapter = new PhonePeV2Adapter(
     {
       clientId: 'cid',
@@ -334,15 +350,126 @@ test('PhonePeV2Adapter verifyWebhook validates SHA256(username:password) Authori
     'sandbox'
   );
   const validAuth = crypto.createHash('sha256').update('wh_user:wh_password').digest('hex');
-  const payload = JSON.stringify({
+  const samplePayload = JSON.stringify({
     event: 'checkout.order.completed',
-    payload: { merchantOrderId: 'ORD_123', state: 'COMPLETED', amount: 50000 },
+    payload: {
+      orderId: 'OMO2612251845001',
+      merchantId: 'TESTMERCHANT',
+      merchantOrderId: 'ORD_1766668500_ab12cd',
+      state: 'COMPLETED',
+      amount: 50000,
+      paymentDetails: [
+        {
+          transactionId: 'OM2612251845001',
+          paymentMode: 'UPI_QR',
+          state: 'COMPLETED',
+          amount: 50000,
+        },
+      ],
+    },
   });
-  const ev = adapter.verifyWebhook(payload, validAuth);
+  const ev = adapter.verifyWebhook(samplePayload, validAuth);
   assert.equal(ev.verified, true);
-  assert.equal(ev.orderId, 'ORD_123');
-  const bad = adapter.verifyWebhook(payload, 'wrong_hash');
+  assert.equal(ev.orderId, 'ORD_1766668500_ab12cd');
+  assert.equal(ev.status, 'SUCCESS');
+  const bad = adapter.verifyWebhook(samplePayload, 'wrong_hash');
   assert.equal(bad.verified, false);
+});
+
+test('1a: amount check runs only on SUCCESS; PENDING/FAILED never marked AMOUNT_MISMATCH', async () => {
+  const { state, dbClient } = createMockDb({
+    link: { id: 'l1', token: 'up_tok1234567890123456', studentName: 'A', phone: '9876543210', course: 'C', amountPaise: 50000, status: 'PENDING', amountMismatchFlag: false },
+    attempts: [
+      { id: 'att_p', orderId: 'ORD_P', linkId: 'l1', amountPaise: 50000, status: 'PENDING', amountMismatch: false, duplicatePayment: false },
+      { id: 'att_f', orderId: 'ORD_F', linkId: 'l1', amountPaise: 50000, status: 'PENDING', amountMismatch: false, duplicatePayment: false },
+    ],
+  });
+  const rPending = await verifyAndFinalizeAttempt('ORD_P', {
+    dbClient,
+    upiClient: { checkStatus: async (orderId) => ({ success: false, status: 'PENDING', amount: 0, orderId, rawResponse: { state: 'PENDING' } }) },
+  });
+  const rFailed = await verifyAndFinalizeAttempt('ORD_F', {
+    dbClient,
+    upiClient: { checkStatus: async (orderId) => ({ success: false, status: 'FAILED', amount: 0, orderId, rawResponse: { state: 'FAILED' } }) },
+  });
+  assert.equal(rPending.status, 'PENDING');
+  assert.equal(rFailed.status, 'FAILED');
+  assert.equal(state.link.amountMismatchFlag, false);
+});
+
+test('1b: non-mismatch PaymentError keeps attempt PENDING for retry', async () => {
+  const { state, dbClient } = createMockDb({
+    link: { id: 'l1', token: 'up_tok1234567890123456', studentName: 'A', phone: '9876543210', course: 'C', amountPaise: 50000, status: 'PENDING', amountMismatchFlag: false },
+    attempts: [
+      { id: 'att_1', orderId: 'ORD_ERR', linkId: 'l1', amountPaise: 50000, status: 'PENDING', amountMismatch: false, duplicatePayment: false, recheckCount: 0 },
+    ],
+  });
+  const apiErr = new Error('PhonePe gateway timeout 504');
+  apiErr.name = 'PaymentError';
+  const res = await verifyAndFinalizeAttempt('ORD_ERR', {
+    dbClient,
+    upiClient: { checkStatus: async () => { throw apiErr; } },
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.status, 'PENDING');
+  assert.equal(state.attempts[0].status, 'PENDING');
+  assert.equal(state.link.amountMismatchFlag, false);
+});
+
+test('1c: allows SUCCESS from FAILED (late confirmation) and never overwrites SUCCESS', async () => {
+  const { state, dbClient } = createMockDb({
+    link: { id: 'l1', token: 'up_tok1234567890123456', studentName: 'A', phone: '9876543210', course: 'C', amountPaise: 50000, status: 'PENDING', duplicatePaymentCount: 0, needsRefundReview: false },
+    attempts: [
+      { id: 'att_1', orderId: 'ORD_LATE', linkId: 'l1', amountPaise: 50000, status: 'FAILED', amountMismatch: false, duplicatePayment: false },
+    ],
+  });
+  const lateOk = await verifyAndFinalizeAttempt('ORD_LATE', {
+    dbClient,
+    upiClient: { checkStatus: async (orderId) => ({ success: true, status: 'SUCCESS', amount: 50000, orderId, transactionId: 'TXN_LATE', rawResponse: { state: 'COMPLETED' } }) },
+  });
+  assert.equal(lateOk.status, 'SUCCESS');
+  assert.equal(state.link.status, 'PAID');
+  assert.equal(state.courseAccesses.length, 1);
+
+  // Subsequent FAILED response must never overwrite SUCCESS
+  const afterFail = await verifyAndFinalizeAttempt('ORD_LATE', {
+    dbClient,
+    upiClient: { checkStatus: async (orderId) => ({ success: false, status: 'FAILED', amount: 50000, orderId, rawResponse: { state: 'FAILED' } }) },
+  });
+  assert.equal(afterFail.status, 'SUCCESS');
+  assert.equal(state.attempts[0].status, 'SUCCESS');
+});
+
+test('1d: resolvePublicPayStatus verifies orderId belongs to token link before checking', async () => {
+  const { dbClient } = createMockDb({
+    link: { id: 'link_A', token: 'up_tokenA_123456789012', studentName: 'A', phone: '9876543210', course: 'C', amountPaise: 50000, status: 'PENDING' },
+    attempts: [
+      { id: 'att_other', orderId: 'ORD_BELONGS_TO_B', linkId: 'link_B', amountPaise: 50000, status: 'PENDING' },
+    ],
+  });
+  let checkCalled = false;
+  await assert.rejects(
+    () => resolvePublicPayStatus({
+      token: 'up_tokenA_123456789012',
+      orderId: 'ORD_BELONGS_TO_B',
+      dbClient,
+      upiClient: { checkStatus: async () => { checkCalled = true; return {}; } },
+    }),
+    /does not belong to this payment link/i
+  );
+  assert.equal(checkCalled, false);
+});
+
+test('1e: isAttemptDueForRecheck enforces increasing backoff intervals and 24h cutoff', () => {
+  const base = 1_700_000_000_000;
+  // First check (recheckCount 0) waits 15s
+  assert.equal(isAttemptDueForRecheck({ status: 'PENDING', createdAt: new Date(base), checkedAt: null, recheckCount: 0 }, base + 5_000), false);
+  assert.equal(isAttemptDueForRecheck({ status: 'PENDING', createdAt: new Date(base), checkedAt: null, recheckCount: 0 }, base + RECHECK_BACKOFF_MS[0]), true);
+  // Second check (recheckCount 1) waits 60s from checkedAt
+  assert.equal(isAttemptDueForRecheck({ status: 'PENDING', createdAt: new Date(base), checkedAt: new Date(base + 20_000), recheckCount: 1 }, base + 50_000), false);
+  assert.equal(isAttemptDueForRecheck({ status: 'PENDING', createdAt: new Date(base), checkedAt: new Date(base + 20_000), recheckCount: 1 }, base + 20_000 + RECHECK_BACKOFF_MS[1]), true);
+  // Past 24h cutoff stops auto-recheck
+  assert.equal(isAttemptDueForRecheck({ status: 'PENDING', createdAt: new Date(base), checkedAt: new Date(base + 1000), recheckCount: 3 }, base + RECHECK_CUTOFF_MS + 1000), false);
 });
 
 test('rate limiter enforces window limit and resets cleanly', () => {
@@ -351,4 +478,20 @@ test('rate limiter enforces window limit and resets cleanly', () => {
   assert.equal(checkRateLimit('k1', { limit: 2, windowMs: 1000, now: 200 }).allowed, true);
   assert.equal(checkRateLimit('k1', { limit: 2, windowMs: 1000, now: 300 }).allowed, false);
   assert.equal(checkRateLimit('k1', { limit: 2, windowMs: 1000, now: 1200 }).allowed, true);
+});
+
+test('payment_link drag item only drops onto waweb and opens share modal callback', () => {
+  const item = createDragItem({
+    type: 'payment_link',
+    name: 'Rahul Sharma (₹4,999)',
+    phone: '9876543210',
+    meta: { payUrl: 'https://example.com/pay/up_abc', amountPaise: 499900, course: 'Website', studentName: 'Rahul Sharma', token: 'up_abc' },
+  });
+  assert.equal(isTargetValid(item, 'waweb'), true);
+  assert.equal(isTargetValid(item, 'trash'), false);
+  let shared = null;
+  const res = executeDropAction(item, 'waweb', { setDropPayShare: (v) => { shared = v; } });
+  assert.equal(res.ok, true);
+  assert.equal(shared.payUrl, 'https://example.com/pay/up_abc');
+  assert.equal(shared.amountPaise, 499900);
 });

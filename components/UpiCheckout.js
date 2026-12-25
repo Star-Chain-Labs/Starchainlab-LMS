@@ -95,7 +95,7 @@ export default function UpiCheckout({ token }) {
           </div>
 
           <div className="mb-3">
-            <small className="text-muted text-uppercase fw-semibold" style={{ fontSize: 11 }}>Course</small>
+            <small className="text-muted text-uppercase fw-semibold" style={{ fontSize: 11 }}>Service / Purpose</small>
             <h5 className="mb-1 mt-1 fw-bold text-dark">{data.course}</h5>
             <div className="fs-24 fw-bold text-primary mt-2">{fmtPaise(data.amountPaise)}</div>
           </div>
@@ -105,7 +105,7 @@ export default function UpiCheckout({ token }) {
               <div className="text-success fw-bold fs-18 mb-1">
                 <i className="ti ti-circle-check me-1" />Payment Successful
               </div>
-              <p className="text-muted small mb-2">Your course access has been unlocked.</p>
+              <p className="text-muted small mb-2">Your payment has been confirmed.</p>
               {data.transactionId && (
                 <div className="small text-dark">
                   Transaction ID: <code>{data.transactionId}</code>

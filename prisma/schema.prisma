@@ -288,6 +288,7 @@ model UpiPaymentAttempt {
   receivedAmountPaise Int?           @map("received_amount_paise")
   amountMismatch      Boolean        @default(false) @map("amount_mismatch")
   duplicatePayment    Boolean        @default(false) @map("duplicate_payment")
+  recheckCount        Int            @default(0) @map("recheck_count")
   checkedAt           DateTime?      @map("checked_at")
   paidAt              DateTime?      @map("paid_at")
   createdAt           DateTime       @default(now()) @map("created_at")

@@ -141,6 +141,10 @@ const SendToMenu = dynamic(
   () => retry(() => import("../components/SendToMenu")),
   { ssr: false },
 );
+const PaymentLinkShareModal = dynamic(
+  () => retry(() => import("../components/PaymentLinkShareModal")),
+  { ssr: false },
+);
 const NAV = [
   ["dashboard", "Dashboard", "dashboard"],
   ["leads", "Leads", "chart-arcs"],
@@ -229,6 +233,7 @@ export default function Page() {
     [sendToItem, setSendToItem] = useState(null),
     [undoBox, setUndoBox] = useState(null),
     [dropEst, setDropEst] = useState(null),
+    [dropPayShare, setDropPayShare] = useState(null),
     [dropAct, setDropAct] = useState(null),
     [dropStage, setDropStage] = useState(null),
     [dropOwner, setDropOwner] = useState(null),
@@ -512,6 +517,7 @@ export default function Page() {
       openLead,
       addToDock,
       setDropEst,
+      setDropPayShare,
       setDropAct: (l) => setDropAct({ lead: l, follow: "" }),
       setDropOwner,
       setDropLine,
@@ -927,6 +933,13 @@ export default function Page() {
           crm={crm}
           forceNew
           onClose={() => setDropEst(null)}
+        />
+      )}
+      {dropPayShare && (
+        <PaymentLinkShareModal
+          link={dropPayShare}
+          crm={crm}
+          onClose={() => setDropPayShare(null)}
         />
       )}
       {dropAct && (

@@ -3,8 +3,10 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { crmCache } from '../lib/waCache';
 import { useDebounce, usePagination } from '../lib/hooks';
+import { startCrmDrag, clearCrmDrag } from '../lib/drag';
 import { toast } from '../lib/toast';
-import { PageHead, PageSkeleton, Empty, DataTable, Tr, Td, PaginationBar, Btn, Field, fmtPhone } from './ui';
+import { PageHead, PageSkeleton, Empty, DataTable, Tr, Td, PaginationBar, Btn, Field, SearchableLeadSelect, fmtPhone } from './ui';
+import PaymentLinkShareModal from './PaymentLinkShareModal';
 
 const inrPaise = (p) => '₹' + (Number(p || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: Number(p || 0) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const fmtDt = (a) => (a ? new Date(a).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -18,15 +20,21 @@ const STATUS_STYLE = {
 };
 
 export default function UpiPayments({ crm }) {
+  const [selectedLeadId, setSelectedLeadId] = useState('');
   const [studentName, setStudentName] = useState('');
   const [phone, setPhone] = useState('');
   const [amount, setAmount] = useState('');
   const [course, setCourse] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recheckId, setRecheckId] = useState('');
   const [err, setErr] = useState('');
+  const [createdLink, setCreatedLink] = useState(null);
+  const [shareLink, setShareLink] = useState(null);
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const dq = useDebounce(q, 200);
+
+  const leads = useMemo(() => crm?.leads || [], [crm]);
 
   const { data, isPending, refetch } = useQuery({
     queryKey: ['upi', 'links'],
@@ -66,15 +74,44 @@ export default function UpiPayments({ crm }) {
 
   const pg = usePagination(filtered, 20);
 
+  const onPickLead = (id) => {
+    setSelectedLeadId(id);
+    const l = leads.find((x) => x.id === id);
+    if (!l) return;
+    setStudentName(l.name || '');
+    setPhone(String(l.phone || '').replace(/\D/g, '').slice(-10));
+    const paid = (crm?.payments || []).filter((p) => p.leadId === l.id).reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const total = Number(l.value) || 0;
+    const due = total > 0 ? Math.max(0, total - paid) : 0;
+    if (due > 0) setAmount(String(due));
+    else if (total > 0) setAmount(String(total));
+    if (!course.trim()) setCourse(l.source ? `${l.source} Service` : 'CRM Service');
+  };
+
+  const dragLink = (e, l) => {
+    startCrmDrag(e, {
+      type: 'payment_link',
+      name: `${l.studentName} (${inrPaise(l.amountPaise)})`,
+      phone: l.phone,
+      meta: {
+        payUrl: l.payUrl,
+        amountPaise: l.amountPaise,
+        course: l.course,
+        studentName: l.studentName,
+        token: l.token,
+      },
+    });
+  };
+
   const createLink = async (e) => {
     e.preventDefault();
     const nm = studentName.trim();
     const ph = phone.replace(/\D/g, '').slice(-10);
     const crs = course.trim();
     const amt = Number(amount);
-    if (!nm) return setErr('Enter student name');
+    if (!nm) return setErr('Enter client / lead name');
     if (ph.length !== 10) return setErr('Enter a valid 10-digit phone number');
-    if (!crs) return setErr('Enter course name');
+    if (!crs) return setErr('Enter service / project purpose');
     if (!Number.isFinite(amt) || amt < 1) return setErr('Enter a valid amount (minimum ₹1)');
 
     setBusy(true);
@@ -85,6 +122,8 @@ export default function UpiPayments({ crm }) {
         body: { studentName: nm, phone: ph, amount: amt, course: crs },
       });
       toast.success('UPI payment link created');
+      setCreatedLink(r?.link || null);
+      setSelectedLeadId('');
       setStudentName('');
       setPhone('');
       setAmount('');
@@ -110,19 +149,18 @@ export default function UpiPayments({ crm }) {
     }
   };
 
-  const shareWhatsApp = (l) => {
-    const p10 = String(l.phone || '').replace(/\D/g, '').slice(-10);
-    const msg = [
-      `Hello ${l.studentName},`,
-      '',
-      `Please complete your UPI payment for *${l.course}*:`,
-      `💰 *Amount:* ${inrPaise(l.amountPaise)}`,
-      `🔗 *Pay Now:* ${l.payUrl}`,
-      '',
-      `Thank you!`,
-    ].join('\n');
-    const url = `https://wa.me/${p10.length === 10 ? '91' + p10 : ''}?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const recheckOrder = async (orderId) => {
+    if (!orderId) return;
+    setRecheckId(orderId);
+    try {
+      const r = await crm.api('/upi/links', { method: 'POST', body: { action: 'recheck', orderId } });
+      const st = r?.result?.status || 'checked';
+      toast.success(`Recheck complete: ${st}`);
+      await refetch();
+    } catch (ex) {
+      toast.error(ex?.msg || 'Recheck failed');
+    }
+    setRecheckId('');
   };
 
   return (
@@ -159,12 +197,18 @@ export default function UpiPayments({ crm }) {
       </div>
 
       <div className="card mb-3 border shadow-sm">
-        <div className="card-header" style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+        <div className="card-header d-flex align-items-center justify-content-between flex-wrap gap-2" style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
           <h5 className="mb-0">Create UPI Payment Link</h5>
+          <small className="text-muted">Tip: Drag any created link to <b>WhatsApp Web</b> in the sidebar to send to any lead.</small>
         </div>
         <form className="card-body" onSubmit={createLink}>
+          <div className="mb-3" style={{ maxWidth: 420 }}>
+            <Field l="Select Existing Lead (Optional — auto-fills details)">
+              <SearchableLeadSelect leads={leads} value={selectedLeadId} onChange={onPickLead} />
+            </Field>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
-            <Field l="Student Name *">
+            <Field l="Client / Lead Name *">
               <input className="form-control" placeholder="e.g. Rahul Sharma" value={studentName} onChange={(e) => setStudentName(e.target.value)} />
             </Field>
             <Field l="Phone (10-digit) *">
@@ -173,19 +217,50 @@ export default function UpiPayments({ crm }) {
             <Field l="Amount (INR) *">
               <input className="form-control" type="number" min="1" step="0.01" placeholder="e.g. 4999" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
-            <Field l="Course *">
-              <input className="form-control" placeholder="e.g. Full Stack Web Dev" value={course} onChange={(e) => setCourse(e.target.value)} />
+            <Field l="Service / Project / Purpose *">
+              <input className="form-control" placeholder="e.g. Website Development / CRM Plan" value={course} onChange={(e) => setCourse(e.target.value)} />
             </Field>
           </div>
           {err && <p className="text-danger fw-medium mb-2">{err}</p>}
           <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <small className="text-muted">Amount is locked server-side in paise. Paid links cannot be paid again.</small>
+            <small className="text-muted">Amount is locked server-side in paise. Successful payment auto-updates matching lead to Won.</small>
             <button type="submit" className="btn btn-primary" disabled={busy}>
               <i className="ti ti-plus me-1" />{busy ? 'Creating…' : 'Create Payment Link'}
             </button>
           </div>
         </form>
       </div>
+
+      {createdLink && (
+        <div
+          className="card mb-3 border shadow-sm"
+          draggable
+          onDragStart={(e) => dragLink(e, createdLink)}
+          onDragEnd={clearCrmDrag}
+          style={{ background: '#f0fdf4', borderColor: '#bbf7d0', cursor: 'grab' }}
+        >
+          <div className="card-body py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div className="min-width-0">
+              <div className="fw-bold text-success d-flex align-items-center gap-1">
+                <i className="ti ti-circle-check" />
+                <span>Payment Link Ready — {createdLink.studentName} ({inrPaise(createdLink.amountPaise)})</span>
+              </div>
+              <small className="text-muted d-block text-truncate">{createdLink.payUrl}</small>
+            </div>
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              <button type="button" className="btn btn-sm btn-outline-light bg-white shadow-sm" onClick={() => copyLink(createdLink.payUrl)}>
+                <i className="ti ti-copy me-1" />Copy Link
+              </button>
+              <button type="button" className="btn btn-sm btn-success" onClick={() => setShareLink(createdLink)}>
+                <i className="ti ti-message-circle-2 me-1" />Send on WhatsApp
+              </button>
+              <button type="button" className="btn btn-sm border-0 text-muted" aria-label="Dismiss" onClick={() => setCreatedLink(null)}>
+                <i className="ti ti-x" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
         <div className="d-flex flex-wrap gap-1">
@@ -196,7 +271,7 @@ export default function UpiPayments({ crm }) {
           ))}
         </div>
         <div style={{ minWidth: 240, maxWidth: 340, flex: '1 1 240px' }}>
-          <input type="search" className="form-control form-control-sm" placeholder="Search student, phone, course, txn…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input type="search" className="form-control form-control-sm" placeholder="Search client, phone, service, txn…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
 
@@ -205,11 +280,16 @@ export default function UpiPayments({ crm }) {
       ) : filtered.length ? (
         <div className="card mb-0 border shadow-sm" style={{ overflow: 'hidden' }}>
           <div className="card-body p-0">
-            <DataTable head={['Student', 'Course', 'Amount', 'Status', 'Transaction ID', 'Created', 'Paid', 'Share']}>
+            <DataTable head={['Client / Lead', 'Service / Purpose', 'Amount', 'Status', 'Transaction ID', 'Created', 'Paid', 'Actions']}>
               {pg.pagedItems.map((l) => {
                 const st = STATUS_STYLE[l.status] || STATUS_STYLE.PENDING;
                 return (
-                  <Tr key={l.id}>
+                  <Tr
+                    key={l.id}
+                    draggable
+                    onDragStart={(e) => dragLink(e, l)}
+                    onDragEnd={clearCrmDrag}
+                  >
                     <Td>
                       <b>{l.studentName}</b>
                       <small className="d-block text-muted">{fmtPhone(l.phone)}</small>
@@ -236,10 +316,21 @@ export default function UpiPayments({ crm }) {
                     <Td><small className="text-muted">{fmtDt(l.paidAt)}</small></Td>
                     <Td>
                       <div className="d-flex align-items-center gap-1">
+                        {l.linkStatus !== 'PAID' && l.latestOrderId && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-primary"
+                            disabled={recheckId === l.latestOrderId}
+                            title="Manually recheck payment status with PhonePe"
+                            onClick={() => recheckOrder(l.latestOrderId)}
+                          >
+                            <i className="ti ti-refresh me-1" />{recheckId === l.latestOrderId ? 'Checking…' : 'Recheck'}
+                          </button>
+                        )}
                         <button type="button" className="btn btn-sm btn-outline-light shadow-sm" title="Copy Payment Link" onClick={() => copyLink(l.payUrl)}>
                           <i className="ti ti-copy me-1" />Copy
                         </button>
-                        <button type="button" className="btn btn-sm btn-outline-success" title="Share on WhatsApp" onClick={() => shareWhatsApp(l)}>
+                        <button type="button" className="btn btn-sm btn-outline-success" title="Share on WhatsApp" onClick={() => setShareLink(l)}>
                           <i className="ti ti-message-circle-2 me-1" />WhatsApp
                         </button>
                       </div>
@@ -255,6 +346,10 @@ export default function UpiPayments({ crm }) {
         <div className="card">
           <Empty t="No UPI payment links created yet." />
         </div>
+      )}
+
+      {shareLink && (
+        <PaymentLinkShareModal link={shareLink} crm={crm} onClose={() => setShareLink(null)} />
       )}
     </>
   );

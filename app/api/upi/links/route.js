@@ -1,7 +1,7 @@
 import { route } from '@/lib/server/auth';
 import { db } from '@/lib/server/db';
 import { ApiError, last10, text } from '@/lib/server/util';
-import { generateUpiLinkToken, getPublicBaseUrl, rupeesToPaiseInt } from '@/lib/server/upipay';
+import { generateUpiLinkToken, getPublicBaseUrl, rupeesToPaiseInt, verifyAndFinalizeAttempt } from '@/lib/server/upipay';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -55,6 +55,14 @@ export const GET = route(async () => {
 }, { role: 'admin' });
 
 export const POST = route(async ({ user, body }) => {
+  if (body?.action === 'recheck') {
+    const orderId = String(body?.orderId || '').trim();
+    if (!orderId) throw new ApiError(400, 'orderId is required to recheck');
+    const res = await verifyAndFinalizeAttempt(orderId);
+    if (res?.notFound) throw new ApiError(404, 'Payment attempt not found');
+    return { ok: true, result: res };
+  }
+
   const studentName = text(body?.studentName, 'Student name', { max: 120 });
   const phone = last10(body?.phone);
   if (phone.length !== 10) throw new ApiError(400, 'Enter a valid 10-digit phone number');
