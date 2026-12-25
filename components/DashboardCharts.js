@@ -204,11 +204,19 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
   }, [ri]);
   useEffect(() => {
     if (!rOpen) return;
-    const onK = e => { if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) setROpen(false); };
-    const onM = e => { if (rWrap.current && !rWrap.current.contains(e.target)) setROpen(false); };
+    const onK = (e) => {
+      if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27)
+        setROpen(false);
+    };
+    const onM = (e) => {
+      if (rWrap.current && !rWrap.current.contains(e.target)) setROpen(false);
+    };
     document.addEventListener("keydown", onK, true);
     document.addEventListener("mousedown", onM);
-    return () => { document.removeEventListener("keydown", onK, true); document.removeEventListener("mousedown", onM); };
+    return () => {
+      document.removeEventListener("keydown", onK, true);
+      document.removeEventListener("mousedown", onM);
+    };
   }, [rOpen]);
   useEffect(() => {
     const el = graphRef.current;
@@ -337,11 +345,17 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                 className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-2"
                 aria-label="Time range"
                 aria-expanded={rOpen}
-                onClick={() => setROpen(v => !v)}
+                onClick={() => setROpen((v) => !v)}
               >
                 <i className="ti ti-calendar-time fs-13 text-primary" />
                 <span>{RANGES[ri][2]}</span>
-                <i className={"ti ti-chevron-" + (rOpen ? "up" : "down") + " fs-12 text-muted"} />
+                <i
+                  className={
+                    "ti ti-chevron-" +
+                    (rOpen ? "up" : "down") +
+                    " fs-12 text-muted"
+                  }
+                />
               </button>
               {rOpen && (
                 <div className="card crm-range-drop">
@@ -350,13 +364,28 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                       key={name}
                       type="button"
                       className={"crm-cc-item" + (idx === ri ? " active" : "")}
-                      onClick={() => { setRi(idx); setHovDay(null); setROpen(false); }}
+                      onClick={() => {
+                        setRi(idx);
+                        setHovDay(null);
+                        setROpen(false);
+                      }}
                     >
                       <span className="d-inline-flex align-items-center gap-2">
-                        <i className={"ti " + (idx === ri ? "ti-check" : "ti-clock") + " fs-13"} />
+                        <i
+                          className={
+                            "ti " +
+                            (idx === ri ? "ti-check" : "ti-clock") +
+                            " fs-13"
+                          }
+                        />
                         <span>{name}</span>
                       </span>
-                      <span className="badge badge-soft-secondary" style={{ fontSize: 10 }}>{shortLbl}</span>
+                      <span
+                        className="badge badge-soft-secondary"
+                        style={{ fontSize: 10 }}
+                      >
+                        {shortLbl}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -393,7 +422,13 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                   <stop offset="100%" stopColor="#0dcaf0" stopOpacity=".02" />
                 </linearGradient>
                 <clipPath id={"cClip" + ri}>
-                  <rect className="crm-chart-clip" x="0" y="0" width={W} height={H} />
+                  <rect
+                    className="crm-chart-clip"
+                    x="0"
+                    y="0"
+                    width={W}
+                    height={H}
+                  />
                 </clipPath>
               </defs>
               {[0, 1, 2, 3, 4].map((n) => {
@@ -433,7 +468,11 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                 />
               )}
               <g clipPath={`url(#cClip${ri})`}>
-                <path className="crm-chart-area" d={areaOf(ap)} fill="url(#gA)" />
+                <path
+                  className="crm-chart-area"
+                  d={areaOf(ap)}
+                  fill="url(#gA)"
+                />
                 <path
                   className="crm-chart-line"
                   pathLength="100"
@@ -452,7 +491,11 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                   strokeDasharray="5 4"
                   strokeLinecap="round"
                 />
-                <path className="crm-chart-area" d={areaOf(lp)} fill="url(#gL)" />
+                <path
+                  className="crm-chart-area"
+                  d={areaOf(lp)}
+                  fill="url(#gL)"
+                />
                 <path
                   className="crm-chart-line"
                   pathLength="100"
@@ -525,17 +568,53 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                   const x = days[hovDay],
                     tx = Math.min(W - 186, Math.max(PL, lp[hovDay][0] - 92));
                   return (
-                    <g style={{ pointerEvents: "none", filter: "drop-shadow(0 6px 14px rgba(15,23,42,.12))" }}>
-                      <rect x={tx} y={2} width="184" height="44" rx="8" fill="#ffffff" stroke="#e5e7eb" strokeWidth="1" />
-                      <text x={tx + 10} y={17} fontSize="10.5" fontWeight="700" fill="#111827">{x.d}</text>
+                    <g
+                      style={{
+                        pointerEvents: "none",
+                        filter: "drop-shadow(0 6px 14px rgba(15,23,42,.12))",
+                      }}
+                    >
+                      <rect
+                        x={tx}
+                        y={2}
+                        width="184"
+                        height="44"
+                        rx="8"
+                        fill="#ffffff"
+                        stroke="#e5e7eb"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={tx + 10}
+                        y={17}
+                        fontSize="10.5"
+                        fontWeight="700"
+                        fill="#111827"
+                      >
+                        {x.d}
+                      </text>
                       <circle cx={tx + 106} cy={13.5} r="3.5" fill="#e41f07" />
-                      <text x={tx + 113} y={17} fontSize="10" fontWeight="600" fill="#374151">{x.leads} Lead{x.leads === 1 ? "" : "s"}</text>
+                      <text
+                        x={tx + 113}
+                        y={17}
+                        fontSize="10"
+                        fontWeight="600"
+                        fill="#374151"
+                      >
+                        {x.leads} Lead{x.leads === 1 ? "" : "s"}
+                      </text>
                       <circle cx={tx + 13} cy={32.5} r="3" fill="#199d5b" />
-                      <text x={tx + 19} y={36} fontSize="9.5" fill="#4b5563">{x.calls} Calls</text>
+                      <text x={tx + 19} y={36} fontSize="9.5" fill="#4b5563">
+                        {x.calls} Calls
+                      </text>
                       <circle cx={tx + 70} cy={32.5} r="3" fill="#0dcaf0" />
-                      <text x={tx + 76} y={36} fontSize="9.5" fill="#4b5563">{x.chats} Chats</text>
+                      <text x={tx + 76} y={36} fontSize="9.5" fill="#4b5563">
+                        {x.chats} Chats
+                      </text>
                       <circle cx={tx + 127} cy={32.5} r="3" fill="#f7b924" />
-                      <text x={tx + 133} y={36} fontSize="9.5" fill="#4b5563">{x.notes} Notes</text>
+                      <text x={tx + 133} y={36} fontSize="9.5" fill="#4b5563">
+                        {x.notes} Notes
+                      </text>
                     </g>
                   );
                 })()}

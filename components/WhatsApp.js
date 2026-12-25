@@ -6,7 +6,10 @@ import { AutoCallModal } from "./Modals";
 import { toast } from "../lib/toast";
 
 const tm = (a) =>
-  new Date(a).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  new Date(a).toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 const dayLabel = (a) => {
   const d = new Date(a),
@@ -16,7 +19,11 @@ const dayLabel = (a) => {
     diff = Math.round((today - target) / 86400000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 };
 
 export default function WhatsApp({ crm, openLead }) {
@@ -40,7 +47,9 @@ export default function WhatsApp({ crm, openLead }) {
 
   const loadChats = useCallback(async () => {
     try {
-      const r = await crm.api("/wa/chats" + (line !== "" ? "?number=" + line : ""));
+      const r = await crm.api(
+        "/wa/chats" + (line !== "" ? "?number=" + line : ""),
+      );
       setChats(r.chats || []);
       if (Array.isArray(r.numbers)) setNums(r.numbers);
       setConn(r.connected);
@@ -81,7 +90,9 @@ export default function WhatsApp({ crm, openLead }) {
 
   const send = async () => {
     setEr("");
-    const body = win ? { leadId: sel, text: txt } : { leadId: sel, template: tpl };
+    const body = win
+      ? { leadId: sel, text: txt }
+      : { leadId: sel, template: tpl };
     if (win && !txt.trim()) return setEr("Enter a message");
     if (!win && !tpl.name.trim()) return setEr("Enter a template name");
     setBz(true);
@@ -100,7 +111,9 @@ export default function WhatsApp({ crm, openLead }) {
     ? nums.map((n) => ({
         idx: n.idx,
         label: `${n.label || n.display || "WhatsApp #" + (n.idx + 1)}${
-          n.display && n.label && n.label !== n.display ? " (" + n.display + ")" : ""
+          n.display && n.label && n.label !== n.display
+            ? " (" + n.display + ")"
+            : ""
         }`,
       }))
     : [];
@@ -111,14 +124,20 @@ export default function WhatsApp({ crm, openLead }) {
       if (tab === "active" && !c.last) return false;
       if (tab === "open" && !c.windowOpen) return false;
       if (!ql) return true;
-      return (c.name + " " + c.phone + " " + (c.last?.body || "")).toLowerCase().includes(ql);
+      return (c.name + " " + c.phone + " " + (c.last?.body || ""))
+        .toLowerCase()
+        .includes(ql);
     });
   }, [chats, tab, q]);
 
   const visibleMsgs = useMemo(() => {
     const ql = cq.trim().toLowerCase();
     if (!ql) return msgs;
-    return msgs.filter((m) => String(m.body || "").toLowerCase().includes(ql));
+    return msgs.filter((m) =>
+      String(m.body || "")
+        .toLowerCase()
+        .includes(ql),
+    );
   }, [msgs, cq]);
 
   const cur = chats.find((c) => c.leadId === sel);
@@ -133,7 +152,8 @@ export default function WhatsApp({ crm, openLead }) {
         <Btn
           i="phone-call"
           onClick={() => {
-            if (!open24hLeads.length) return toast.error("No active 24h WhatsApp leads right now");
+            if (!open24hLeads.length)
+              return toast.error("No active 24h WhatsApp leads right now");
             setAcOpen(true);
           }}
         >
@@ -162,14 +182,19 @@ export default function WhatsApp({ crm, openLead }) {
       {!conn && (
         <div className="alert alert-warning">
           <i className="ti ti-plug-off me-1" />
-          Not connected: WhatsApp keys are missing in .env. New messages will not arrive until configured.
+          Not connected: WhatsApp keys are missing in .env. New messages will
+          not arrive until configured.
         </div>
       )}
 
       {er && (
         <div className="alert alert-warning d-flex justify-content-between">
           {er}
-          <button className="btn btn-sm border-0" onClick={() => setEr("")} aria-label="Close">
+          <button
+            className="btn btn-sm border-0"
+            onClick={() => setEr("")}
+            aria-label="Close"
+          >
             <i className="ti ti-x" />
           </button>
         </div>
@@ -192,7 +217,12 @@ export default function WhatsApp({ crm, openLead }) {
                 onChange={(e) => setQ(e.target.value)}
               />
               {q && (
-                <button type="button" className="btn btn-sm p-0 border-0 text-muted" onClick={() => setQ("")} aria-label="Clear search">
+                <button
+                  type="button"
+                  className="btn btn-sm p-0 border-0 text-muted"
+                  onClick={() => setQ("")}
+                  aria-label="Clear search"
+                >
                   <i className="ti ti-x" />
                 </button>
               )}
@@ -230,7 +260,9 @@ export default function WhatsApp({ crm, openLead }) {
                 <div className="wa-t">
                   <div className="d-flex justify-content-between align-items-center">
                     <strong className="text-truncate">{c.name}</strong>
-                    <small className="wa-time ms-2">{c.last?.at ? tm(c.last.at) : ""}</small>
+                    <small className="wa-time ms-2">
+                      {c.last?.at ? tm(c.last.at) : ""}
+                    </small>
                   </div>
                   <div className="d-flex align-items-center justify-content-between gap-1">
                     <small className="text-muted text-truncate d-block">
@@ -258,7 +290,9 @@ export default function WhatsApp({ crm, openLead }) {
             <div className="wa-empty">
               <i className="ti ti-brand-whatsapp fs-1 text-muted mb-2 d-block" />
               <h6 className="mb-1">WhatsApp Inbox</h6>
-              <small className="text-muted">Select a lead from the left to view messages or send a message.</small>
+              <small className="text-muted">
+                Select a lead from the left to view messages or send a message.
+              </small>
             </div>
           ) : (
             <>
@@ -267,14 +301,22 @@ export default function WhatsApp({ crm, openLead }) {
                   <Avatar n={cur?.name || "?"} />
                   <div className="min-w-0">
                     <div className="fw-semibold text-truncate">{cur?.name}</div>
-                    <small className="text-muted">+91 {last10(cur?.phone || "")}</small>
+                    <small className="text-muted">
+                      +91 {last10(cur?.phone || "")}
+                    </small>
                   </div>
                 </div>
                 <div className="d-flex align-items-center gap-2">
                   {cur?.phone && (
                     <a
                       href={`tel:+91${last10(cur.phone)}`}
-                      onClick={() => crm.startCall?.({ id: sel, name: cur.name, phone: cur.phone })}
+                      onClick={() =>
+                        crm.startCall?.({
+                          id: sel,
+                          name: cur.name,
+                          phone: cur.phone,
+                        })
+                      }
                       className="btn btn-sm btn-outline-light"
                       title="Call"
                       aria-label="Call"
@@ -310,16 +352,25 @@ export default function WhatsApp({ crm, openLead }) {
               <div className="wa-msgs">
                 {!visibleMsgs.length ? (
                   <div className="wa-day-pill my-auto">
-                    {cq ? "No matching messages" : "No messages yet — send a template below to start"}
+                    {cq
+                      ? "No matching messages"
+                      : "No messages yet — send a template below to start"}
                   </div>
                 ) : (
                   visibleMsgs.map((m, i) => {
-                    const prevDay = i > 0 ? dayLabel(visibleMsgs[i - 1].at) : null;
+                    const prevDay =
+                      i > 0 ? dayLabel(visibleMsgs[i - 1].at) : null;
                     const curDay = dayLabel(m.at);
                     return (
                       <div key={m.id} className="d-flex flex-column">
-                        {curDay !== prevDay && <div className="wa-day-pill">{curDay}</div>}
-                        <div className={"wa-msg " + (m.direction === "out" ? "out" : "in")}>
+                        {curDay !== prevDay && (
+                          <div className="wa-day-pill">{curDay}</div>
+                        )}
+                        <div
+                          className={
+                            "wa-msg " + (m.direction === "out" ? "out" : "in")
+                          }
+                        >
                           <div className="wa-msg-body">{m.body}</div>
                           <div className="wa-msg-meta">
                             <span>{tm(m.at)}</span>
@@ -330,8 +381,8 @@ export default function WhatsApp({ crm, openLead }) {
                                   (m.status === "read"
                                     ? "ti-checks text-primary"
                                     : m.status === "delivered"
-                                    ? "ti-checks"
-                                    : "ti-check")
+                                      ? "ti-checks"
+                                      : "ti-check")
                                 }
                               />
                             )}
@@ -369,7 +420,8 @@ export default function WhatsApp({ crm, openLead }) {
                   <div>
                     <small className="text-muted d-block mb-2">
                       <i className="ti ti-clock-off me-1 text-danger" />
-                      24-hour reply window closed — send an approved Meta template to start or reopen chat:
+                      24-hour reply window closed — send an approved Meta
+                      template to start or reopen chat:
                     </small>
                     <div className="d-flex gap-2 flex-wrap">
                       <input
@@ -377,14 +429,18 @@ export default function WhatsApp({ crm, openLead }) {
                         style={{ flex: 1, minWidth: 160 }}
                         placeholder="Approved template name"
                         value={tpl.name}
-                        onChange={(e) => setTpl({ ...tpl, name: e.target.value })}
+                        onChange={(e) =>
+                          setTpl({ ...tpl, name: e.target.value })
+                        }
                       />
                       <input
                         className="form-control wa-input"
                         style={{ maxWidth: 86 }}
                         placeholder="en"
                         value={tpl.language}
-                        onChange={(e) => setTpl({ ...tpl, language: e.target.value })}
+                        onChange={(e) =>
+                          setTpl({ ...tpl, language: e.target.value })
+                        }
                       />
                       <button
                         type="button"
@@ -403,7 +459,13 @@ export default function WhatsApp({ crm, openLead }) {
           )}
         </div>
       </div>
-      {acOpen && <AutoCallModal leads={open24hLeads} crm={crm} onClose={() => setAcOpen(false)} />}
+      {acOpen && (
+        <AutoCallModal
+          leads={open24hLeads}
+          crm={crm}
+          onClose={() => setAcOpen(false)}
+        />
+      )}
     </>
   );
 }

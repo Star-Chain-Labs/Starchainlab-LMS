@@ -7,6 +7,7 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
 ## Core Features
 
 ### 1. Lead & Pipeline Management
+
 - **Leads (`Leads.js` & `LeadDetail.js`):** Create, edit, import (CSV), export (CSV), search (debounced), and filter leads by owner/stage.
 - **International Phone Input:** Searchable country code picker (default `+91 India`, auto-formatting `+91 xxxxx xxxxx`, 10-digit deduplication enforced in both UI and DB).
 - **Kanban Pipeline (`Pipeline.js`):** Drag/move leads across `New → Contacted → Interested → Proposal → Won → Lost` with mandatory discussion notes and follow-up dates for open leads.
@@ -14,6 +15,7 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
 - **Timeline & Audit Trail:** Every call, chat, note, stage transition, estimate, and payment is logged with actor (`byName`) and server timestamp (`at`).
 
 ### 2. Dashboard, Analytics & Universal Search
+
 - **Dashboard (`Dashboard.js` & `DashboardCharts.js`):**
   - Live KPI cards: Total Leads, Today's Leads, Open Pipeline, Won Revenue, Payments Received, Conversion %, Today's Follow-ups, Overdue, and Meta Ads Overview (Spend, Meta Leads, CRM Leads, CPL, Won Leads, Today's Ad metrics).
   - Interactive wheel-zoomable trend charts (`7D → 1M → 1Y → 5Y → All`), Pipeline Breakdown, Activity Mix, and Team Performance table.
@@ -23,6 +25,7 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
   - Press **Enter** (or click AI) for **Gemini AI** semantic/context search.
 
 ### 3. Estimates, Invoices & Automated UPI Payments
+
 - **One Estimate per Lead (`EstimateModal` & `Billing.js`):**
   - Each lead can have one Estimate; updating the deal amount later edits the existing Estimate, subtracts any prior payments, moves `Paid` documents back to `Sent` (Due) if `newAmount > alreadyPaid`, and sends a Balance Due email & QR.
   - Separate cards in **Billing** for **Invoices**, **Estimates**, and **Recent Payments**, plus `Resend Invoice` on already-paid invoices.
@@ -37,6 +40,7 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
   - **Alerts & Sound (`Bell.js` & `lib/sound.js`):** In-app alert dropdown, notification sound, and OS/browser Desktop Notifications (`window.Notification`).
 
 ### 4. WhatsApp, Calls, AI Summaries & Google Sync
+
 - **WhatsApp Cloud API (`WhatsApp.js` & `/api/webhooks/whatsapp`):** Two-way chat inbox, echo sync (`smb_message_echoes`), and Click-to-WhatsApp Meta Ad referral attribution.
 - **Callyzer + Google Drive + Whisper + Gemini (`Calls.js` & `scripts/worker.mjs`):** Syncs call logs, matches call recordings from Google Drive, transcribes audio via Whisper, and generates Gemini AI call summary drafts for salesperson confirmation.
 - **Number Tree (`NumberTree.js`):** Visual hierarchy `WhatsApp Number → Campaign → Ad → Lead`.
@@ -44,6 +48,7 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
 - **Integrations & Team Management (`Integrations.js`, `TeamNumbers.js`):** Live status & **Test** buttons for WhatsApp, Meta Ads, Google Sheet, Callyzer, Google Drive, Whisper, Gemini Flash, and Email (Nodemailer/SMTP). Role-based access (`admin` vs `sales`).
 
 ### 5. UI/UX & Performance Optimizations
+
 - **Code Splitting & Preloading (`app/page.js` & `lib/preload.js`):** `next/dynamic` lazy chunks with retry wrapper, `PageSkeleton` shimmer loaders, and hover (`onMouseEnter`) / `onTouchStart` preloading.
 - **Fast Data Handling (`lib/hooks.js`):** `useDebounce`, `usePagination` (`PaginationBar`), and `O(1)` `useMemo` `Map`/`Set` lookups in `Leads` and `Billing`.
 - **Resizable Sidebar, Escape-to-Close & UI Sounds:** Drag-resizable collapsible sidebar (`72px–340px`) with tooltips, global `Esc` closing for modals/dropdowns, and Web Audio/MP3 feedback sounds.
@@ -51,6 +56,7 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
 ---
 
 ## Tech Stack
+
 - **Frontend:** Next.js 14 (App Router), React 18, custom CSS (`app/template.css`, `app/crm.css`)
 - **Backend & DB:** Next.js Route Handlers (`app/api/**`), Prisma ORM (`^6.19.0`), MongoDB Atlas
 - **Email & PDF / QR:** `nodemailer`, `jspdf`, `qrcode`
@@ -74,6 +80,7 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
    npm run db:push
    npm run db:seed
    ```
+
    - Default seed logins: `admin@starchainlab.com` / `Admin@12345` and sales users with `Sales@12345` (change passwords after first login in **Team & Numbers**).
    - Set `SEED_DEMO="true"` if you want sample demo leads.
 4. **Run development server:**
@@ -90,14 +97,14 @@ A full-stack **Lead Management & CRM System** built with **Next.js 14 (App Route
 
 ## Environment Variables (`.env`)
 
-| Group | Variables | Purpose |
-|---|---|---|
-| **Core** | `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_API_BASE`, `APP_URL`, `CRON_SECRET`, `ALLOWED_ORIGINS` | MongoDB Atlas, session signing, API base, cron auth |
-| **Seed** | `SEED_ADMIN_PASSWORD`, `SEED_SALES_PASSWORD`, `SEED_EMAIL_DOMAIN`, `SEED_DEMO` | Initial user seeding |
-| **Meta & WhatsApp** | `META_APP_SECRET`, `META_ACCESS_TOKEN`, `META_VERIFY_TOKEN`, `META_AD_ACCOUNT_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_PHONE_NUMBER_IDS` | WhatsApp Cloud API webhooks/messaging & Meta Ads insights |
-| **Google** | `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_SHEET_ID`, `GOOGLE_DRIVE_FOLDER_ID` | Google Sheets two-way sync & Drive call recording matching |
-| **Calls & AI** | `CALLYZER_API_KEY`, `CALLYZER_BASE_URL`, `WHISPER_URL`, `WHISPER_TOKEN`, `WHISPER_MODEL`, `WHISPER_LANGUAGE`, `GEMINI_API_KEY`, `GEMINI_MODEL` | Call log sync, audio transcription, AI summaries & context search |
-| **Email (SMTP)** | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Nodemailer Estimate/Invoice PDF emails |
+| Group               | Variables                                                                                                                                                             | Purpose                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **Core**            | `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_API_BASE`, `APP_URL`, `CRON_SECRET`, `ALLOWED_ORIGINS`                                                                    | MongoDB Atlas, session signing, API base, cron auth               |
+| **Seed**            | `SEED_ADMIN_PASSWORD`, `SEED_SALES_PASSWORD`, `SEED_EMAIL_DOMAIN`, `SEED_DEMO`                                                                                        | Initial user seeding                                              |
+| **Meta & WhatsApp** | `META_APP_SECRET`, `META_ACCESS_TOKEN`, `META_VERIFY_TOKEN`, `META_AD_ACCOUNT_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_PHONE_NUMBER_IDS`                        | WhatsApp Cloud API webhooks/messaging & Meta Ads insights         |
+| **Google**          | `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_SHEET_ID`, `GOOGLE_DRIVE_FOLDER_ID`                                                                                            | Google Sheets two-way sync & Drive call recording matching        |
+| **Calls & AI**      | `CALLYZER_API_KEY`, `CALLYZER_BASE_URL`, `WHISPER_URL`, `WHISPER_TOKEN`, `WHISPER_MODEL`, `WHISPER_LANGUAGE`, `GEMINI_API_KEY`, `GEMINI_MODEL`                        | Call log sync, audio transcription, AI summaries & context search |
+| **Email (SMTP)**    | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`                                                                                                       | Nodemailer Estimate/Invoice PDF emails                            |
 | **UPI & Auto-Sync** | `NEXT_PUBLIC_UPI_ID`, `NEXT_PUBLIC_UPI_NAME`, `BANK_IMAP_HOST`, `BANK_IMAP_PORT`, `BANK_IMAP_USER`, `BANK_IMAP_PASS`, `UPI_WEBHOOK_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | UPI QR details, Gmail IMAP bank-alert auto-sync, payment webhooks |
 
 ---
