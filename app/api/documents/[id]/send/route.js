@@ -23,7 +23,7 @@ async function sendDocViaWaWeb({ userId, doc, lead, payments = [], baseUrl = '' 
   if ((isEst || due > 0) && doc.status !== 'Paid') {
     qrData = await QRCode.toDataURL(upiPayUrl({ doc, lead, amount: due || doc.amount }), { width: 220, margin: 1 }).catch(() => '');
   }
-  const pdfBuf = docPdfBuffer({ doc, lead, ownerName: lead?.owner?.name || '', qrData, payments });
+  const pdfBuf = await docPdfBuffer({ doc, lead, ownerName: lead?.owner?.name || '', qrData, payments });
   const safe = String(lead?.name || 'Client').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'Client';
   const filename = `${doc.type || 'Document'}_${safe}.pdf`;
 
