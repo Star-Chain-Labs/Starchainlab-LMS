@@ -1,8 +1,54 @@
 .avatar-title{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:600;font-size:13px}
 .bg-soft-danger{background:#fde8e6!important}.bg-soft-success{background:#e3f6ec!important}.bg-soft-warning{background:#fff4d6!important}.bg-soft-primary{background:#fde8e6!important}.bg-soft-info{background:#e1f5fb!important}
 .overflow-x-auto{overflow-x:auto}.kanban-drag-wrap{min-height:100px}.kanban-card{cursor:grab}.card-topbar{height:4px;border-radius:4px}
-.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin-bottom:16px}
-.stat-grid.compact{grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin-bottom:14px}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));grid-auto-flow:dense;gap:16px;margin-bottom:16px}
+.stat-grid.compact{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));grid-auto-flow:dense;gap:10px;margin-bottom:16px}
+.stat-grid>.card,.stat-grid.compact>.card{min-width:0}
+.crm-dash-dense-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-flow:dense;gap:16px;align-items:stretch;margin-bottom:16px}
+.crm-dash-span-4{grid-column:span 4}
+.crm-dash-span-6{grid-column:span 6}
+.crm-dash-span-8{grid-column:span 8}
+.crm-dash-span-12{grid-column:span 12}
+@media(max-width:1199.98px){.crm-dash-span-4{grid-column:span 6}.crm-dash-span-8{grid-column:span 12}}
+@media(max-width:767.98px){.crm-dash-dense-grid{grid-template-columns:1fr}.crm-dash-span-4,.crm-dash-span-6,.crm-dash-span-8,.crm-dash-span-12{grid-column:span 1}}
+.crm-dash-card{position:relative;min-width:0;cursor:grab;transition:transform .15s ease,box-shadow .15s ease,outline .15s ease,opacity .15s ease}
+.crm-dash-card.is-drag-over{outline:2px dashed #e41f07!important;outline-offset:2px;box-shadow:0 8px 24px rgba(228,31,7,.14)!important}
+.crm-dash-card.is-drop-before{box-shadow:-4px 0 0 0 #e41f07,0 8px 24px rgba(228,31,7,.14)!important}
+.crm-dash-card.is-drop-after{box-shadow:4px 0 0 0 #e41f07,0 8px 24px rgba(228,31,7,.14)!important}
+.crm-dash-card.is-drop-top{box-shadow:0 -4px 0 0 #e41f07,0 8px 24px rgba(228,31,7,.14)!important}
+.crm-dash-card.is-drop-bottom{box-shadow:0 4px 0 0 #e41f07,0 8px 24px rgba(228,31,7,.14)!important}
+.crm-dash-card.is-drop-merge{outline:2px solid #0dcaf0!important;outline-offset:2px;box-shadow:0 8px 28px rgba(13,202,240,.22)!important}
+.crm-rgl-merging .react-grid-placeholder{display:none!important}
+.crm-merge-badge{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:50;background:#0284c7;color:#fff;font-size:12px;font-weight:700;padding:6px 14px;border-radius:99px;box-shadow:0 8px 24px rgba(2,132,199,.35);pointer-events:none;white-space:nowrap}
+.react-grid-layout{position:relative;transition:height 220ms ease}
+.react-grid-item{transition:transform 220ms cubic-bezier(.22,1,.36,1),width 220ms cubic-bezier(.22,1,.36,1),height 220ms cubic-bezier(.22,1,.36,1);min-width:0}
+.react-grid-item.cssTransforms{transition-property:transform,width,height}
+.react-grid-item.resizing{z-index:20;will-change:width,height}
+.react-grid-item.react-draggable-dragging{transition:none!important;z-index:30;will-change:transform;box-shadow:0 14px 34px rgba(15,23,42,.18)!important}
+.react-grid-item.react-grid-placeholder{background:rgba(228,31,7,.09)!important;border:2px dashed #e41f07!important;border-radius:10px!important;opacity:1!important;z-index:2;transition:all 150ms ease!important}
+.react-grid-item>.react-resizable-handle{position:absolute;z-index:8;opacity:.35;transition:opacity .15s ease;touch-action:none}
+.react-grid-item:hover>.react-resizable-handle{opacity:.9}
+.react-grid-item>.react-resizable-handle-se{width:18px;height:18px;bottom:2px;right:2px;cursor:se-resize;z-index:9}
+.react-grid-item>.react-resizable-handle-se::after{content:"";position:absolute;right:4px;bottom:4px;width:7px;height:7px;border-right:2px solid #64748b;border-bottom:2px solid #64748b;border-radius:1px}
+.react-grid-item>.react-resizable-handle-e{width:7px;top:6px;bottom:14px;right:0;cursor:ew-resize}
+.react-grid-item>.react-resizable-handle-s{height:7px;left:6px;right:14px;bottom:0;cursor:ns-resize}
+.crm-rgl-card{height:100%;width:100%;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+[draggable="true"],[draggable="true"] *{user-select:none!important;-webkit-user-select:none!important}[draggable="true"]{-webkit-user-drag:element}
+.crm-rgl-handle{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+.crm-rgl-handle:active{cursor:grabbing}
+.crm-no-drag{touch-action:pan-y}
+@media(pointer:coarse){.react-grid-item>.react-resizable-handle{opacity:.75}.react-grid-item>.react-resizable-handle-se{width:28px;height:28px}.react-grid-item>.react-resizable-handle-se::after{width:10px;height:10px;right:6px;bottom:6px}.react-grid-item>.react-resizable-handle-e{width:14px}.react-grid-item>.react-resizable-handle-s{height:14px}}
+@media(max-width:640px){.crm-focus-ov{padding:8px}.crm-focus-card{width:98vw;max-height:95vh;border-radius:10px}}
+@keyframes crmFocusZoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+.crm-focus-ov{position:fixed;inset:0;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);z-index:10050;display:flex;align-items:center;justify-content:center;padding:20px}
+.crm-focus-card{width:min(1140px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;border-radius:14px;animation:crmFocusZoom 220ms cubic-bezier(.22,1,.36,1) both}
+.crm-dash-card.is-dragging{opacity:.45}
+.crm-dash-zone-drop{border:2px dashed transparent;border-radius:12px;transition:border-color .15s ease,background .15s ease}
+.crm-dash-zone-drop.is-zone-over{border-color:#e41f07;background:rgba(228,31,7,.035)}
+.crm-dash-drop-hint{border:2px dashed #d0d7de;border-radius:12px;padding:14px;text-align:center;color:#6c757d;font-size:13px;transition:all .15s ease}
+.crm-dash-drop-hint.is-zone-over{border-color:#e41f07;background:rgba(228,31,7,.05);color:#e41f07}
+.crm-dash-card-tools{display:inline-flex;align-items:center;gap:4px;opacity:.45;transition:opacity .15s ease}
+.crm-dash-card:hover .crm-dash-card-tools{opacity:1}
 .stat-grid.compact .card-body{padding:10px 12px;gap:6px}
 .stat-grid.compact span.text-muted{font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat-grid.compact h4{font-size:16px;margin-top:2px!important}

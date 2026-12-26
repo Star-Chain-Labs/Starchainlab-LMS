@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { STAGES, day } from "../lib/store";
+import { readDashOrder, saveDashOrder, reorderDashList } from "../lib/dash-layout";
+import { computeMetricSeries } from "../lib/dash-series";
+import { nodeFromLegacyId, evaluateMergeCompatibility, formatNodeValue } from "../lib/dash-nodes";
 import { playChart, playScroll } from "../lib/sound";
 import { STG } from "./ui";
 const istOf = (v) =>
@@ -187,14 +190,110 @@ function buildSeries(leads, acts, totalDays) {
   });
   return buckets;
 }
-export default function DashboardCharts({ leads, acts, ad, go }) {
+const EXTRA_COLORS = ["#7b4bd6", "#f7b924", "#ec4899", "#14b8a6", "#6366f1"];
+const lineLabel = (cid) => {
+  if (cid.includes(":")) return cid.split(":").slice(1).join(":");
+  return cid;
+};
+
+export default function DashboardCharts({
+  leads,
+  acts,
+  calls = [],
+  inv = [],
+  payments = [],
+  ad,
+  go,
+  onlyId = null,
+  renderCard = null,
+  compareIds = [],
+  onUnmerge = null,
+  onDragLineStart = null,
+}) {
   const [hovDay, setHovDay] = useState(null),
     [hovStg, setHovStg] = useState(null),
     [ri, setRi] = useState(0),
     [ready, setReady] = useState(false),
     [rOpen, setROpen] = useState(false),
+    [chartOrder, setChartOrder] = useState(() =>
+      readDashOrder("crm_dash_chart_order", ["activity", "pipeline", "mix", "meta"])
+    ),
+    [dragId, setDragId] = useState(null),
+    [overId, setOverId] = useState(null),
+    [svgBox, setSvgBox] = useState({ w: 480, h: 170 }),
     graphRef = useRef(null),
+    svgWrapRef = useRef(null),
     rWrap = useRef(null);
+
+  useEffect(() => {
+    const el = svgWrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const r = entries[0]?.contentRect;
+      if (r && r.width > 0 && r.height > 0) {
+        const nw = Math.round(r.width);
+        const nh = Math.round(r.height);
+        setSvgBox((prev) =>
+          Math.abs(prev.w - nw) < 4 && Math.abs(prev.h - nh) < 4
+            ? prev
+            : { w: nw, h: nh }
+        );
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (onlyId) return;
+    const sync = () =>
+      Promise.resolve().then(() =>
+        setChartOrder(
+          readDashOrder("crm_dash_chart_order", ["activity", "pipeline", "mix", "meta"])
+        )
+      );
+    window.addEventListener("crm-dash-layout-changed", sync);
+    return () => window.removeEventListener("crm-dash-layout-changed", sync);
+  }, [onlyId]);
+
+  const chartCardProps = (id, spanClass) => ({
+    draggable: true,
+    onDragStart: (e) => {
+      setDragId(id);
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData(
+        "application/x-crm-dash",
+        JSON.stringify({ group: "charts", id })
+      );
+    },
+    onDragOver: (e) => {
+      if (dragId && dragId !== id) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        if (overId !== id) setOverId(id);
+      }
+    },
+    onDragLeave: () => {
+      if (overId === id) setOverId(null);
+    },
+    onDrop: (e) => {
+      if (!dragId || dragId === id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = reorderDashList(chartOrder, dragId, id);
+      setChartOrder(next);
+      saveDashOrder("crm_dash_chart_order", next);
+      setDragId(null);
+      setOverId(null);
+    },
+    onDragEnd: () => {
+      setDragId(null);
+      setOverId(null);
+    },
+    className: `${spanClass} crm-dash-card${dragId === id ? " is-dragging" : ""}${
+      overId === id ? " is-drag-over" : ""
+    }`,
+  });
   useEffect(() => {
     const id = requestAnimationFrame(() => setReady(true));
     return () => cancelAnimationFrame(id);
@@ -244,17 +343,46 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
   }, []);
   const [rLbl, rDays] = RANGES[ri],
     days = buildSeries(leads, acts, rDays);
+  const dayKeys = days.map((x) => x.key);
+  const primaryNode = nodeFromLegacyId("chart:activity");
+  const extraLines = compareIds.map((cid, idx) => {
+    const sNode = nodeFromLegacyId(cid);
+    const compat = evaluateMergeCompatibility(primaryNode, sNode);
+    const vals = computeMetricSeries(cid, { leads, acts, calls, inv, payments }, dayKeys);
+    const localMax = Math.max(1, ...vals);
+    const isInr = sNode.unit === "INR";
+    return {
+      cid,
+      node: sNode,
+      compat,
+      isInr,
+      label: sNode.label || lineLabel(cid),
+      color: EXTRA_COLORS[idx % EXTRA_COLORS.length],
+      vals,
+      localMax,
+    };
+  });
+  const hasDualAxis = extraLines.some((e) => e.compat.mode === "dual");
+  const maxDualInr = Math.max(
+    1,
+    ...extraLines.filter((e) => e.isInr).flatMap((e) => e.vals)
+  );
+  const incompatNotes = extraLines
+    .filter((e) => e.compat.mode === "incompatible")
+    .map((e) => e.compat.reason);
   const rawMax = Math.max(1, ...days.flatMap((x) => [x.leads, x.acts]));
   const step = Math.max(1, Math.ceil(rawMax / 4)),
     maxV = step * 4;
-  const W = 560,
-    H = 195,
+  const W = Math.max(220, svgBox.w),
+    H = Math.max(105, svgBox.h),
     PL = 30,
-    PR = 14,
-    PT = 14,
-    PB = 26,
-    cw = W - PL - PR,
-    ch = H - PT - PB;
+    PR = hasDualAxis ? 44 : 14,
+    PT = 12,
+    PB = 24,
+    cw = Math.max(80, W - PL - PR),
+    ch = Math.max(55, H - PT - PB);
+  const dateStep = W < 310 ? 3 : W < 440 ? 2 : 1;
+  const heightLevel = H >= 290 ? "tall" : H >= 130 ? "medium" : "short";
   const pts = (k) =>
     days.map((x, i) => [
       PL + (days.length > 1 ? i * (cw / (days.length - 1)) : cw / 2),
@@ -308,47 +436,164 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
   const maxAct = Math.max(1, ...actTypes.map((a) => a.n));
   const camps = (ad?.campaigns || []).slice(0, 5),
     maxSp = Math.max(1, ...camps.map((c) => +c.spend || 0));
-  return (
-    <>
-      <div className="crm-charts-row">
-        <div className="card mb-0 h-100">
-          <div className="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2">
-            <div className="d-flex align-items-center gap-3 min-width-0">
-              <h6 className="mb-0 fw-semibold">Activity &amp; Leads</h6>
-              <div className="d-none d-sm-flex gap-2 fs-11 text-muted">
-                <span className="d-inline-flex align-items-center gap-1">
-                  <i
-                    className="ti ti-circle-filled fs-10"
-                    style={{ color: "#e41f07" }}
-                  />
-                  Leads
-                </span>
-                <span className="d-inline-flex align-items-center gap-1">
-                  <i
-                    className="ti ti-circle-filled fs-10"
-                    style={{ color: "#199d5b" }}
-                  />
-                  Calls
-                </span>
-                <span className="d-inline-flex align-items-center gap-1">
-                  <i
-                    className="ti ti-circle-filled fs-10"
-                    style={{ color: "#0dcaf0" }}
-                  />
-                  Acts
-                </span>
+  const startLinePointerDrag = (e, lid, lbl, col) => {
+    e.stopPropagation();
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    if (e.cancelable) e.preventDefault();
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let active = false;
+    let ghostEl = null;
+
+    const ensureGhost = (x, y) => {
+      if (!ghostEl && typeof document !== "undefined") {
+        ghostEl = document.createElement("div");
+        ghostEl.style.cssText =
+          "position:fixed;left:0;top:0;z-index:10060;background:#0f172a;color:#fff;padding:5px 11px;border-radius:99px;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(15,23,42,.28);pointer-events:none;display:inline-flex;align-items:center;gap:6px;will-change:transform;";
+        const dot = document.createElement("span");
+        dot.style.cssText = `width:8px;height:8px;border-radius:50%;background:${col};display:inline-block;`;
+        ghostEl.appendChild(dot);
+        ghostEl.appendChild(document.createTextNode(`Drop outside for ${lbl} card`));
+        document.body.appendChild(ghostEl);
+      }
+      if (ghostEl) {
+        ghostEl.style.transform = `translate3d(${Math.round(x + 14)}px, ${Math.round(y - 14)}px, 0)`;
+      }
+    };
+
+    const onMove = (me) => {
+      if (!active && Math.hypot(me.clientX - sx, me.clientY - sy) >= 8) {
+        active = true;
+      }
+      if (active) {
+        ensureGhost(me.clientX, me.clientY);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("pointercancel", cleanup);
+      window.removeEventListener("blur", cleanup);
+      if (ghostEl) {
+        ghostEl.remove();
+        ghostEl = null;
+      }
+    };
+
+    const onUp = (ue) => {
+      if (!active) {
+        cleanup();
+        return;
+      }
+      const cx = ue.clientX ?? sx;
+      const cy = ue.clientY ?? sy;
+      cleanup();
+      const cardRect = graphRef.current?.getBoundingClientRect();
+      const outside =
+        !cardRect ||
+        cx < cardRect.left ||
+        cx > cardRect.right ||
+        cy < cardRect.top ||
+        cy > cardRect.bottom ||
+        Math.hypot(cx - sx, cy - sy) >= 32;
+      if (outside) {
+        window.dispatchEvent(
+          new CustomEvent("crm-line-drag-out", {
+            detail: { id: lid, label: lbl, clientX: cx, clientY: cy },
+          }),
+        );
+      }
+    };
+
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("pointercancel", cleanup);
+    window.addEventListener("blur", cleanup);
+  };
+
+  const renderInnerCard = (id) => {
+    if (id === "activity") {
+      return (
+        <div className="card mb-0 h-100 d-flex flex-column" style={{ minWidth: 0, overflow: "hidden" }}>
+          <div className="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2 crm-rgl-handle" style={{ flexWrap: "nowrap", minWidth: 0 }}>
+            <div className="d-flex flex-column justify-content-center min-width-0" style={{ minWidth: 0, flex: 1, gap: 2 }}>
+              <div className="d-flex align-items-center flex-wrap gap-2" style={{ minWidth: 0 }}>
+                <h6 className="mb-0 fw-semibold" style={{ fontSize: 13.5, whiteSpace: "nowrap" }}>Activity &amp; Leads</h6>
+                <div className="d-none d-sm-flex align-items-center flex-nowrap gap-2 fs-11 text-muted">
+                {[
+                  ["line:leads", "Leads", "#e41f07"],
+                  ["line:calls", "Calls", "#199d5b"],
+                  ["line:acts", "Acts", "#0dcaf0"],
+                ].map(([lid, lbl, col]) => (
+                  <span
+                    key={lid}
+                    className="d-inline-flex align-items-center gap-1 crm-click crm-no-drag text-nowrap"
+                    draggable
+                    title={`Drag ${lbl} out to view detailed graph & heatmap`}
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      if (onDragLineStart) onDragLineStart(e, lid);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData(
+                        "application/x-crm-dash",
+                        JSON.stringify({ source: "dash", zone: "line", id: lid })
+                      );
+                    }}
+                  >
+                    <i className="ti ti-circle-filled fs-10" style={{ color: col }} />
+                    {lbl}
+                  </span>
+                ))}
+                {extraLines.map((el) => (
+                  <span
+                    key={el.cid}
+                    className="d-inline-flex align-items-center gap-1 px-1 rounded border bg-white crm-click crm-no-drag"
+                    draggable
+                    title={`Drag ${el.label} out or click × to remove`}
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      if (onDragLineStart) onDragLineStart(e, el.cid);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData(
+                        "application/x-crm-dash",
+                        JSON.stringify({ source: "dash", zone: "line", id: el.cid })
+                      );
+                    }}
+                  >
+                    <i className="ti ti-circle-filled fs-10" style={{ color: el.color }} />
+                    <span className="text-dark fw-medium">{el.label}</span>
+                    {onUnmerge && (
+                      <button
+                        type="button"
+                        className="btn btn-sm p-0 border-0 text-muted"
+                        style={{ lineHeight: 1, fontSize: 12 }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUnmerge(el.cid);
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                ))}
+                </div>
               </div>
             </div>
             <div ref={rWrap} className="position-relative flex-shrink-0">
               <button
                 type="button"
-                className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-2"
+                className="btn btn-sm btn-outline-light shadow d-inline-flex align-items-center gap-1"
+                style={{ whiteSpace: "nowrap", fontSize: 11.5, padding: "4px 8px", flexShrink: 0 }}
                 aria-label="Time range"
                 aria-expanded={rOpen}
                 onClick={() => setROpen((v) => !v)}
               >
                 <i className="ti ti-calendar-time fs-13 text-primary" />
-                <span>{RANGES[ri][2]}</span>
+                <span style={{ whiteSpace: "nowrap" }}>{W < 450 ? rLbl : RANGES[ri][2]}</span>
                 <i
                   className={
                     "ti ti-chevron-" +
@@ -398,18 +643,22 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
             style={{
               display: "flex",
               flexDirection: "column",
-              justifyContent: "space-between",
+              flex: 1,
+              minHeight: 0,
+              overflow: "hidden",
+              gap: 6,
             }}
           >
+            <div ref={svgWrapRef} style={{ flex: 1, minHeight: 140, width: "100%", minWidth: 0, overflow: "hidden" }}>
             <svg
               key={ri}
-              viewBox={`0 0 ${W} ${H}`}
-              className="w-100"
+              width={W}
+              height={H}
               style={{
                 width: "100%",
-                height: "auto",
+                height: "100%",
                 display: "block",
-                overflow: "visible",
+                overflow: "hidden",
               }}
             >
               <defs>
@@ -505,7 +754,63 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                   strokeWidth="2.5"
                   strokeLinecap="round"
                 />
+                {[
+                  ["line:acts", "Acts", "#0dcaf0", ap],
+                  ["line:calls", "Calls", "#199d5b", cp],
+                  ["line:leads", "Leads", "#e41f07", lp],
+                ].map(([lid, lbl, col, ptsArr]) => (
+                  <path
+                    key={`hit-${lid}`}
+                    d={smooth(ptsArr)}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth="16"
+                    className="crm-no-drag"
+                    style={{ cursor: "grab", pointerEvents: "stroke", touchAction: "none" }}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => startLinePointerDrag(e, lid, lbl, col)}
+                  />
+                ))}
+                {extraLines
+                  .filter((el) => el.compat.mode !== "incompatible")
+                  .map((el) => {
+                    const eMax = el.isInr ? maxDualInr : el.localMax;
+                    const ePts = el.vals.map((v, i) => [
+                      PL + (days.length > 1 ? i * (cw / (days.length - 1)) : cw / 2),
+                      PT + ch - (v / eMax) * (ch * 0.85),
+                    ]);
+                    return (
+                      <path
+                        key={el.cid}
+                        className="crm-chart-line"
+                        pathLength="100"
+                        d={smooth(ePts)}
+                        fill="none"
+                        stroke={el.color}
+                        strokeWidth="2.3"
+                        strokeDasharray={el.isInr ? "4 3" : undefined}
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
               </g>
+              {hasDualAxis &&
+                [0, 0.5, 1].map((g) => {
+                  const y = PT + ch - g * (ch * 0.85);
+                  return (
+                    <text
+                      key={g}
+                      x={W - PR + 2}
+                      y={y + 3}
+                      textAnchor="start"
+                      fontSize="9.5"
+                      fill="#7b4bd6"
+                    >
+                      {formatNodeValue(Math.round(maxDualInr * g * 1000), "INR")}
+                    </text>
+                  );
+                })}
               {days.map((x, i) => (
                 <g
                   key={x.key}
@@ -548,12 +853,12 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                       />
                     </>
                   )}
-                  {(x.showLbl || hovDay === i) && (
+                  {((x.showLbl && i % dateStep === 0) || i === days.length - 1 || hovDay === i) && (
                     <text
                       x={lp[i][0]}
                       y={H - 5}
                       textAnchor="middle"
-                      fontSize="11"
+                      fontSize="10.5"
                       fill={hovDay === i ? "#111" : "#8c939d"}
                       fontWeight={hovDay === i ? "700" : "400"}
                     >
@@ -619,29 +924,76 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                   );
                 })()}
             </svg>
-            <div
-              className="text-center text-muted fs-12 mt-2"
-              style={{ minHeight: 18 }}
-            >
-              {hovDay != null && days[hovDay] ? (
-                <>
-                  <b>{days[hovDay].d}</b> · {days[hovDay].leads} Leads ·{" "}
-                  {days[hovDay].calls} Calls · {days[hovDay].chats} Chats ·{" "}
-                  {days[hovDay].notes} Notes
-                </>
-              ) : (
-                <>
-                  {rLbl} Total: <b>{days.reduce((s, x) => s + x.leads, 0)}</b>{" "}
-                  Leads · <b>{days.reduce((s, x) => s + x.calls, 0)}</b> Calls ·{" "}
-                  <b>{days.reduce((s, x) => s + x.chats, 0)}</b> Chats ·{" "}
-                  <b>{days.reduce((s, x) => s + x.notes, 0)}</b> Notes
-                </>
-              )}
             </div>
+            {incompatNotes.length > 0 && (
+              <div className="alert alert-warning py-1 px-2 mb-1 fs-11">
+                <i className="ti ti-info-circle me-1" />
+                {incompatNotes[0]}
+              </div>
+            )}
+            {heightLevel !== "short" && (
+              <div
+                className="text-center text-muted fs-12 mt-1 flex-shrink-0"
+                style={{ minHeight: 18 }}
+              >
+                {hovDay != null && days[hovDay] ? (
+                  <>
+                    <b>{days[hovDay].d}</b> · {days[hovDay].leads} Leads ·{" "}
+                    {days[hovDay].calls} Calls · {days[hovDay].chats} Chats ·{" "}
+                    {days[hovDay].notes} Notes
+                    {extraLines.map((el) => (
+                      <span key={el.cid} className="ms-2" style={{ color: el.color, fontWeight: 600 }}>
+                        · {el.label}: {Math.round((el.vals[hovDay] || 0) * 10) / 10}
+                      </span>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    {rLbl} Total: <b>{days.reduce((s, x) => s + x.leads, 0)}</b>{" "}
+                    Leads · <b>{days.reduce((s, x) => s + x.calls, 0)}</b> Calls ·{" "}
+                    <b>{days.reduce((s, x) => s + x.chats, 0)}</b> Chats ·{" "}
+                    <b>{days.reduce((s, x) => s + x.notes, 0)}</b> Notes
+                    {extraLines.map((el) => (
+                      <span key={el.cid} className="ms-2" style={{ color: el.color, fontWeight: 600 }}>
+                        · {el.label}: {Math.round(el.vals.reduce((a, b) => a + b, 0) * 10) / 10}
+                      </span>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+            {heightLevel === "tall" && (
+              <div className="table-responsive border rounded mt-1 crm-no-drag" style={{ maxHeight: 110 }}>
+                <table className="table table-sm mb-0 fs-11">
+                  <thead className="table-light">
+                    <tr>
+                      <th>Date</th>
+                      <th>Leads</th>
+                      <th>Calls</th>
+                      <th>Acts</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {days.slice(-5).reverse().map((d) => (
+                      <tr key={d.key}>
+                        <td>{d.lbl}</td>
+                        <td>{d.leads}</td>
+                        <td>{d.calls}</td>
+                        <td>{d.acts}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
-        <div className="card mb-0 h-100">
-          <div className="card-header py-2 px-3">
+      );
+    }
+    if (id === "pipeline") {
+      return (
+        <div className="card mb-0 h-100" style={{ minWidth: 0, overflow: "hidden" }}>
+          <div className="card-header py-2 px-3 crm-rgl-handle">
             <h6 className="mb-0 fw-semibold">Pipeline Breakdown</h6>
           </div>
           <div
@@ -753,8 +1105,12 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
             </div>
           </div>
         </div>
+      );
+    }
+    if (id === "mix") {
+      return (
         <div className="card mb-0 h-100">
-          <div className="card-header py-2 px-3 d-flex justify-content-between align-items-center">
+          <div className="card-header py-2 px-3 d-flex justify-content-between align-items-center crm-rgl-handle">
             <h6 className="mb-0 fw-semibold">Activity Mix</h6>
             <small className="text-muted">{actList.length} total</small>
           </div>
@@ -801,10 +1157,13 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
             ))}
           </div>
         </div>
-        {camps.length > 0 && (
-          <div className="card mb-0 h-100 crm-meta-camp">
-            <div className="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2">
-              <h6 className="mb-0 fw-semibold">Top Meta Campaigns</h6>
+      );
+    }
+    if (id === "meta" && camps.length > 0) {
+      return (
+        <div className="card mb-0 h-100 crm-meta-camp">
+          <div className="card-header py-2 px-3 d-flex justify-content-between align-items-center gap-2 crm-rgl-handle">
+            <h6 className="mb-0 fw-semibold">Top Meta Campaigns</h6>
               <button
                 type="button"
                 className="btn btn-sm btn-outline-light py-0 px-2"
@@ -862,9 +1221,33 @@ export default function DashboardCharts({ leads, acts, ad, go }) {
                 </div>
               ))}
             </div>
-          </div>
-        )}
+        </div>
+      );
+    }
+    return null;
+  };
+
+  if (onlyId) {
+    return renderInnerCard(onlyId);
+  }
+
+  const renderChartCard = (id) => {
+    const inner = renderInnerCard(id);
+    if (!inner) return null;
+    const span =
+      id === "mix" && camps.length === 0 ? "crm-dash-span-12" : "crm-dash-span-6";
+    return renderCard ? (
+      renderCard(id, inner)
+    ) : (
+      <div key={id} {...chartCardProps(id, span)}>
+        {inner}
       </div>
-    </>
+    );
+  };
+
+  return (
+    <div className="crm-dash-dense-grid mb-3">
+      {chartOrder.map((id) => renderChartCard(id))}
+    </div>
   );
 }

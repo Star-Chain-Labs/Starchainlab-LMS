@@ -29,6 +29,7 @@ import WhatsAppIcon from "../components/WhatsAppIcon";
 import HeaderSearch from "../components/HeaderSearch";
 import ProfileMenu from "../components/ProfileMenu";
 import Toaster from "../components/Toast";
+import NotFoundView from "../components/NotFoundView";
 import {
   installUiSounds,
   playSidebar,
@@ -212,8 +213,9 @@ const parsePath = (p) => {
     .split("/")
     .filter(Boolean);
   if (!s.length) return { pg: "dashboard", lid: null };
-  if (s[0] === "leads" && s[1]) return { pg: "leads", lid: s[1] };
-  return { pg: BY_SLUG[s[0]] || "dashboard", lid: null };
+  if (s[0] === "leads" && s[1] && s.length === 2) return { pg: "leads", lid: s[1] };
+  if (s.length === 1 && BY_SLUG[s[0]]) return { pg: BY_SLUG[s[0]], lid: null };
+  return { pg: "notFound", lid: null };
 };
 export default function Page() {
   const path = usePathname(),
@@ -422,13 +424,21 @@ export default function Page() {
         USE_API ||
         !["users", "inbox", "adreport", "integrations", "waweb", "upiPayments"].includes(n[0]),
     );
-  const curPg = menu.some((m) => m[0] === pg) ? pg : "dashboard";
+  const curPg = pg === "notFound" ? "notFound" : menu.some((m) => m[0] === pg) ? pg : "dashboard";
   const openLead = (id) => {
     if (id) preloadLeadDetail();
     setLid(id);
     if (id) pushUrl("/leads/" + id);
     else pushUrl("/" + (SLUG[curPg] || "dashboard"));
   };
+  if (!lid && curPg === "notFound") {
+    return (
+      <>
+        <Toaster />
+        <NotFoundView badPath={path} onHome={() => go("dashboard")} fullPage />
+      </>
+    );
+  }
   const View = V[curPg];
   const collapsed = sideW <= 120;
   const setWidth = (w, fromW = sideW) => {
@@ -634,10 +644,34 @@ export default function Page() {
                     const valid = activeDrag
                       ? isTargetValid(activeDrag, k, crm.me?.role || "")
                       : false;
-                    const dimmed = activeDrag && !valid;
+                    const dimmed =
+                      activeDrag &&
+                      activeDrag.type !== "nav_widget" &&
+                      !valid;
                     return (
                       <li key={k} className="submenu">
                         <a
+                          draggable={k !== "dashboard"}
+                          onDragStart={(e) => {
+                            if (k === "dashboard") return;
+                            startCrmDrag(e, {
+                              type: "nav_widget",
+                              navKey: k,
+                              name: l,
+                              icon: i,
+                            });
+                            e.dataTransfer.setData(
+                              "application/x-crm-dash",
+                              JSON.stringify({
+                                source: "sidebar",
+                                id: `nav:${k}`,
+                                navKey: k,
+                                name: l,
+                                icon: i,
+                              }),
+                            );
+                          }}
+                          onDragEnd={clearCrmDrag}
                           className={
                             (curPg === k && !lid ? "active" : "") +
                             (dragOver === k ? " border border-danger" : "")
@@ -911,6 +945,8 @@ export default function Page() {
                 go={go}
                 back={() => openLead(null)}
               />
+            ) : curPg === "notFound" ? (
+              <NotFoundView badPath={path} onHome={() => go("dashboard")} />
             ) : (
               <View
                 crm={crm}
