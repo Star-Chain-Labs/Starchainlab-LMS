@@ -593,12 +593,59 @@ async function persistAndUploadRecording(callCtx) {
   uploadWithRetry(0);
 }
 
-async function loadVoicePlaybookAndCatalog(leadId = '') {
+function maskPhone(p) {
+  const s = String(p || '').replace(/\D/g, '');
+  if (s.length < 4) return '****';
+  return `${s.slice(0, 2)}${'*'.repeat(Math.max(2, s.length - 4))}${s.slice(-2)}`;
+}
+
+function buildStructuredHandoff({ lead = {}, callCtx = {}, clientMessages = [], reason = '', callbackTime = '' }) {
+  const phone = last10(callCtx.phone || lead?.phone || '');
+  const rawName = String(lead?.name || '').trim();
+  const name = (!rawName || /^new prospect$/i.test(rawName)) ? 'Name not given' : rawName;
+  const stage = String(lead?.stage || 'New').trim() || 'New';
+  const clientType = lead?.id && stage.toLowerCase() !== 'new' ? 'existing' : 'new';
+  const msgs = (Array.isArray(clientMessages) ? clientMessages : []).map(m => String(m || '').trim()).filter(Boolean);
+  const reqMsg = msgs.find(m => /ecommerce|e-commerce|ई-कॉमर्स|website|वेबसाइट|app|ऐप|crm|सीआरएम|erp|mlm|blockchain|marketing/i.test(m)) || msgs[0] || 'Not discussed';
+  const qMsg = msgs.find(m => /price|pricing|rate|kitna|cost|प्राइस|रेट|कितना|सीनियर|नंबर/i.test(m)) || msgs[msgs.length - 1] || 'Not discussed';
+  const featMsg = msgs.filter(m => /panel|पैनल|payment|पेमेंट|user|यूज़र|timeline|महीने|हफ्ते|दिन/i.test(m)).join('; ') || 'Not discussed';
+  const cbTime = String(callbackTime || '').trim() || 'ASAP';
+  const summaryLines = msgs.length
+    ? `Client (${name}) asked about: ${reqMsg.slice(0, 110)}. Latest question: ${qMsg.slice(0, 110)}.`
+    : `Client requested ${reason || 'senior callback'} during AI call.`;
+
+  if (!phone || !summaryLines) {
+    return { ok: false, error: 'Missing phone or summary for handoff' };
+  }
+  const text = [
+    `Callback required: ${/price|pricing|senior|प्राइस|सीनियर/i.test(reason + ' ' + qMsg) ? 'HIGH' : 'NORMAL'}`,
+    `Client: ${name}`,
+    `Number: ${phone}`,
+    `Type: ${clientType}, stage ${stage}`,
+    `Asked for: ${reqMsg}`,
+    `Question: ${qMsg}`,
+    `Features / users / timeline: ${featMsg}`,
+    `Callback time: ${cbTime}`,
+    `Summary: ${summaryLines}`,
+  ].join('\n');
+  return { ok: true, phone, text };
+}
+
+async function getMergedAiVoiceConfig() {
+  const [r1, r2] = await Promise.all([
+    prisma.setting.findUnique({ where: { key: 'ai_voice_config' } }).catch(() => null),
+    prisma.setting.findUnique({ where: { key: 'aiVoiceConfig' } }).catch(() => null),
+  ]);
+  const p = (row) => (row?.value ? (typeof row.value === 'string' ? JSON.parse(row.value) : row.value) : {});
+  return { ...p(r2), ...p(r1) };
+}
+
+async function loadVoicePlaybookAndCatalog(leadId = '', currentSession = null) {
   try {
-    const [pbRow, catRow, cfgRow, msgs] = await Promise.all([
+    const [pbRow, catRow, cfg, msgs] = await Promise.all([
       prisma.setting.findUnique({ where: { key: 'waAiPlaybook' } }).catch(() => null),
       prisma.setting.findUnique({ where: { key: 'businessCatalog' } }).catch(() => null),
-      prisma.setting.findUnique({ where: { key: 'aiVoiceConfig' } }).catch(() => null),
+      getMergedAiVoiceConfig(),
       leadId
         ? prisma.waMessage.findMany({
             where: { leadId },
@@ -610,15 +657,22 @@ async function loadVoicePlaybookAndCatalog(leadId = '') {
     ]);
     const pb = pbRow?.value ? (typeof pbRow.value === 'string' ? JSON.parse(pbRow.value) : pbRow.value) : null;
     const cat = catRow?.value ? (typeof catRow.value === 'string' ? JSON.parse(catRow.value) : catRow.value) : null;
-    const cfg = cfgRow?.value ? (typeof cfgRow.value === 'string' ? JSON.parse(cfgRow.value) : cfgRow.value) : {};
     const recentChats = (msgs || []).reverse().map(m => ({ dir: m.dir, text: String(m.text || '').slice(0, 200) })).filter(m => m.text);
+    const hasLegB = [...userSessions.values()].some(
+      u => u !== currentSession && u.sessionState === 'connected' && !u.activeCall && u.engine && u.signaling
+    );
     const escalation = {
       primary: String(cfg?.escalationNumber || process.env.ESCALATION_NUMBER || '').replace(/\D/g, '').slice(-10),
       backup: String(cfg?.backupEscalationNumber || '').replace(/\D/g, '').slice(-10),
+      shareable: String(cfg?.shareableNumber || '').replace(/\D/g, '').slice(-10),
+      seniorName: String(cfg?.seniorName || '').trim(),
+      shareableHoursStart: String(cfg?.shareableHoursStart || '10:00'),
+      shareableHoursEnd: String(cfg?.shareableHoursEnd || '20:00'),
+      canLiveMerge: hasLegB,
     };
     return { pb, cat, recentChats, escalation };
   } catch {
-    return { pb: null, cat: null, recentChats: [], escalation: { primary: '', backup: '' } };
+    return { pb: null, cat: null, recentChats: [], escalation: { primary: '', backup: '', shareable: '', canLiveMerge: false } };
   }
 }
 
@@ -640,7 +694,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
   callCtx.sendVoiceJson = sendVoiceJson;
 
   voiceWs.on('open', async () => {
-    const { pb, cat, recentChats, escalation } = await loadVoicePlaybookAndCatalog(lead?.id || '');
+    const { pb, cat, recentChats, escalation } = await loadVoicePlaybookAndCatalog(lead?.id || '', s);
     callCtx.voiceReady = true;
     try {
       voiceWs.send(JSON.stringify({
@@ -740,44 +794,63 @@ function attachDirectVoiceService(s, callCtx, lead) {
             log(`[ai-voice ${callCtx.callId}] send_demo_link err: ${e.message}`);
           }
         })();
-      } else if (msg?.type === 'transfer_to_human') {
+      } else if (msg?.type === 'send_senior_number') {
         void (async () => {
           try {
-            const cfgRow = await prisma.setting.findUnique({ where: { key: 'aiVoiceConfig' } }).catch(() => null);
-            const cfg = cfgRow?.value ? (typeof cfgRow.value === 'string' ? JSON.parse(cfgRow.value) : cfgRow.value) : {};
+            const cfg = await getMergedAiVoiceConfig();
+            const sh = String(cfg?.shareableNumber || '').replace(/\D/g, '').slice(-10);
+            const p10 = last10(callCtx.phone);
+            if (sh.length === 10 && p10.length === 10 && s.sock?.sendMessage) {
+              const label = cfg?.seniorName ? `${cfg.seniorName}: ` : 'Senior Contact: ';
+              await s.sock.sendMessage(`${COUNTRY_CODE}${p10}@s.whatsapp.net`, { text: `${label}+91 ${sh}` });
+              log(`[ai-voice ${callCtx.callId}] SENT_SENIOR_NUMBER to ${maskPhone(p10)}`);
+            }
+          } catch (e) {
+            log(`[ai-voice ${callCtx.callId}] send_senior_number err: ${e.message}`);
+          }
+        })();
+      } else if (msg?.type === 'send_handoff' || msg?.type === 'transfer_to_human') {
+        const isDialTransfer = msg?.type === 'transfer_to_human';
+        void (async () => {
+          try {
+            const cfg = await getMergedAiVoiceConfig();
             const escNum = String(cfg?.escalationNumber || process.env.ESCALATION_NUMBER || '').replace(/\D/g, '').slice(-10);
             const backupNum = String(cfg?.backupEscalationNumber || '').replace(/\D/g, '').slice(-10);
-            const clientSummary = String(msg.brief || 'Project & pricing discussion').trim();
-            const brief = [
-              '*Warm Transfer / Senior Callback Request*',
-              `Client Name: ${lead?.name || 'New Prospect'}`,
-              `Client Number: ${callCtx.phone}`,
-              `Requirement / Context: ${clientSummary}`,
-              'Action: Please call the client back or join the call.',
-            ].join('\n');
-            log(`[ai-voice ${callCtx.callId}] TRANSFER_TO_HUMAN primary=${escNum || 'unset'} backup=${backupNum || 'unset'} brief=${clientSummary}`);
+            const handoff = buildStructuredHandoff({
+              lead,
+              callCtx,
+              clientMessages: msg.client_messages || (msg.brief ? [msg.brief] : []),
+              reason: msg.reason || '',
+              callbackTime: msg.callback_time || '',
+            });
+            if (!handoff.ok) {
+              log(`[ai-voice ${callCtx.callId}] HANDOFF_BLOCKED: ${handoff.error}`);
+              return;
+            }
+            log(`[ai-voice ${callCtx.callId}] ${isDialTransfer ? 'TRANSFER_TO_HUMAN' : 'HANDOFF_MSG'} primary=${maskPhone(escNum)} backup=${maskPhone(backupNum)} client=${maskPhone(handoff.phone)}`);
 
-            // Send clean structured WhatsApp brief once per call
             if (!callCtx.transferBriefSent) {
               callCtx.transferBriefSent = true;
               if (escNum && s.sock?.sendMessage) {
-                await s.sock.sendMessage(`91${escNum}@s.whatsapp.net`, { text: brief }).catch(() => {});
+                await s.sock.sendMessage(`91${escNum}@s.whatsapp.net`, { text: handoff.text }).catch(() => {});
               }
               if (backupNum && backupNum !== escNum && s.sock?.sendMessage) {
-                await s.sock.sendMessage(`91${backupNum}@s.whatsapp.net`, { text: brief }).catch(() => {});
+                await s.sock.sendMessage(`91${backupNum}@s.whatsapp.net`, { text: handoff.text }).catch(() => {});
               }
             }
 
             if (lead?.id) {
               await prisma.lead.update({
                 where: { id: lead.id },
-                data: { transferredTo: escNum || backupNum || 'admin', aiCallStatus: 'transferred', u: BigInt(Date.now()) },
+                data: { transferredTo: escNum || backupNum || 'senior', aiCallStatus: 'transferred', u: BigInt(Date.now()) },
               }).catch(() => {});
             }
             await prisma.call.updateMany({
               where: { callyzerId: `wac_${callCtx.callId}` },
-              data: { transferAgreed: true, transferredTo: escNum || backupNum || 'admin', u: BigInt(Date.now()) },
+              data: { transferAgreed: true, transferredTo: escNum || backupNum || 'senior', u: BigInt(Date.now()) },
             }).catch(() => {});
+
+            if (!isDialTransfer) return;
 
             // Try placing Leg B call via another connected WhatsApp session (primary -> backup)
             const legBSession = [...userSessions.values()].find(
@@ -787,16 +860,15 @@ function attachDirectVoiceService(s, callCtx, lead) {
               if (!legBSession || !targetPhone || callCtx.ended) return false;
               try {
                 const legB = await placeCall({ userId: legBSession.userId, phone: targetPhone, mode: 'manual' });
-                log(`[ai-voice ${callCtx.callId}] Leg B dialing ${targetPhone} (callId=${legB.callId}) via ${legBSession.userId}`);
+                log(`[ai-voice ${callCtx.callId}] Leg B dialing ${maskPhone(targetPhone)} (callId=${legB.callId})`);
                 const started = Date.now();
                 while (!callCtx.ended && Date.now() - started < 25000) {
                   const act = legBSession.activeCall;
                   if (!act || act.ended) return false;
                   if (act.status === 'connected') {
-                    // Brief Senior/Admin on Leg B with client context BEFORE merging audio
                     try {
                       const sarvamKey = env('SARVAM_API_KEY');
-                      const briefSpeech = `नमस्ते! लाइन पर क्लाइंट ${lead?.name || callCtx.phone} हैं, जो वेबसाइट या सॉफ्टवेयर की प्राइसिंग और प्रोजेक्ट के बारे में बात करना चाहते हैं। मैं कॉल मर्ज कर रहा हूँ।`;
+                      const briefSpeech = `नमस्ते! लाइन पर क्लाइंट ${lead?.name || 'कस्टमर'} हैं। मैं कॉल मर्ज कर रहा हूँ।`;
                       if (sarvamKey) {
                         const r = await fetch('https://api.sarvam.ai/text-to-speech', {
                           method: 'POST',
@@ -817,13 +889,10 @@ function attachDirectVoiceService(s, callCtx, lead) {
                           }
                         }
                       }
-                    } catch (be) {
-                      log(`[ai-voice ${callCtx.callId}] Leg B brief error: ${be.message}`);
-                    }
-                    // Mix-minus bridge: Leg A <-> Leg B (AI goes silent)
+                    } catch {}
                     callCtx.bridgedTo = legBSession;
                     legBSession.activeCall.bridgedTo = s;
-                    log(`[ai-voice ${callCtx.callId}] BRIDGED Leg A (${callCtx.phone}) <-> Leg B (${targetPhone})`);
+                    log(`[ai-voice ${callCtx.callId}] BRIDGED Leg A (${maskPhone(callCtx.phone)}) <-> Leg B (${maskPhone(targetPhone)})`);
                     return true;
                   }
                   await new Promise(r => setTimeout(r, 250));
@@ -831,7 +900,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
                 if (legBSession.activeCall) finalizeActiveCall(legBSession, 'transfer_ring_timeout');
                 return false;
               } catch (e) {
-                log(`[ai-voice ${callCtx.callId}] Leg B dial failed for ${targetPhone}: ${e.message}`);
+                log(`[ai-voice ${callCtx.callId}] Leg B dial failed for ${maskPhone(targetPhone)}: ${e.message}`);
                 return false;
               }
             };
@@ -850,20 +919,12 @@ function attachDirectVoiceService(s, callCtx, lead) {
 
             if (bridged && !callCtx.ended && callCtx.voiceWs?.readyState === WebSocket.OPEN) {
               callCtx.sendVoiceJson({ type: 'transfer_result', status: 'bridged', escalationNumber: connectedTarget });
-            } else {
-              // Single WhatsApp session or both escalation numbers did not answer -> brief already sent on WhatsApp
-              setTimeout(() => {
-                if (!callCtx.ended && callCtx.voiceWs?.readyState === WebSocket.OPEN) {
-                  callCtx.sendVoiceJson({
-                    type: 'transfer_result',
-                    status: 'fallback_whatsapp',
-                    escalationNumber: escNum || backupNum,
-                    message: escNum || backupNum
-                      ? 'हमारे सीनियर अभी दूसरी कॉल पर व्यस्त हैं, मैंने आपकी पूरी जानकारी उन्हें व्हाट्सएप पर भेज दी है — वे अभी आपको कॉल करेंगे। क्या इस बीच मैं आपकी कोई और मदद कर सकता हूँ?'
-                      : 'मैंने आपकी पूरी डिटेल हमारी सीनियर टीम को भेज दी है। वे जल्द ही आपसे संपर्क करेंगे। क्या मैं आपकी कोई और मदद कर सकता हूँ?',
-                  });
-                }
-              }, legBSession ? 100 : 1800);
+            } else if (!callCtx.ended && callCtx.voiceWs?.readyState === WebSocket.OPEN) {
+              callCtx.sendVoiceJson({
+                type: 'transfer_result',
+                status: 'fallback_whatsapp',
+                message: 'अभी उनसे कनेक्ट नहीं हो पाया। आपको किस समय कॉलबैक चाहिए?',
+              });
             }
           } catch (e) {
             log(`[ai-voice ${callCtx.callId}] transfer error: ${e.message}`);

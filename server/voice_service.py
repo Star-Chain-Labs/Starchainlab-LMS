@@ -140,9 +140,8 @@ class VoiceEngineResources:
 
         self.cache: Dict[str, bytes] = {
             "greeting": self.synth_pcm(
-                "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ और सिक्योरिटी और क्वालिटी पर्पज़ के लिए यह कॉल रिकॉर्ड की जा सकती है। "
-                "हम वेबसाइट और मोबाइल ऐप, सीआरएम और ईआरपी, ब्लॉकचेन और स्मार्ट कॉन्ट्रैक्ट, एमएलएम और बिज़नेस ऑटोमेशन, "
-                "डिजिटल और परफॉरमेंस मार्केटिंग, और ब्रांडिंग व लीड जनरेशन जैसी सेवाएं देते हैं। "
+                "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ, सिक्योरिटी और क्वालिटी पर्पज़ के लिए यह कॉल रिकॉर्ड की जा सकती है। "
+                "हम वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन, एमएलएम, डिजिटल मार्केटिंग, ब्रांडिंग और लीड जनरेशन जैसी सेवाएं देते हैं। "
                 "बताइए आज हम आपकी किस चीज़ में मदद कर सकते हैं?"
             ),
             "wait": self.synth_pcm("एक सेकंड, मैं चेक कर रहा हूँ।"),
@@ -150,7 +149,7 @@ class VoiceEngineResources:
             "silence_15s": self.synth_pcm("लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देता हूँ। धन्यवाद!"),
             "opt_out": self.synth_pcm("जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। आपके टाइम के लिए धन्यवाद। नमस्ते!"),
             "end_closing": self.synth_pcm("जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते!"),
-            "hold_script": self.synth_pcm("जी बिल्कुल, मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। कृपया लाइन पर बने रहें।"),
+            "hold_script": self.synth_pcm("मैं सीनियर को कॉल करने की कोशिश करता हूँ। कृपया लाइन पर बने रहें।"),
             "hold_chime": make_hold_chime_pcm(),
             "fallback": self.synth_pcm("माफ़ कीजिए, आपकी आवाज़ साफ नहीं आई। कृपया दोबारा बताएं, आप किस बारे में जानकारी चाहते हैं?"),
         }
@@ -478,46 +477,102 @@ class LocalHinglishLLM:
                 "commitment_note": "Send demo link to client via WhatsApp",
             }
 
-        # 6b. Client asks for Senior's phone number
-        if any(w in low for w in ["number batao", "number de do", "number do", "senior ka number", "नंबर बताओ", "नंबर दे दो", "नंबर होता"]):
-            esc = (self.escalation_number or self.backup_escalation_number) if hasattr(self, "escalation_number") else ""
-            if esc and len(esc) >= 10:
-                spaced = " ".join([esc[:3], esc[3:6], esc[6:]])
+        # 6b. Client asks for Senior's phone number (Fix 2 Section 4)
+        if any(w in low for w in ["number batao", "number de do", "number do", "senior ka number", "नंबर बताओ", "नंबर दे दो", "नंबर होता", "का नंबर"]):
+            sh_num = getattr(self, "shareable_number", "") or ""
+            sh_start = getattr(self, "shareable_hours_start", "10:00") or "10:00"
+            sh_end = getattr(self, "shareable_hours_end", "20:00") or "20:00"
+            # Check IST hours (UTC+5:30)
+            ist_now = time.gmtime(time.time() + 19800)
+            hhmm = f"{ist_now.tm_hour:02d}:{ist_now.tm_min:02d}"
+            in_hours = sh_start <= hhmm <= sh_end
+            if sh_num and len(sh_num) >= 10 and in_hours:
+                spaced = f"{sh_num[:3]}, {sh_num[3:6]}, {sh_num[6:]}"
                 return {
-                    "text": f"जी, हमारे सीनियर का नंबर है {spaced}। मैंने आपकी जानकारी भी उन्हें व्हाट्सएप पर भेज दी है।",
-                    "action": "CONTINUE",
-                    "intent": "senior_number_query",
+                    "text": f"जी, हमारे सीनियर का नंबर है {spaced}। मैं दोहराता हूँ, {spaced}, और यही नंबर व्हाट्सएप पर भी भेज रहा हूँ।",
+                    "action": "SEND_SENIOR_NUMBER",
+                    "intent": "give_senior_number",
                 }
             return {
-                "text": "मैंने आपकी जानकारी हमारे सीनियर को व्हाट्सएप पर भेज दी है, वे अभी आपको अपने नंबर से कॉल करेंगे।",
-                "action": "CONTINUE",
-                "intent": "senior_number_query",
+                "text": "उनका नंबर शेयर करने की परमिशन मेरे पास नहीं है। मैं उन्हें आपका मैसेज और नंबर भेज देता हूँ।",
+                "action": "SEND_HANDOFF",
+                "intent": "give_senior_number_denied",
             }
 
-        # 7a. Pricing / Charges asked -> explain complexity-based pricing first, then offer transfer
-        if any(w in low for w in ["price", "pricing", "rate", "kitna", "charges", "cost", "discount", "प्राइस", "प्राइसिंग", "रेट", "कितना", "खर्च", "चार्ज", "डिस्काउंट"]):
+        # 7a. Pricing / Charges asked -> Fix 2 Section 2 (check catalog price, else complexity + collect details, then offer senior)
+        pricing_words = ["price", "pricing", "rate", "kitna", "charges", "cost", "discount", "प्राइस", "प्राइसिंग", "रेट", "कितना", "खर्च", "चार्ज", "डिस्काउंट"]
+        if any(w in low for w in pricing_words):
+            catalog_items = getattr(self, "catalog_items", []) or []
+            for it in catalog_items:
+                if not isinstance(it, dict):
+                    continue
+                pname = str(it.get("product") or it.get("name") or it.get("title") or "").strip()
+                pprice = str(it.get("price") or "").strip()
+                if pname and pprice and any(tok in low for tok in pname.lower().split() if len(tok) > 2):
+                    pdet = str(it.get("details") or it.get("description") or "").strip()
+                    inc = f" इसमें {pdet[:80]} शामिल है।" if pdet else ""
+                    return {
+                        "text": f"{pname} की कीमत {pprice} है।{inc} क्या आप आगे की बात करना चाहेंगे?",
+                        "action": "CONTINUE",
+                        "intent": "price",
+                    }
             return {
-                "text": "सर, प्राइसिंग आपके प्रोजेक्ट और सॉफ्टवेयर की कॉम्प्लेक्सिटी और फीचर्स पर निर्भर करती है। अगर आप चाहें, तो मैं आपकी कॉल हमारे सीनियर से कनेक्ट कर दूँ?",
-                "action": "OFFER_TRANSFER",
-                "intent": "pricing_explain",
+                "text": "सर, प्राइसिंग प्रोजेक्ट और सॉफ्टवेयर की कॉम्प्लेक्सिटी पर निर्भर करती है। आपको किस तरह का सॉफ्टवेयर और कौन से फीचर्स चाहिए?",
+                "action": "COLLECT_PRICING_DETAILS",
+                "intent": "price",
             }
 
-        # 7b. Warm transfer / hold & connect to admin (only on explicit request or confirmation)
+        # 7b. If AI just asked for software/features in pricing flow, collect users/timeline or offer senior
+        if "सॉफ्टवेयर और कौन से फीचर्स" in last_ai:
+            if any(w in low for w in ["nahi", "seedha", "chhodo", "नहीं", "सीधा", "छोड़ो", "senior", "सीनियर"]):
+                return {
+                    "text": "सही प्राइसिंग के लिए आप चाहें तो मैं आपको हमारे सीनियर से जोड़ने की कोशिश करूँ?",
+                    "action": "OFFER_TRANSFER",
+                    "intent": "price_offer_senior",
+                }
+            return {
+                "text": "समझ गया। यह सिस्टम कितने यूज़र्स के लिए चाहिए और कब तक शुरू करना है?",
+                "action": "COLLECT_PRICING_USERS",
+                "intent": "price_details",
+            }
+        if "कितने यूज़र्स के लिए चाहिए" in last_ai:
+            return {
+                "text": "सही प्राइसिंग के लिए आप चाहें तो मैं आपको हमारे सीनियर से जोड़ने की कोशिश करूँ?",
+                "action": "OFFER_TRANSFER",
+                "intent": "price_offer_senior",
+            }
+
+        # 7c. Warm transfer / connect to senior (only on explicit request or confirmation after offer)
         transfer_triggers = [
-            "senior", "admin", "harshit", "transfer", "connect", "सीनियर", "एडमिन", "हर्षित",
+            "senior", "harshit", "transfer", "connect", "सीनियर", "हर्षित",
             "बात करा", "बात करवाओ", "कनेक्ट", "ट्रांसफर",
         ]
-        if any(w in low for w in transfer_triggers):
+        wants_senior = any(w in low for w in transfer_triggers) or (
+            any(w in last_ai for w in ["सीनियर से जोड़ने", "कनेक्ट कर दूँ", "सीनियर से बात"])
+            and any(w in low for w in ["हाँ", "haan", "yes", "कर दो", "kar do", "ठीक है", "ok", "कोशिश"])
+        )
+        if wants_senior:
+            can_merge = getattr(self, "can_live_merge", False)
+            if can_merge:
+                return {
+                    "text": "मैं सीनियर को कॉल करने की कोशिश करता हूँ। कृपया लाइन पर बने रहें।",
+                    "action": "START_TRANSFER",
+                    "intent": "connect_senior",
+                }
             return {
-                "text": "जी बिल्कुल, मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। कृपया लाइन पर बने रहें।",
-                "action": "START_TRANSFER",
-                "intent": "warm_transfer",
+                "text": "अभी लाइव कॉल मर्ज उपलब्ध नहीं है, लेकिन मैंने आपकी पूरी जानकारी हमारे सीनियर को भेज दी है — वे आपको कॉल बैक करेंगे। आपको किस समय कॉलबैक चाहिए?",
+                "action": "SEND_HANDOFF",
+                "intent": "connect_senior_callback",
             }
-        if any(w in last_ai for w in ["कनेक्ट कर दूँ", "कनेक्ट कर रहा हूँ", "सीनियर से बात"]) and any(w in low for w in ["हाँ", "haan", "yes", "कर दो", "kar do", "ठीक है", "ok"]):
+
+        # 7d. Low clarity / very short unclear STT fragment (Fix 2 Section 1)
+        words = [w for w in re.split(r"\s+", low) if w]
+        clear_short = {"हाँ", "haan", "yes", "नहीं", "nahi", "no", "ठीक", "ok", "हेलो", "hello", "नमस्ते", "namaste"}
+        if len(words) <= 1 and low.strip("।.?!,") not in clear_short:
             return {
-                "text": "जी बिल्कुल, मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। कृपया लाइन पर बने रहें।",
-                "action": "START_TRANSFER",
-                "intent": "warm_transfer_confirm",
+                "text": "माफ़ कीजिए, आप प्राइसिंग के बारे में पूछ रहे हैं या डेमो के?",
+                "action": "CONTINUE",
+                "intent": "unclear_clarify",
             }
 
         return None
@@ -876,17 +931,28 @@ class CallSession:
                 await self.send_event({"type": "end_call", "reason": "opt_out" if action == "OPT_OUT" else "client_ended", "intent": intent})
             elif action == "SEND_DEMO_LINK":
                 await self.send_event({"type": "send_demo_link", "query": text})
+            elif action == "SEND_SENIOR_NUMBER":
+                await self.send_event({"type": "send_senior_number"})
+            elif action == "SEND_HANDOFF":
+                client_msgs = [m["content"] for m in self.history if m.get("role") == "user" and m.get("content")]
+                await self.send_event({
+                    "type": "send_handoff",
+                    "reason": intent,
+                    "brief": " | ".join(client_msgs[-6:])[:400],
+                    "client_messages": client_msgs[-8:],
+                })
             elif action == "START_TRANSFER":
                 wait_sec = max(1.2, min(3.2, (len(full_pcm) / 32000.0) + 0.25)) if full_pcm else 1.5
                 await asyncio.sleep(wait_sec)
                 await self.set_state("ON_HOLD")
                 self.start_hold_mode()
                 client_msgs = [m["content"] for m in self.history if m.get("role") == "user" and m.get("content")]
-                brief = " | ".join(client_msgs[-4:]) if client_msgs else "Client requested senior discussion"
+                brief = " | ".join(client_msgs[-6:]) if client_msgs else "Client requested senior discussion"
                 await self.send_event({
                     "type": "transfer_to_human",
                     "reason": intent,
                     "brief": brief[:400],
+                    "client_messages": client_msgs[-8:],
                 })
         except Exception as e:
             vlog(f"ERROR_PROCESS_TURN ({self.call_id}): {e!r}")
@@ -1030,6 +1096,12 @@ class CallSession:
             self.backup_escalation_number = str(esc.get("backup") or "")
             self.llm.escalation_number = self.escalation_number
             self.llm.backup_escalation_number = self.backup_escalation_number
+            self.llm.shareable_number = str(esc.get("shareable") or "")
+            self.llm.shareable_hours_start = str(esc.get("shareableHoursStart") or "10:00")
+            self.llm.shareable_hours_end = str(esc.get("shareableHoursEnd") or "20:00")
+            self.llm.can_live_merge = bool(esc.get("canLiveMerge"))
+            cat = msg.get("catalog")
+            self.llm.catalog_items = cat if isinstance(cat, list) else ((cat or {}).get("items") if isinstance(cat, dict) else [])
             self.has_verified_link = bool(self.llm.extract_verified_links(msg.get("playbook"), msg.get("catalog")))
             self.system_prompt = self.llm.build_system_prompt(self.lead, msg.get("playbook"), msg.get("catalog"), self.recent_chats)
             if self.recent_chats:
