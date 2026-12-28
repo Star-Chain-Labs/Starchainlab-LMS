@@ -507,83 +507,91 @@ export default function Billing({ crm, openLead, go }) {
           ))}
         </div>
         <div className="card mb-0 border shadow-sm">
-          <div className="card-body p-3">
-            <div className="row g-2 align-items-center">
-              <div className="col-12 col-md-5">
-                <div className="input-icon input-icon-start position-relative">
-                  <span className="input-icon-addon text-muted">
-                    <i className="ti ti-search" />
-                  </span>
-                  <input
-                    type="search"
-                    className="form-control form-control-sm"
-                    placeholder="Search lead, phone, email, UTR, amount…"
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    aria-label="Search billing records"
-                  />
-                </div>
-              </div>
-              <div className="col-6 col-sm-4 col-md-2">
-                <DynamicSelect
-                  value={flt}
-                  onChange={setFlt}
-                  placeholder="All Types"
-                  options={[
-                    { value: "", label: "All Types" },
-                    { value: "Paid", label: "Payment Received" },
-                    { value: "Invoice", label: "Invoices" },
-                    { value: "Estimate", label: "Estimates" },
-                  ]}
+          <div
+            className="card-body"
+            style={{
+              padding: "14px 18px",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 12,
+            }}
+          >
+            <div style={{ flex: "1 1 260px", minWidth: 220 }}>
+              <div className="input-icon input-icon-start position-relative">
+                <span className="input-icon-addon text-muted" style={{ left: 10 }}>
+                  <i className="ti ti-search" />
+                </span>
+                <input
+                  type="search"
+                  className="form-control"
+                  style={{ height: 38, paddingLeft: 34, paddingRight: 12, fontSize: 13.5 }}
+                  placeholder="Search lead, phone, email, UTR, amount…"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  aria-label="Search billing records"
                 />
-              </div>
-              <div className="col-6 col-sm-4 col-md-2">
-                <DynamicSelect
-                  value={statusFlt}
-                  onChange={setStatusFlt}
-                  placeholder="All Statuses"
-                  options={[
-                    { value: "", label: "All Statuses" },
-                    { value: "Pending", label: "Pending" },
-                    { value: "Approved", label: "Approved" },
-                    { value: "Paid", label: "Paid" },
-                    { value: "Rejected", label: "Rejected" },
-                    { value: "Sent", label: "Sent" },
-                    { value: "Draft", label: "Draft" },
-                  ]}
-                />
-              </div>
-              <div className="col-12 col-sm-4 col-md-3 d-flex align-items-center gap-2">
-                <div className="flex-grow-1" style={{ minWidth: 0 }}>
-                  <DynamicSelect
-                    value={sortBy}
-                    onChange={setSortBy}
-                    placeholder="Sort by"
-                    options={[
-                      { value: "newest", label: "Newest First" },
-                      { value: "oldest", label: "Oldest First" },
-                      { value: "amount_desc", label: "Amount: High to Low" },
-                      { value: "amount_asc", label: "Amount: Low to High" },
-                    ]}
-                  />
-                </div>
-                {(q || flt || statusFlt || sortBy !== "newest") && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary flex-shrink-0"
-                    title="Clear filters"
-                    onClick={() => {
-                      setQ("");
-                      setFlt("");
-                      setStatusFlt("");
-                      setSortBy("newest");
-                    }}
-                  >
-                    <i className="ti ti-x" />
-                  </button>
-                )}
               </div>
             </div>
+            <div style={{ flex: "0 1 175px", minWidth: 150 }}>
+              <DynamicSelect
+                value={flt}
+                onChange={setFlt}
+                placeholder="All Types"
+                options={[
+                  { value: "", label: "All Types" },
+                  { value: "Paid", label: "Payment Received" },
+                  { value: "Invoice", label: "Invoices" },
+                  { value: "Estimate", label: "Estimates" },
+                ]}
+              />
+            </div>
+            <div style={{ flex: "0 1 165px", minWidth: 145 }}>
+              <DynamicSelect
+                value={statusFlt}
+                onChange={setStatusFlt}
+                placeholder="All Statuses"
+                options={[
+                  { value: "", label: "All Statuses" },
+                  { value: "Pending", label: "Pending" },
+                  { value: "Approved", label: "Approved" },
+                  { value: "Paid", label: "Paid" },
+                  { value: "Rejected", label: "Rejected" },
+                  { value: "Sent", label: "Sent" },
+                  { value: "Draft", label: "Draft" },
+                ]}
+              />
+            </div>
+            <div style={{ flex: "0 1 195px", minWidth: 165 }}>
+              <DynamicSelect
+                value={sortBy}
+                onChange={setSortBy}
+                placeholder="Sort by"
+                options={[
+                  { value: "newest", label: "Newest First" },
+                  { value: "oldest", label: "Oldest First" },
+                  { value: "amount_desc", label: "Amount: High to Low" },
+                  { value: "amount_asc", label: "Amount: Low to High" },
+                ]}
+              />
+            </div>
+            {(q || flt || statusFlt || sortBy !== "newest") && (
+              <button
+                type="button"
+                className="btn btn-outline-secondary d-inline-flex align-items-center gap-1 flex-shrink-0"
+                style={{ height: 38, padding: "0 12px", fontSize: 13 }}
+                title="Clear filters"
+                onClick={() => {
+                  setQ("");
+                  setFlt("");
+                  setStatusFlt("");
+                  setSortBy("newest");
+                }}
+              >
+                <i className="ti ti-x" />
+                <span>Clear</span>
+              </button>
+            )}
           </div>
         </div>
         <PaymentVerifications
