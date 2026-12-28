@@ -24,6 +24,21 @@ VAD_SAMPLES = 512       # 32ms @ 16kHz
 CHUNK_20MS = 320        # 20ms @ 16kHz (640 bytes Int16)
 
 
+LOG_DIR = os.path.abspath("data/calling-recordings")
+os.makedirs(LOG_DIR, exist_ok=True)
+
+
+def vlog(msg: str):
+    ts = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + f".{int((time.time() % 1) * 1000):03d}Z"
+    line = f"[voice {ts}] {msg}"
+    print(line, flush=True)
+    try:
+        with open(os.path.join(LOG_DIR, "voice-debug.log"), "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
 def now_ms() -> int:
     return int(time.time() * 1000)
 
@@ -32,6 +47,14 @@ def resample_to_16k(pcm_i16: np.ndarray, src_rate: int) -> np.ndarray:
     if src_rate == SAMPLE_RATE or len(pcm_i16) == 0:
         return pcm_i16
     f32 = pcm_i16.astype(np.float32)
+    # Anti-aliasing windowed-sinc low-pass filter before downsampling to 16 kHz
+    if src_rate > SAMPLE_RATE:
+        cutoff = 0.45 * (SAMPLE_RATE / src_rate)
+        num_taps = 31
+        n = np.arange(num_taps) - (num_taps - 1) / 2.0
+        h = np.sinc(2.0 * cutoff * n) * np.hamming(num_taps)
+        h /= np.sum(h)
+        f32 = np.convolve(f32, h, mode="same")
     n_out = max(1, int(round(len(f32) * SAMPLE_RATE / src_rate)))
     x_old = np.linspace(0.0, 1.0, len(f32), endpoint=False)
     x_new = np.linspace(0.0, 1.0, n_out, endpoint=False)
@@ -65,6 +88,7 @@ class VoiceEngineResources:
             "silence_6s": self.synth_pcm("हैलो, क्या आप लाइन पर हैं?"),
             "silence_15s": self.synth_pcm("लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देता हूँ। धन्यवाद!"),
             "opt_out": self.synth_pcm("जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल लिस्ट में डाल रहा हूँ। माफ़ कीजिए, धन्यवाद।"),
+            "fallback": self.synth_pcm("माफ़ कीजिए, आपकी आवाज़ साफ नहीं आई। कृपया दोबारा बताएं, आप किस बारे में जानकारी चाहते हैं?"),
         }
         print("[voice] All models & cached clips ready.", flush=True)
 
@@ -160,6 +184,9 @@ class CallSession:
         self.last_out_at = 0.0
         self.playback_until = 0.0
         self.silence_6s_sent = False
+        self.in_stat_frames = 0
+        self.in_stat_rms_sum = 0.0
+        self.in_stat_at = time.monotonic()
 
         self.speak_task: Optional[asyncio.Task] = None
         self.current_ai_text = ""
@@ -178,6 +205,7 @@ class CallSession:
 
     async def set_state(self, new_state: str):
         self.state = new_state
+        vlog(f"STATE ({self.call_id}) -> {new_state}")
         await self.send_event({"type": "state", "state": new_state})
 
     def trim_heard_history(self) -> str:
@@ -239,6 +267,7 @@ class CallSession:
                 await self.set_state("LISTENING")
                 self.total_silence_ms = 0
                 self.silence_6s_sent = False
+                vlog(f"PLAYBACK_DONE ({self.call_id}) -> confirmed LISTENING")
         except asyncio.CancelledError:
             raise
 
@@ -252,65 +281,80 @@ class CallSession:
         t0 = time.perf_counter()
         await self.set_state("THINKING")
 
-        t_stt = time.perf_counter()
-        segments, _ = await asyncio.to_thread(
-            self.res.whisper.transcribe,
-            audio_f32,
-            language="hi",
-            vad_filter=False,
-            no_speech_threshold=0.65,
-            condition_on_previous_text=False,
-        )
-        text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.65).strip()
-        stt_ms = (time.perf_counter() - t_stt) * 1000
-        print(f"[voice] client ({self.call_id}): {text!r}", flush=True)
-        if not text:
-            await self.set_state("LISTENING")
-            return
+        try:
+            t_stt = time.perf_counter()
+            segments, _ = await asyncio.to_thread(
+                self.res.whisper.transcribe,
+                audio_f32,
+                language="hi",
+                vad_filter=False,
+                no_speech_threshold=0.75,
+                condition_on_previous_text=False,
+            )
+            text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.75).strip()
+            stt_ms = (time.perf_counter() - t_stt) * 1000
+            vlog(f"STT ({self.call_id}) stt_ms={stt_ms:.1f} text={text!r}")
+            if not text:
+                vlog(f"STT_EMPTY ({self.call_id}) -> playing fallback line")
+                self.start_speaking_pcm(
+                    self.res.cache["fallback"],
+                    "माफ़ कीजिए, आपकी आवाज़ साफ नहीं आई। कृपया दोबारा बताएं, आप किस बारे में जानकारी चाहते हैं?",
+                )
+                return
 
-        self.history.append({"role": "user", "content": text})
-        await self.send_event({"type": "transcript", "role": "client", "text": text, "partial": False})
+            self.history.append({"role": "user", "content": text})
+            await self.send_event({"type": "transcript", "role": "client", "text": text, "partial": False})
 
-        t_llm = time.perf_counter()
-        resp = self.llm.reply(text, self.history, self.lead)
-        llm_ms = (time.perf_counter() - t_llm) * 1000
+            t_llm = time.perf_counter()
+            resp = self.llm.reply(text, self.history, self.lead)
+            llm_ms = (time.perf_counter() - t_llm) * 1000
+            vlog(f"LLM ({self.call_id}) first_token_ms={llm_ms:.1f} action={resp.get('action')} reply={resp.get('text')!r}")
 
-        if resp.get("action") == "WAIT_SILENT":
-            await self.set_state("LISTENING")
-            return
+            if resp.get("action") == "WAIT_SILENT":
+                await self.set_state("LISTENING")
+                return
 
-        reply_text = resp.get("text", "")
-        if not reply_text:
-            await self.set_state("LISTENING")
-            return
+            reply_text = resp.get("text", "")
+            if not reply_text:
+                await self.set_state("LISTENING")
+                return
 
-        await self.send_event({"type": "transcript", "role": "ai", "text": reply_text, "partial": False})
+            await self.send_event({"type": "transcript", "role": "ai", "text": reply_text, "partial": False})
 
-        t_tts = time.perf_counter()
-        pcm_parts = []
-        tts_first_ms = None
-        for phrase in split_phrases(reply_text):
-            part = await asyncio.to_thread(self.res.synth_pcm, phrase)
-            if tts_first_ms is None:
-                tts_first_ms = (time.perf_counter() - t_tts) * 1000
-            if part:
-                pcm_parts.append(part)
+            t_tts = time.perf_counter()
+            pcm_parts = []
+            tts_first_ms = None
+            for phrase in split_phrases(reply_text):
+                part = await asyncio.to_thread(self.res.synth_pcm, phrase)
+                if tts_first_ms is None:
+                    tts_first_ms = (time.perf_counter() - t_tts) * 1000
+                    vlog(f"TTS_FIRST_AUDIO ({self.call_id}) tts_first_ms={tts_first_ms:.1f}")
+                if part:
+                    pcm_parts.append(part)
 
-        full_pcm = b"".join(pcm_parts)
-        total_ms = (time.perf_counter() - t0) * 1000
-        await self.send_event({
-            "type": "metrics",
-            "stt_ms": round(stt_ms, 1),
-            "llm_ms": round(llm_ms, 1),
-            "tts_first_audio_ms": round(tts_first_ms or 0.0, 1),
-            "total_ms": round(total_ms, 1),
-        })
+            full_pcm = b"".join(pcm_parts)
+            total_ms = (time.perf_counter() - t0) * 1000
+            await self.send_event({
+                "type": "metrics",
+                "stt_ms": round(stt_ms, 1),
+                "llm_ms": round(llm_ms, 1),
+                "tts_first_audio_ms": round(tts_first_ms or 0.0, 1),
+                "total_ms": round(total_ms, 1),
+            })
 
-        if full_pcm:
-            self.start_speaking_pcm(full_pcm, reply_text)
-        if resp.get("action") == "OPT_OUT":
-            await asyncio.sleep(3.5)
-            await self.send_event({"type": "end_call", "reason": "opt_out"})
+            if full_pcm:
+                self.start_speaking_pcm(full_pcm, reply_text)
+            else:
+                self.start_speaking_pcm(self.res.cache["fallback"], "माफ़ कीजिए, कृपया दोबारा बोलें।")
+            if resp.get("action") == "OPT_OUT":
+                await asyncio.sleep(3.5)
+                await self.send_event({"type": "end_call", "reason": "opt_out"})
+        except Exception as e:
+            vlog(f"ERROR_PROCESS_TURN ({self.call_id}): {e!r}")
+            self.start_speaking_pcm(
+                self.res.cache["fallback"],
+                "माफ़ कीजिए, आपकी आवाज़ साफ नहीं आई। कृपया दोबारा बताएं, आप किस बारे में जानकारी चाहते हैं?",
+            )
 
     async def handle_audio(self, pcm_bytes: bytes):
         arr = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
@@ -321,6 +365,17 @@ class CallSession:
             self.vad_buf = self.vad_buf[VAD_SAMPLES:]
 
             in_rms = float(np.sqrt(np.mean(frame * frame)))
+            self.in_stat_frames += 1
+            self.in_stat_rms_sum += in_rms
+            now_m = time.monotonic()
+            if now_m - self.in_stat_at >= 2.0:
+                fps = self.in_stat_frames / (now_m - self.in_stat_at)
+                avg_rms = self.in_stat_rms_sum / max(1, self.in_stat_frames)
+                vlog(f"IN_AUDIO ({self.call_id}) state={self.state} fps={fps:.1f} avg_rms={avg_rms:.4f}")
+                self.in_stat_frames = 0
+                self.in_stat_rms_sum = 0.0
+                self.in_stat_at = now_m
+
             # Echo guard: if AI spoke in last 150ms and incoming energy is below attenuated echo threshold, ignore
             is_echo = (
                 self.state == "SPEAKING"
@@ -329,7 +384,7 @@ class CallSession:
                 and in_rms < (self.last_out_rms * 0.40)
             )
             prob = 0.0 if is_echo else float(self.res.vad(torch.from_numpy(frame), SAMPLE_RATE).item())
-            is_speech = prob >= 0.5
+            is_speech = prob >= 0.42
 
             if self.state in ("SPEAKING", "GREETING"):
                 if is_speech:
@@ -354,6 +409,8 @@ class CallSession:
 
             if self.state == "LISTENING":
                 if is_speech:
+                    if self.speech_ms == 0:
+                        vlog(f"VAD_SPEECH_START ({self.call_id}) rms={in_rms:.4f} prob={prob:.2f}")
                     self.speech_ms += 32
                     self.silence_ms = 0
                     self.total_silence_ms = 0
@@ -363,6 +420,7 @@ class CallSession:
                         self.silence_ms += 32
                         self.utterance_buf.append(frame)
                         if self.silence_ms >= 480 and self.speech_ms >= 160:
+                            vlog(f"VAD_SPEECH_END ({self.call_id}) speech_ms={self.speech_ms} silence_ms={self.silence_ms}")
                             audio_turn = np.concatenate(self.utterance_buf)
                             self.utterance_buf.clear()
                             self.speech_ms = 0

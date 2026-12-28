@@ -45,8 +45,12 @@ fs.mkdirSync(TMP_DIR, { recursive: true });
 
 const log = (msg, extra) => {
   const ts = new Date().toISOString();
-  if (extra !== undefined) console.log(`[calling ${ts}] ${msg}`, extra);
-  else console.log(`[calling ${ts}] ${msg}`);
+  const line = extra !== undefined ? `[calling ${ts}] ${msg} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}` : `[calling ${ts}] ${msg}`;
+  console.log(line);
+  try {
+    fs.mkdirSync(REC_DIR, { recursive: true });
+    fs.appendFileSync(path.join(REC_DIR, 'call-debug.log'), line + '\n');
+  } catch {}
 };
 
 const last10 = s => String(s || '').replace(/\D/g, '').slice(-10);
@@ -411,40 +415,108 @@ function enqueueUplinkPcm(s, f32) {
 function flushUplinkQueue(s) {
   s.uplinkQueue = [];
   s.uplinkRest = new Float32Array(0);
+  s.uplinkPrimed = false;
 }
 
 function startUplinkLoop(s) {
   if (s.uplinkTimer || !s.engine || !s.capturePtr) return;
   const step = s.captureFramesPerChunk * s.captureChannels;
   const intervalMs = (s.captureFramesPerChunk / s.captureSampleRate) * 1000;
-  let nextAt = Date.now();
+  const intervalNs = BigInt(Math.round(intervalMs * 1e6));
+  let nextNs = process.hrtime.bigint();
+  let lastSendNs = 0n;
+  let statFrames = 0;
+  let statUnderruns = 0;
+  let statGapSum = 0;
+  let statGapMin = 9999;
+  let statGapMax = 0;
+  let lastStatAt = Date.now();
+  s.uplinkPrimed = false;
+  s.uplinkActiveSpeech = false;
+
+  log(`[${s.userId}] Outgoing audio loop started: sampleRate=${s.captureSampleRate}Hz, frameSamples=${step}, intervalMs=${intervalMs}`);
+
+  const sendOneFrame = (nowNs) => {
+    // Small 60ms (3-frame) jitter buffer before starting a speech burst
+    if (!s.uplinkPrimed && s.uplinkQueue.length > 0 && s.uplinkQueue.length < 3) {
+      if (!s.uplinkBufferWaitAt) s.uplinkBufferWaitAt = Date.now();
+      if (Date.now() - s.uplinkBufferWaitAt < 60) {
+        try { s.engine.sendAudioData(new Float32Array(step), s.capturePtr); } catch {}
+        return;
+      }
+    }
+    s.uplinkBufferWaitAt = 0;
+    if (s.uplinkQueue.length > 0) s.uplinkPrimed = true;
+
+    let frame = s.uplinkQueue.shift();
+    if (!frame) {
+      if (s.uplinkPrimed) {
+        if (s.uplinkActiveSpeech) {
+          statUnderruns++;
+        }
+        s.uplinkPrimed = false;
+      }
+      frame = new Float32Array(step);
+    } else {
+      if (!s.uplinkFirstSentAt && s.activeCall?.mode === 'ai') {
+        s.uplinkFirstSentAt = Date.now();
+        log(`[${s.userId}] Greeting/AI first frame sent (${s.activeCall.callId}), queueLen=${s.uplinkQueue.length}`);
+      }
+      s.uplinkLastSentAt = Date.now();
+    }
+
+    const gain = typeof s.uplinkGain === 'number' ? s.uplinkGain : 1;
+    if (gain !== 1 && frame.length) {
+      const scaled = new Float32Array(frame.length);
+      for (let i = 0; i < frame.length; i++) scaled[i] = frame[i] * gain;
+      frame = scaled;
+    }
+    try { s.engine.sendAudioData(frame, s.capturePtr); } catch {}
+    s.activeCall?.recorder?.pushAgent(frame);
+
+    if (lastSendNs > 0n) {
+      const gapMs = Number(nowNs - lastSendNs) / 1e6;
+      statGapSum += gapMs;
+      if (gapMs < statGapMin) statGapMin = gapMs;
+      if (gapMs > statGapMax) statGapMax = gapMs;
+    }
+    lastSendNs = nowNs;
+    statFrames++;
+  };
+
   const tick = () => {
     if (!s.engine || !s.capturePtr || !s.activeCall) { s.uplinkTimer = null; return; }
-    const nowMs = Date.now();
-    if (nextAt < nowMs - 120) nextAt = nowMs - intervalMs;
-    const gain = typeof s.uplinkGain === 'number' ? s.uplinkGain : 1;
-    let sent = 0;
-    while (nextAt <= nowMs + 2 && sent < 3) {
-      let frame = s.uplinkQueue.shift() || new Float32Array(step);
-      if (gain !== 1 && frame.length) {
-        const scaled = new Float32Array(frame.length);
-        for (let i = 0; i < frame.length; i++) scaled[i] = frame[i] * gain;
-        frame = scaled;
-      }
-      try { s.engine.sendAudioData(frame, s.capturePtr); } catch {}
-      s.activeCall.recorder?.pushAgent(frame);
-      nextAt += intervalMs;
-      sent++;
+    const nowNs = process.hrtime.bigint();
+    if (nowNs >= nextNs) {
+      if (nowNs - nextNs > intervalNs * 4n) nextNs = nowNs;
+      sendOneFrame(nowNs);
+      nextNs += intervalNs;
     }
-    s.uplinkTimer = setTimeout(tick, Math.max(1, Math.round(nextAt - Date.now())));
+    const nowMs = Date.now();
+    if (nowMs - lastStatAt >= 2000 && statFrames > 0) {
+      const avgGap = (statGapSum / statFrames).toFixed(2);
+      log(`[${s.userId}] Outgoing stats (${s.activeCall.callId}): sr=${s.captureSampleRate} frame=${step} avgGap=${avgGap}ms min=${statGapMin.toFixed(1)}ms max=${statGapMax.toFixed(1)}ms queue=${s.uplinkQueue.length} underruns=${statUnderruns}`);
+      statFrames = 0; statUnderruns = 0; statGapSum = 0; statGapMin = 9999; statGapMax = 0;
+      lastStatAt = nowMs;
+    }
+    const remMs = Number(nextNs - process.hrtime.bigint()) / 1e6;
+    if (remMs > 16) {
+      s.uplinkTimer = setTimeout(tick, Math.max(1, Math.floor(remMs - 15)));
+    } else {
+      s.uplinkTimer = setImmediate(tick);
+    }
   };
-  s.uplinkTimer = setTimeout(tick, 0);
+  s.uplinkTimer = setImmediate(tick);
 }
 
 function stopUplinkLoop(s) {
-  if (s.uplinkTimer) { clearTimeout(s.uplinkTimer); s.uplinkTimer = null; }
+  if (s.uplinkTimer) { clearTimeout(s.uplinkTimer); clearImmediate(s.uplinkTimer); s.uplinkTimer = null; }
   s.uplinkQueue = [];
   s.uplinkRest = new Float32Array(0);
+  s.uplinkPrimed = false;
+  s.uplinkActiveSpeech = false;
+  s.uplinkFirstSentAt = 0;
+  s.uplinkLastSentAt = 0;
   if (s.engine && s.capturePtr) {
     try { s.engine.free(s.capturePtr); } catch {}
     s.capturePtr = 0;
@@ -572,6 +644,12 @@ function attachDirectVoiceService(s, callCtx, lead) {
         s.uplinkGain = Math.max(0, Math.min(1, Number(msg.gain ?? 1)));
       } else if (msg?.type === 'flush') {
         flushUplinkQueue(s);
+      } else if (msg?.type === 'state') {
+        s.uplinkActiveSpeech = msg.state === 'SPEAKING' || msg.state === 'GREETING';
+        if (msg.state === 'LISTENING' && s.uplinkFirstSentAt && !s.uplinkGreetingEndLogged) {
+          s.uplinkGreetingEndLogged = true;
+          log(`[${s.userId}] Greeting last frame queued/done (${callCtx.callId}), queueRemaining=${s.uplinkQueue.length}`);
+        }
       } else if (msg?.type === 'end_call') {
         finalizeActiveCall(s, msg.reason || 'ai_ended');
       } else if (msg?.type === 'transcript') {
@@ -695,13 +773,13 @@ async function startCallingSession(rawUid) {
                       if (evCid && s.activeCall && evCid !== s.activeCall.callId) return;
                       if (st === CallState.PreacceptReceived && s.activeCall) {
                         s.activeCall.status = 'ringing';
-                        log(`[${s.userId}] Call ringing (${s.activeCall.callId})`);
+                        log(`[${s.userId}] STATE: ringing (${s.activeCall.callId})`);
                         const wsSet = callWsClients.get(s.activeCall.callId);
                         if (wsSet) for (const ws of wsSet) try { ws.send(JSON.stringify({ type: 'call_state', state: 'ringing' })); } catch {}
                       } else if (st === CallState.Active && s.activeCall) {
                         s.activeCall.status = 'connected';
                         if (!s.activeCall.answeredAt) s.activeCall.answeredAt = new Date();
-                        log(`[${s.userId}] Call connected (${s.activeCall.callId})`);
+                        log(`[${s.userId}] STATE: accepted / CallState.Active (${s.activeCall.callId})`);
                         if (!s.uplinkTimer && s.engine) {
                           if (!s.capturePtr) s.capturePtr = s.engine.malloc(s.captureFramesPerChunk * s.captureChannels * Float32Array.BYTES_PER_ELEMENT);
                           startUplinkLoop(s);
@@ -709,7 +787,11 @@ async function startCallingSession(rawUid) {
                         const wsSet = callWsClients.get(s.activeCall.callId);
                         if (wsSet) for (const ws of wsSet) try { ws.send(JSON.stringify({ type: 'call_state', state: 'connected' })); } catch {}
                         if (s.activeCall.mode === 'ai') {
-                          s.activeCall.sendVoiceJson?.({ type: 'call_state', state: 'connected' });
+                          if ((s.activeCall.captureStarted || s.activeCall.inFramesTotal > 0) && !s.activeCall.mediaConnectedSent) {
+                            s.activeCall.mediaConnectedSent = true;
+                            log(`[${s.userId}] STATE: media_connected (${s.activeCall.callId})`);
+                            s.activeCall.sendVoiceJson?.({ type: 'call_state', state: 'connected' });
+                          }
                         } else {
                           void getConsentPcm().then(pcm => { if (pcm && s.activeCall) enqueueUplinkPcm(s, pcm); });
                         }
@@ -740,12 +822,43 @@ async function startCallingSession(rawUid) {
                   if (s.engine && !s.capturePtr) {
                     s.capturePtr = s.engine.malloc(s.captureFramesPerChunk * s.captureChannels * Float32Array.BYTES_PER_ELEMENT);
                   }
+                  if (s.activeCall) {
+                    s.activeCall.captureStarted = true;
+                    log(`[${s.userId}] AudioCaptureStart (${s.activeCall.callId}) sr=${s.captureSampleRate}`);
+                    if (s.activeCall.mode === 'ai' && s.activeCall.status === 'connected' && !s.activeCall.mediaConnectedSent) {
+                      s.activeCall.mediaConnectedSent = true;
+                      log(`[${s.userId}] STATE: media_connected (${s.activeCall.callId})`);
+                      s.activeCall.sendVoiceJson?.({ type: 'call_state', state: 'connected' });
+                    }
+                  }
                   startUplinkLoop(s);
                 },
                 onAudioCaptureStop: () => stopUplinkLoop(s),
                 onAudioPlaybackData: (pcm) => {
                   if (!s.activeCall || !pcm?.length) return;
                   s.activeCall.recorder?.pushLead(pcm);
+                  s.activeCall.inFramesTotal = (s.activeCall.inFramesTotal || 0) + 1;
+                  if (s.activeCall.mode === 'ai' && s.activeCall.status === 'connected' && !s.activeCall.mediaConnectedSent) {
+                    s.activeCall.mediaConnectedSent = true;
+                    log(`[${s.userId}] STATE: media_connected via first playback (${s.activeCall.callId})`);
+                    s.activeCall.sendVoiceJson?.({ type: 'call_state', state: 'connected' });
+                  }
+                  let sq = 0;
+                  for (let i = 0; i < pcm.length; i++) sq += pcm[i] * pcm[i];
+                  const rms = Math.sqrt(sq / pcm.length);
+                  s.activeCall.inStatsFrames = (s.activeCall.inStatsFrames || 0) + 1;
+                  s.activeCall.inStatsRmsSum = (s.activeCall.inStatsRmsSum || 0) + rms;
+                  const nowIn = Date.now();
+                  if (!s.activeCall.inStatsAt) s.activeCall.inStatsAt = nowIn;
+                  if (nowIn - s.activeCall.inStatsAt >= 2000) {
+                    const sec = (nowIn - s.activeCall.inStatsAt) / 1000;
+                    const fps = (s.activeCall.inStatsFrames / sec).toFixed(1);
+                    const avgRms = (s.activeCall.inStatsRmsSum / s.activeCall.inStatsFrames).toFixed(4);
+                    log(`[${s.userId}] Incoming stats (${s.activeCall.callId}): fps=${fps} frameSamples=${pcm.length} avgRMS=${avgRms}`);
+                    s.activeCall.inStatsFrames = 0;
+                    s.activeCall.inStatsRmsSum = 0;
+                    s.activeCall.inStatsAt = nowIn;
+                  }
                   const wsSet = callWsClients.get(s.activeCall.callId);
                   const vWs = s.activeCall.mode === 'ai' && s.activeCall.voiceWs?.readyState === WebSocket.OPEN ? s.activeCall.voiceWs : null;
                   if (!wsSet?.size && !vWs) return;
