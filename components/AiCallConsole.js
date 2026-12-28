@@ -218,7 +218,7 @@ export default function AiCallConsole() {
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input
                     className="form-control form-control-sm"
-                    placeholder="e.g. 8419073041 or +918419073041"
+                    placeholder="e.g. 9876543210 or +919876543210"
                     value={typedPhone}
                     onChange={(e) => {
                       setTypedPhone(e.target.value);
