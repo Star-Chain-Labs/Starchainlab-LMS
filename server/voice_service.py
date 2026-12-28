@@ -36,7 +36,7 @@ _load_dotenv()
 
 HOST = os.environ.get("VOICE_SERVICE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("VOICE_SERVICE_PORT", "8095"))
-WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "base")
+WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "small")
 SARVAM_API_KEY = os.environ.get("SARVAM_API_KEY", "").strip()
 SARVAM_MODEL = os.environ.get("SARVAM_MODEL", "sarvam-105b-conversations").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -107,7 +107,11 @@ class VoiceEngineResources:
         self.piper = PiperVoice.load(onnx_path, config_path=json_path)
 
         self.cache: Dict[str, bytes] = {
-            "greeting": self.synth_pcm("नमस्ते! मैं स्टारचेन लैब्स से एआई असिस्टेंट बोल रहा हूँ। यह कॉल रिकॉर्ड की जा रही है। मैंने आपको सीआरएम सॉफ्टवेयर के बारे में बात करने के लिए कॉल किया है। क्या अभी बात करने का सही समय है?"),
+            "greeting": self.synth_pcm(
+                "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ और यह कॉल रिकॉर्ड की जा रही है। "
+                "हम वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन, एमएलएम सॉफ्टवेयर और डिजिटल मार्केटिंग सर्विसेज़ देते हैं। "
+                "बताइए आज हम आपके किस प्रोजेक्ट में मदद कर सकते हैं?"
+            ),
             "wait": self.synth_pcm("एक सेकंड, मैं चेक कर रहा हूँ।"),
             "silence_6s": self.synth_pcm("हैलो, क्या आप लाइन पर हैं?"),
             "silence_15s": self.synth_pcm("लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देता हूँ। धन्यवाद!"),
@@ -142,7 +146,7 @@ class LocalHinglishLLM:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
 
-    def build_system_prompt(self, lead: dict, playbook: Optional[dict] = None, catalog=None) -> str:
+    def build_system_prompt(self, lead: dict, playbook: Optional[dict] = None, catalog=None, recent_chats: Optional[List[dict]] = None) -> str:
         name = (lead or {}).get("name") or "जी"
         stage = (lead or {}).get("stage") or "New"
         pb_notes = ""
@@ -158,15 +162,27 @@ class LocalHinglishLLM:
                 f"- {it.get('name') or it.get('title', '')}: {str(it.get('description', ''))[:120]}"
                 for it in items[:8] if isinstance(it, dict)
             )
+        chat_notes = ""
+        if recent_chats:
+            chat_notes = "\nPrevious WhatsApp Chats with this Client (talk according to this context):\n" + "\n".join(
+                f"- {'Client' if c.get('dir') == 'in' else 'Us'}: {c.get('text', '')}"
+                for c in recent_chats[-6:]
+            )
         return (
-            "Aap Starchain Labs ke ek polite, confident aur helpful Customer Executive hain (AI Voice Assistant).\n"
+            "Aap StarChain Labs (a technology development & digital marketing company) ke ek polite, smart aur confident Customer Executive hain.\n"
+            "Our Expertise:\n"
+            "- Website & Mobile App Development (including E-Commerce websites & apps)\n"
+            "- CRM, ERP & Custom Software Development\n"
+            "- Blockchain, Web3 & Smart Contract Development\n"
+            "- MLM Software & Business Automation\n"
+            "- Digital Marketing, Performance Marketing, Branding & Lead Generation\n\n"
             "Rules:\n"
-            "1. Hamesha natural spoken Hindi/Hinglish me baat karein aur Devanagari script me likhein (taaki Hindi TTS aawaz bilkul saaf bole). English technical words ko Hindi/Devanagari me likhein jaise ई-कॉमर्स, वेबसाइट, डेमो, सीआरएम, व्हाट्सएप.\n"
-            "2. Sirf 1 ya 2 chhote aur clear sentences bolein, aur aakhir me ek relevant sawal poochhein. Koi bullet list, emoji, ya markdown mat likhein.\n"
-            "3. Client jo poochhe (jaise ई-कॉमर्स वेबसाइट, सीआरएम, व्हाट्सएप ऑटोमेशन, डेमो, फीचर्स), uska seedha aur sahi jawab dein — ek hi line kabhi repeat mat karein.\n"
-            "4. Exact price ya discount khud mat banayein. Agar client pricing, discount, quotation ya senior se baat karne ko bole, to bolein ki aap unhe senior team se connect kar rahe hain aur aakhir me [ACTION:OFFER_TRANSFER] lagayein.\n"
+            "1. Hamesha natural spoken Hindi/Hinglish me baat karein aur Devanagari script me likhein (taaki Hindi TTS saaf bole). English words ko Devanagari me likhein jaise ई-कॉमर्स, वेबसाइट, डेमो, सीआरएम, व्हाट्सएप, ब्लॉकचेन.\n"
+            "2. Sirf 1 ya 2 chhote clear sentences bolein, aur aakhir me ek relevant sawal poochhein. Koi bullet list, emoji, ya markdown mat likhein.\n"
+            "3. Client jo poochhe (jaise ई-कॉमर्स वेबसाइट, ऐप, सीआरएम, डेमो), uska seedha jawab dein. Agar client ke speech-to-text me thoda typo ho to samajh kar relevant jawab dein — 'main samjha nahi' mat bolein jab tak bilkul samajh na aaye.\n"
+            "4. Exact price/charges khud mat banayein. Agar client pricing, charges, cost, discount ya senior se baat karne ko bole, to bolein ki exact charges requirement ke hisaab se hote hain aur aap unhe senior team se connect kar rahe hain, aur aakhir me [ACTION:OFFER_TRANSFER] lagayein.\n"
             "5. Agar client bole 'call mat karo' ya mana kare, to maafi maang kar [ACTION:OPT_OUT] lagayein.\n"
-            f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}"
+            f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}{chat_notes}"
         )
 
     def _parse_action(self, raw: str) -> dict:
@@ -260,6 +276,8 @@ class CallSession:
         self.turn_id = 0
         self.state = "RINGING"
         self.lead: dict = {}
+        self.recent_chats: List[dict] = []
+        self.custom_greeting: str = ""
         self.system_prompt: str = ""
         self.history: List[dict] = []
 
@@ -378,16 +396,25 @@ class CallSession:
         await self.set_state("THINKING")
 
         try:
+            # Remove DC offset & normalize phone mic audio before Whisper STT
+            clean_audio = audio_f32.astype(np.float32)
+            if len(clean_audio):
+                clean_audio = clean_audio - float(np.mean(clean_audio))
+                peak = float(np.max(np.abs(clean_audio)))
+                if peak > 1e-4:
+                    clean_audio = clean_audio * (0.85 / peak)
+
             t_stt = time.perf_counter()
             segments, _ = await asyncio.to_thread(
                 self.res.whisper.transcribe,
-                audio_f32,
+                clean_audio,
                 language="hi",
                 beam_size=1,
                 best_of=1,
                 vad_filter=False,
                 no_speech_threshold=0.75,
                 condition_on_previous_text=False,
+                initial_prompt="ई-कॉमर्स वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन, एमएलएम सॉफ्टवेयर, डिजिटल मार्केटिंग, प्राइस, चार्जेस, डेमो।",
             )
             text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.75).strip()
             stt_ms = (time.perf_counter() - t_stt) * 1000
@@ -575,7 +602,17 @@ class CallSession:
         if t == "session_start":
             self.call_id = str(msg.get("call_id") or self.call_id)
             self.lead = msg.get("lead") or {}
-            self.system_prompt = self.llm.build_system_prompt(self.lead, msg.get("playbook"), msg.get("catalog"))
+            self.recent_chats = msg.get("recent_chats") or []
+            self.system_prompt = self.llm.build_system_prompt(self.lead, msg.get("playbook"), msg.get("catalog"), self.recent_chats)
+            if self.recent_chats:
+                last_in = next((c.get("text", "") for c in reversed(self.recent_chats) if c.get("dir") == "in"), "")
+                name = (self.lead.get("name") or "").strip()
+                who = f" {name}" if name and name.lower() != "new prospect" else ""
+                if last_in:
+                    self.custom_greeting = (
+                        f"नमस्ते{who}! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ और यह कॉल रिकॉर्ड की जा रही है। "
+                        f"आपकी पिछली व्हाट्सएप चैट के संदर्भ में कॉल किया है। बताइए इसमें हम आपकी क्या मदद कर सकते हैं?"
+                    )
             if not self.watchdog_task or self.watchdog_task.done():
                 self.watchdog_task = asyncio.create_task(self.silence_watchdog())
             await self.set_state("RINGING")
@@ -584,10 +621,14 @@ class CallSession:
             if st == "connected":
                 await asyncio.sleep(0.4)
                 await self.set_state("GREETING")
-                self.start_speaking_pcm(
-                    self.res.cache["greeting"],
-                    "नमस्ते! मैं स्टारचेन लैब्स से एआई असिस्टेंट बोल रहा हूँ। यह कॉल रिकॉर्ड की जा रही है। मैंने आपको सीआरएम सॉफ्टवेयर के बारे में बात करने के लिए कॉल किया है। क्या अभी बात करने का सही समय है?",
-                )
+                if self.custom_greeting:
+                    pcm = await asyncio.to_thread(self.res.synth_pcm, self.custom_greeting)
+                    self.start_speaking_pcm(pcm or self.res.cache["greeting"], self.custom_greeting)
+                else:
+                    self.start_speaking_pcm(
+                        self.res.cache["greeting"],
+                        "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ और यह कॉल रिकॉर्ड की जा रही है। हम वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन, एमएलएम सॉफ्टवेयर और डिजिटल मार्केटिंग सर्विसेज़ देते हैं। बताइए आज हम आपके किस प्रोजेक्ट में मदद कर सकते हैं?",
+                    )
             elif st == "ended":
                 self.closed = True
                 if self.speak_task and not self.speak_task.done():

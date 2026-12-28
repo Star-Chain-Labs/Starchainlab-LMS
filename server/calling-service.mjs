@@ -593,17 +593,26 @@ async function persistAndUploadRecording(callCtx) {
   uploadWithRetry(0);
 }
 
-async function loadVoicePlaybookAndCatalog() {
+async function loadVoicePlaybookAndCatalog(leadId = '') {
   try {
-    const [pbRow, catRow] = await Promise.all([
+    const [pbRow, catRow, msgs] = await Promise.all([
       prisma.setting.findUnique({ where: { key: 'waAiPlaybook' } }).catch(() => null),
       prisma.setting.findUnique({ where: { key: 'businessCatalog' } }).catch(() => null),
+      leadId
+        ? prisma.waMessage.findMany({
+            where: { leadId },
+            orderBy: { at: 'desc' },
+            take: 10,
+            select: { dir: true, text: true, at: true },
+          }).catch(() => [])
+        : Promise.resolve([]),
     ]);
     const pb = pbRow?.value ? (typeof pbRow.value === 'string' ? JSON.parse(pbRow.value) : pbRow.value) : null;
     const cat = catRow?.value ? (typeof catRow.value === 'string' ? JSON.parse(catRow.value) : catRow.value) : null;
-    return { pb, cat };
+    const recentChats = (msgs || []).reverse().map(m => ({ dir: m.dir, text: String(m.text || '').slice(0, 200) })).filter(m => m.text);
+    return { pb, cat, recentChats };
   } catch {
-    return { pb: null, cat: null };
+    return { pb: null, cat: null, recentChats: [] };
   }
 }
 
@@ -625,7 +634,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
   callCtx.sendVoiceJson = sendVoiceJson;
 
   voiceWs.on('open', async () => {
-    const { pb, cat } = await loadVoicePlaybookAndCatalog();
+    const { pb, cat, recentChats } = await loadVoicePlaybookAndCatalog(lead?.id || '');
     callCtx.voiceReady = true;
     try {
       voiceWs.send(JSON.stringify({
@@ -634,6 +643,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
         lead: { id: lead?.id || '', name: lead?.name || '', phone: callCtx.phone, stage: lead?.stage || '' },
         playbook: pb,
         catalog: cat,
+        recent_chats: recentChats,
       }));
       for (const raw of callCtx.pendingVoiceMsgs) voiceWs.send(raw);
       callCtx.pendingVoiceMsgs = [];
