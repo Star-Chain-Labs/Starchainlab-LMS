@@ -323,9 +323,9 @@ class LocalHinglishLLM:
             )
         service_knowledge = (
             "StarChain Labs Service Knowledge (answer confidently from this):\n"
-            "- E-Commerce Website/App: Complete store setup, product catalog, cart, checkout, payment gateway (UPI/cards), order tracking, and Admin Panel. Client only needs business name, logo, and product list.\n"
+            "- E-Commerce Website/App: Hum client ki requirement ke anusar custom E-Commerce website aur mobile app DEVELOP karte hain (product catalog, cart, checkout, payment gateway, order tracking, aur custom Admin Panel).\n"
             "- Website & Mobile App: Custom responsive website, Android/iOS app, SEO-ready.\n"
-            "- CRM / ERP / MLM / Automation: Lead tracking, WhatsApp automation, billing, team management, custom workflows.\n"
+            "- CRM / ERP / MLM / Automation: Client ki requirement ke hisab se custom CRM, ERP, MLM software, lead tracking, WhatsApp automation aur billing develop karte hain.\n"
             "- Blockchain / Digital Marketing: Smart contracts, Web3, Meta/Google Ads, branding & lead generation.\n"
         )
         can_list = (
@@ -343,8 +343,8 @@ class LocalHinglishLLM:
         )
         examples = (
             "Approved Examples:\n"
-            "- Caller: 'E-commerce site me kya lagta hai?' -> 'ई-कॉमर्स वेबसाइट में प्रोडक्ट कैटलॉग, पेमेंट गेटवे, ऑर्डर ट्रैकिंग और एडमिन पैनल सब हम सेटअप करते हैं। बस आपका बिज़नेस नाम और प्रोडक्ट लिस्ट चाहिए।'\n"
-            "- Caller: 'Demo link bhejo' -> 'अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।'\n"
+            "- Caller: 'E-commerce site me kya lagta hai?' -> 'हम आपकी रिक्वायरमेंट के अनुसार कस्टम ई-कॉमर्स वेबसाइट डेवलप करते हैं, जिसमें प्रोडक्ट कैटलॉग, पेमेंट गेटवे, ऑर्डर ट्रैकिंग और एडमिन पैनल सब शामिल होता है।'\n"
+            "- Caller: 'Demo link bhejo' -> 'अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देती हूँ।'\n"
             "- Caller: 'Screen share karke dikhao' -> 'कॉल पर स्क्रीन शेयर नहीं हो सकता। टीम डेमो का टाइम तय कर सकती है।'\n"
             "- Caller: 'Theek hai, baad mein baat karte hain' -> 'जी ज़रूर, धन्यवाद। नमस्ते।' [ACTION:END_CALL]\n"
         )
@@ -604,6 +604,8 @@ class LocalHinglishLLM:
         # 7d. Low clarity / very short unclear STT fragment (Fix 2 Section 1)
         words = [w for w in re.split(r"\s+", low) if w]
         clear_short = {"हाँ", "haan", "yes", "नहीं", "nahi", "no", "ठीक", "ok", "हेलो", "hello", "नमस्ते", "namaste"}
+        if len(low.strip("।.?!, ")) < 3:
+            return {"text": "", "action": "WAIT_SILENT", "intent": "noise_ignore"}
         if len(words) <= 1 and low.strip("।.?!,") not in clear_short:
             return {
                 "text": "माफ़ कीजिए, आप प्राइसिंग के बारे में पूछ रहे हैं या डेमो के?",
