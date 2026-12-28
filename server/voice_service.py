@@ -13,6 +13,7 @@ from faster_whisper import WhisperModel
 from piper.voice import PiperVoice
 from silero_vad import load_silero_vad
 
+HOST = os.environ.get("VOICE_SERVICE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("VOICE_SERVICE_PORT", "8095"))
 WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "base")
 VOICE_DIR = os.path.abspath(".cache-voice")
@@ -371,8 +372,8 @@ async def main():
             if session.speak_task and not session.speak_task.done():
                 session.speak_task.cancel()
 
-    print(f"[voice] Listening on ws://127.0.0.1:{PORT}", flush=True)
-    async with websockets.serve(handler, "127.0.0.1", PORT, max_size=2**20):
+    print(f"[voice] Listening on ws://{HOST}:{PORT}", flush=True)
+    async with websockets.serve(handler, HOST, PORT, max_size=2**20):
         await asyncio.Future()
 
 

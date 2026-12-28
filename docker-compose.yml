@@ -10,12 +10,14 @@ services:
       PORT: "3000"
       WAHA_URL: "http://waha:3000"
       CALLING_SERVICE_URL: "http://calling:8090"
+      VOICE_SERVICE_WS_URL: "ws://voice:8095"
       AUTO_TASKS: "true"
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
       - waha
       - calling
+      - voice
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -34,6 +36,7 @@ services:
       CALLING_SERVICE_HOST: "0.0.0.0"
       CALLING_AUTH_DIR: "/app/data/calling-auth"
       CALLING_RECORDINGS_DIR: "/app/data/calling-recordings"
+      VOICE_SERVICE_WS_URL: "ws://voice:8095"
     volumes:
       - ./data:/app/data
     ports:
@@ -61,6 +64,25 @@ services:
       - "127.0.0.1:3001:3000"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  voice:
+    build:
+      context: .
+      dockerfile: Dockerfile.voice
+    container_name: starchain-voice
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      VOICE_SERVICE_HOST: "0.0.0.0"
+      VOICE_SERVICE_PORT: "8095"
+    ports:
+      - "127.0.0.1:8095:8095"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.create_connection(('127.0.0.1', 8095), 3); s.close()"]
       interval: 30s
       timeout: 10s
       retries: 3

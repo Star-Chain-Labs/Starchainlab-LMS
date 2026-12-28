@@ -1,0 +1,20 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY server/requirements-voice.txt ./server/requirements-voice.txt
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r server/requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+    && python -m piper.download_voices hi_IN-pratham-medium --download-dir /app/.cache-voice
+
+COPY server/voice_service.py ./server/voice_service.py
+
+ENV VOICE_SERVICE_HOST=0.0.0.0
+ENV VOICE_SERVICE_PORT=8095
+EXPOSE 8095
+
+CMD ["python", "server/voice_service.py"]
