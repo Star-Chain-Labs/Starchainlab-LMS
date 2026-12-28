@@ -394,8 +394,8 @@ class CallSession:
             is_speech = prob >= 0.42
 
             if self.state in ("SPEAKING", "GREETING"):
-                # 450ms grace at start of SPEAKING so stale buffered frames never self-interrupt
-                if (time.monotonic() - self.speaking_started_at) < 0.45:
+                # 150ms grace at start of SPEAKING so stale buffered frames never self-interrupt
+                if (time.monotonic() - self.speaking_started_at) < 0.15:
                     continue
                 if is_speech:
                     self.speech_ms += 32
