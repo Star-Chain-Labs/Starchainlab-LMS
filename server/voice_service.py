@@ -140,8 +140,7 @@ class VoiceEngineResources:
 
         self.cache: Dict[str, bytes] = {
             "greeting": self.synth_pcm(
-                "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ और यह कॉल रिकॉर्ड की जा रही है। "
-                "हम वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन और डिजिटल मार्केटिंग सर्विसेज़ देते हैं। बताइए आज हम आपकी क्या मदद कर सकते हैं?"
+                "नमस्ते, मैं स्टारचेन लैब्स से एआई असिस्टेंट बोल रहा हूँ। यह कॉल रिकॉर्ड होती है। क्या अभी दो मिनट बात हो सकती है?"
             ),
             "wait": self.synth_pcm("एक सेकंड, मैं चेक कर रहा हूँ।"),
             "silence_6s": self.synth_pcm("हैलो, क्या आप लाइन पर हैं?"),
@@ -227,6 +226,14 @@ class LocalHinglishLLM:
             clean = "डेमो के बारे में हमारी टीम आपसे बात करेगी।"
             commitment_note = "Schedule demo / callback with client"
             blocked_reason = "unverified_booking_blocked"
+
+        # Block Section 10.6 forbidden guarantee / over-promise phrases
+        if any(p in low or p in clean for p in [
+            "पक्का हो जाएगा", "गारंटी है", "100%", "मुनाफा होगा ही",
+            "फ्री में कर देंगे", "आज ही हो जाएगा", "कोई दिक्कत कभी नहीं आएगी", "सब कुछ हो जाएगा",
+        ]):
+            clean = "यह आपकी ज़रूरत पर निर्भर करता है। सही जानकारी हमारी टीम कन्फर्म करके बताएगी।"
+            blocked_reason = blocked_reason or "forbidden_promise_blocked"
 
         clean = cap_reply_sentences(clean, max_sentences=2, max_chars=220)
         return {
@@ -330,6 +337,44 @@ class LocalHinglishLLM:
         """Deterministic pre-LLM intent check enforced in code."""
         low = user_text.lower().strip()
 
+        # 0. Identity / Privacy / Driving / Recording refusal (Sections 1, 21, 26)
+        if any(w in low for w in ["aap insaan", "insaan ho", "human", "robot ho", "आप इंसान", "इंसान हो", "रोबोट हो"]):
+            return {
+                "text": "जी नहीं, मैं स्टारचेन लैब्स का एआई असिस्टेंट हूँ। बताइए आपकी क्या मदद कर सकता हूँ?",
+                "action": "CONTINUE",
+                "intent": "identity_disclosure",
+            }
+        if any(w in low for w in ["gaadi chala", "driving", "drive kar", "गाड़ी चला", "ड्राइव कर"]):
+            return {
+                "text": "आप ड्राइव कर रहे हैं, तो बाद में बात करते हैं। आपके समय के लिए धन्यवाद। नमस्ते!",
+                "action": "END_CALL",
+                "intent": "caller_driving",
+            }
+        if any(w in low for w in ["record mat", "recording band", "record nahi", "रिकॉर्ड मत", "रिकॉर्डिंग बंद"]):
+            return {
+                "text": "जी ठीक है, मैं कॉल यहीं खत्म करता हूँ। आप व्हाट्सएप पर लिख सकते हैं। धन्यवाद!",
+                "action": "END_CALL",
+                "intent": "recording_refused",
+            }
+        if any(w in low for w in ["otp", "pin ", "password", "card number", "ओटीपी", "पासवर्ड", "कार्ड नंबर"]):
+            return {
+                "text": "कृपया ओटीपी, पिन या कार्ड नंबर शेयर न करें, हमें इसकी जरूरत नहीं है।",
+                "action": "CONTINUE",
+                "intent": "privacy_guard",
+            }
+        if any(w in low for w in ["interested nahi", "interest nahi", "nahi lena", "इंटरेस्टेड नहीं", "नहीं लेना"]):
+            return {
+                "text": "ठीक है जी। आपके समय के लिए धन्यवाद। नमस्ते!",
+                "action": "END_CALL",
+                "intent": "not_interested",
+            }
+        if any(w in low for w in ["number kahan se", "number kaise mila", "नंबर कहाँ से", "नंबर कैसे मिला"]):
+            return {
+                "text": "यह मुझे अभी पता नहीं, टीम से कन्फर्म करवा सकता हूँ। क्या आगे कॉल बंद कर दूँ?",
+                "action": "CONTINUE",
+                "intent": "number_source_query",
+            }
+
         # 1. Wait / hold ("ek minute" or "ruko" means wait, NOT end)
         if any(w in low for w in ["ek minute", "ruko", "suno", "wait", "एक मिनट", "रुको", "सुनो"]):
             return {"text": "", "action": "WAIT_SILENT", "intent": "wait_silent"}
@@ -413,12 +458,31 @@ class LocalHinglishLLM:
 
         return None
 
+    @staticmethod
+    def get_situational_guidance(user_text: str) -> str:
+        """Section 25: inject only relevant manual guidance per turn to keep prompt lean & fast."""
+        low = (user_text or "").lower()
+        hints = []
+        if any(w in low for w in ["mehenga", "mehnga", "budget", "costly", "महंगा", "बजट"]):
+            hints.append("Objection 'Mehenga': Puchhein kisse compare kar rahe hain ya budget kya hai. Discount ka vaada mat karein.")
+        if any(w in low for w in ["soch kar", "soch ke", "baad me dekhte", "सोच कर", "सोच के"]):
+            hints.append("Objection 'Soch kar': Puchhein koi khaas baat hai jis par sochna hai, ya time poochhkar close karein.")
+        if any(w in low for w in ["already", "pehle se", "पहले से"]):
+            hints.append("Objection 'Already software': Puchhein usme kya kami lagti hai; na ho to dhakka mat dein.")
+        if any(w in low for w in ["bharosa", "trust", "fake", "भरोसा"]):
+            hints.append("Objection 'Bharosa nahi': Maano sawaal jayaz hai; poochhein kis baat ko jaanchna chahenge. Jhoote review mat bolein.")
+        if any(w in low for w in ["busy", "time nahi", "meeting", "व्यस्त", "टाइम नहीं"]):
+            hints.append("Busy: Maaf kijiye, kab call karna theek rahega? Zor mat dein.")
+        if any(w in low for w in ["gussa", "bekar", "faltu", "bakwas", "परेशान", "बेकार", "बकवास"]):
+            hints.append("Angry caller: Dheere aur naram bolein. Unki dikkat maanein, behas mat karein, human transfer ka option dein.")
+        return ("\nSituational Rule: " + " ".join(hints)) if hints else ""
+
     def reply(self, user_text: str, history: List[dict], lead: dict, system_prompt: str = "", has_verified_link: bool = False) -> dict:
         pre = self.detect_intent_before_llm(user_text, history, has_verified_link=has_verified_link)
         if pre is not None:
             return pre
 
-        sys_p = system_prompt or self.build_system_prompt(lead)
+        sys_p = (system_prompt or self.build_system_prompt(lead)) + self.get_situational_guidance(user_text)
         msgs = [{"role": "system", "content": sys_p}] + history[-10:]
 
         if SARVAM_API_KEY:

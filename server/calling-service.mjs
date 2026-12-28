@@ -714,34 +714,88 @@ function attachDirectVoiceService(s, callCtx, lead) {
             const cfgRow = await prisma.setting.findUnique({ where: { key: 'aiVoiceConfig' } }).catch(() => null);
             const cfg = cfgRow?.value ? (typeof cfgRow.value === 'string' ? JSON.parse(cfgRow.value) : cfgRow.value) : {};
             const escNum = String(cfg?.escalationNumber || process.env.ESCALATION_NUMBER || '').replace(/\D/g, '').slice(-10);
+            const backupNum = String(cfg?.backupEscalationNumber || '').replace(/\D/g, '').slice(-10);
             const brief = `Warm Transfer Alert (${callCtx.phone}${lead?.name ? ` - ${lead.name}` : ''}): ${msg.brief || 'Client requested senior/pricing discussion.'}`;
-            log(`[ai-voice ${callCtx.callId}] TRANSFER_TO_HUMAN target=${escNum || 'unset'} brief=${brief}`);
+            log(`[ai-voice ${callCtx.callId}] TRANSFER_TO_HUMAN primary=${escNum || 'unset'} backup=${backupNum || 'unset'} brief=${brief}`);
+
+            // Always send WhatsApp brief to primary & backup numbers
             if (escNum && s.sock?.sendMessage) {
               await s.sock.sendMessage(`91${escNum}@s.whatsapp.net`, { text: brief }).catch(() => {});
             }
+            if (backupNum && backupNum !== escNum && s.sock?.sendMessage) {
+              await s.sock.sendMessage(`91${backupNum}@s.whatsapp.net`, { text: `[Backup Escalation] ${brief}` }).catch(() => {});
+            }
+
             if (lead?.id) {
               await prisma.lead.update({
                 where: { id: lead.id },
-                data: { transferredTo: escNum || 'admin', aiCallStatus: 'transferred', u: BigInt(Date.now()) },
+                data: { transferredTo: escNum || backupNum || 'admin', aiCallStatus: 'transferred', u: BigInt(Date.now()) },
               }).catch(() => {});
             }
             await prisma.call.updateMany({
               where: { callyzerId: `wac_${callCtx.callId}` },
-              data: { transferAgreed: true, transferredTo: escNum || 'admin', u: BigInt(Date.now()) },
+              data: { transferAgreed: true, transferredTo: escNum || backupNum || 'admin', u: BigInt(Date.now()) },
             }).catch(() => {});
-            // Hold briefly (1.8s) so client hears hold chime, then report honest WhatsApp-brief fallback if single WhatsApp session
-            setTimeout(() => {
-              if (!callCtx.ended && callCtx.voiceWs?.readyState === WebSocket.OPEN) {
-                callCtx.sendVoiceJson({
-                  type: 'transfer_result',
-                  status: 'fallback_whatsapp',
-                  escalationNumber: escNum,
-                  message: escNum
-                    ? 'हमारे सीनियर अभी दूसरी लाइन पर हैं, मैंने उन्हें आपकी पूरी डिटेल व्हाट्सएप पर भेज दी है। वे अभी आपको कॉल करेंगे। धन्यवाद, नमस्ते!'
-                    : 'मैंने आपकी पूरी डिटेल हमारी सीनियर टीम को भेज दी है। वे जल्द ही आपसे संपर्क करेंगे। धन्यवाद, नमस्ते!',
-                });
+
+            // Try placing Leg B call via another connected WhatsApp session (primary -> backup)
+            const legBSession = [...userSessions.values()].find(
+              u => u !== s && u.sessionState === 'connected' && !u.activeCall && u.engine && u.signaling
+            );
+            const tryDialLegB = async (targetPhone) => {
+              if (!legBSession || !targetPhone || callCtx.ended) return false;
+              try {
+                const legB = await placeCall({ userId: legBSession.userId, phone: targetPhone, mode: 'manual' });
+                log(`[ai-voice ${callCtx.callId}] Leg B dialing ${targetPhone} (callId=${legB.callId}) via ${legBSession.userId}`);
+                const started = Date.now();
+                while (!callCtx.ended && Date.now() - started < 25000) {
+                  const act = legBSession.activeCall;
+                  if (!act || act.ended) return false;
+                  if (act.status === 'connected') {
+                    // Mix-minus bridge: Leg A <-> Leg B
+                    callCtx.bridgedTo = legBSession;
+                    legBSession.activeCall.bridgedTo = s;
+                    log(`[ai-voice ${callCtx.callId}] BRIDGED Leg A (${callCtx.phone}) <-> Leg B (${targetPhone})`);
+                    return true;
+                  }
+                  await new Promise(r => setTimeout(r, 250));
+                }
+                if (legBSession.activeCall) finalizeActiveCall(legBSession, 'transfer_ring_timeout');
+                return false;
+              } catch (e) {
+                log(`[ai-voice ${callCtx.callId}] Leg B dial failed for ${targetPhone}: ${e.message}`);
+                return false;
               }
-            }, 1800);
+            };
+
+            let bridged = false;
+            let connectedTarget = '';
+            if (legBSession) {
+              if (escNum && await tryDialLegB(escNum)) {
+                bridged = true;
+                connectedTarget = escNum;
+              } else if (backupNum && backupNum !== escNum && await tryDialLegB(backupNum)) {
+                bridged = true;
+                connectedTarget = backupNum;
+              }
+            }
+
+            if (bridged && !callCtx.ended && callCtx.voiceWs?.readyState === WebSocket.OPEN) {
+              callCtx.sendVoiceJson({ type: 'transfer_result', status: 'bridged', escalationNumber: connectedTarget });
+            } else {
+              // Single WhatsApp session or both escalation numbers did not answer -> brief already sent on WhatsApp
+              setTimeout(() => {
+                if (!callCtx.ended && callCtx.voiceWs?.readyState === WebSocket.OPEN) {
+                  callCtx.sendVoiceJson({
+                    type: 'transfer_result',
+                    status: 'fallback_whatsapp',
+                    escalationNumber: escNum || backupNum,
+                    message: escNum
+                      ? 'हमारे सीनियर अभी दूसरी कॉल पर व्यस्त हैं, मैंने उन्हें आपकी पूरी डिटेल व्हाट्सएप पर भेज दी है। वे अभी आपको कॉल करेंगे। धन्यवाद, नमस्ते!'
+                      : 'मैंने आपकी पूरी डिटेल हमारी सीनियर टीम को भेज दी है। वे जल्द ही आपसे संपर्क करेंगे। धन्यवाद, नमस्ते!',
+                  });
+                }
+              }, legBSession ? 100 : 1800);
+            }
           } catch (e) {
             log(`[ai-voice ${callCtx.callId}] transfer error: ${e.message}`);
           }
@@ -940,6 +994,9 @@ async function startCallingSession(rawUid) {
                 onAudioPlaybackData: (pcm) => {
                   if (!s.activeCall || !pcm?.length) return;
                   s.activeCall.recorder?.pushLead(pcm);
+                  if (s.activeCall.bridgedTo?.activeCall && !s.activeCall.bridgedTo.activeCall.ended) {
+                    enqueueUplinkPcm(s.activeCall.bridgedTo, pcm);
+                  }
                   s.activeCall.inFramesTotal = (s.activeCall.inFramesTotal || 0) + 1;
                   if (s.activeCall.mode === 'ai' && s.activeCall.status === 'connected' && !s.activeCall.mediaConnectedSent) {
                     s.activeCall.mediaConnectedSent = true;
