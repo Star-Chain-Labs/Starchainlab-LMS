@@ -175,3 +175,41 @@ WhatsApp Voice Calling runs as an **isolated Node.js service** (`server/calling-
 3. **Link & Call:**
    - Ensure WAHA is connected first, then open **WhatsApp Web → Settings (gear icon) → Calling setup**, click **Connect Calling**, and scan the second QR with a **dedicated calling WhatsApp number** (unofficial VoIP carries ban risk).
    - Once status shows **Calling live**, use **WA Call** on leads or in WhatsApp Web.
+
+
+---
+
+## Stage Ageing, Stuck Deals Alert & Revenue Forecast
+
+### Formulas (`Asia/Kolkata` IST, integer INR)
+- **Stage Ageing (`r = days_in_stage / sla_days`)**:
+  - `r < 0.75` → `Healthy`
+  - `0.75 ≤ r ≤ 1` → `Warning`
+  - `1 < r ≤ 2` → `Stuck`
+  - `r > 2` → `Critical`
+  - `priority = amount × stage_probability × min(r, 3)`
+- **Adjusted Forecast Probability**:
+  - `p = stage_probability × age_factor × activity_factor × slip_factor`
+  - `age_factor`: `1.0` (`r ≤ 1`), `0.75` (`1 < r ≤ 2`), `0.5` (`r > 2`)
+  - `activity_factor`: `0.8` if last activity > 14 days ago or missing, else `1.0`
+  - `slip_factor`: `max(0.6, 1 - 0.1 × close_date_push_count)`
+- **Monthly Metrics (`M`)**:
+  - `Won`: sum of won deals with `closed_at` in `M`
+  - `Pipeline`: `Won` + open deals with `expected_close_date` in `M` (`>= today`)
+  - `Expected`: `Won` + `sum(amount × p)`
+  - `Commit`: `Won` + open deals with `p ≥ 0.70`
+  - `Best case`: `Won` + open deals with `p ≥ 0.25`
+  - Open deals with `expected_close_date < today` are marked **Overdue** and excluded from the forecast.
+
+### Settings & APIs
+- `GET /api/pipeline/ageing?owner=&stage=&status=&sort=priority`
+- `GET /api/pipeline/forecast?month=YYYY-MM&owner=`
+- `GET /api/pipeline/forecast/trend?month=YYYY-MM`
+- `POST /api/deals/:id/snooze` (`{ until, reason }`)
+- `GET|PUT /api/settings/stages` (admin-only stage probabilities, SLA days, next-action rules, monthly targets, and Bayesian calibration suggestions when `n ≥ 30` closed deals).
+
+### Scheduled Jobs (`/api/cron`)
+- **Immediate Critical Alert**: creates one `DealAlert` + in-app `Notification` per `(dealId, stageEntryId)` when `r > 2` (respects snoozes; stage change clears snooze).
+- **Daily `09:00 IST`**: idempotent owner digest of Stuck & Critical deals (Notification + Email).
+- **Monday `09:00 IST`**: team summary for admins.
+- **Daily `23:55 IST`**: idempotent `ForecastSnapshot` saved for monthly trend charts.

@@ -6,5 +6,8 @@ node_modules
 .env
 .env.local
 .env.example
+.venv-voice/
+.cache-voice/
+.vscode/
 *.log
 data/

@@ -17,6 +17,7 @@ import {
   Field,
 } from "./ui";
 import { ActModal, SarvamCallModal } from "./Modals";
+import AiVoiceMonitor from "./AiVoiceMonitor";
 export default function Calls({ crm, openLead }) {
   const [am, setAm] = useState(false),
     [tm, setTm] = useState(false),
@@ -166,6 +167,7 @@ export default function Calls({ crm, openLead }) {
           Call note
         </Pri>
       </PageHead>
+      {USE_API && <AiVoiceMonitor crm={crm} />}
       {rows.length ? (
         <DataTable
           head={[

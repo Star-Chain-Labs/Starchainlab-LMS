@@ -58,16 +58,23 @@ model Lead {
   optedOut      Boolean    @default(false) @map("opted_out")
   aiWaPaused    Boolean    @default(false) @map("ai_wa_paused")
   aiCallStatus  String     @default("") @map("ai_call_status")
-  aiCallOutcome String     @default("") @map("ai_call_outcome")
-  transferredTo String     @default("") @map("transferred_to")
-  u             BigInt
-  createdAt     DateTime   @default(now()) @map("created_at")
-  updatedAt     DateTime   @updatedAt @map("updated_at")
-  activities    Activity[]
-  documents     Document[]
-  payments      Payment[]
-  messages      WaMessage[]
-  calls         Call[]
+  aiCallOutcome      String             @default("") @map("ai_call_outcome")
+  transferredTo      String             @default("") @map("transferred_to")
+  expectedCloseDate  String             @default("") @map("expected_close_date") // YYYY-MM-DD (IST)
+  closedAt           DateTime?          @map("closed_at")
+  lastActivityAt     DateTime?          @map("last_activity_at")
+  closeDatePushCount Int                @default(0) @map("close_date_push_count")
+  u                  BigInt
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  activities         Activity[]
+  documents          Document[]
+  payments           Payment[]
+  messages           WaMessage[]
+  calls              Call[]
+  stageHistory       DealStageHistory[]
+  closeDateHistory   CloseDateHistory[]
+  alerts             DealAlert[]
 
   @@index([ownerId])
   @@index([stage])
@@ -310,4 +317,61 @@ model CourseAccess {
 
   @@index([phone, course])
   @@map("course_accesses")
+}
+
+model DealStageHistory {
+  id          String   @id @default(cuid()) @map("_id")
+  dealId      String   @map("deal_id")
+  deal        Lead     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromStageId String   @default("") @map("from_stage_id")
+  toStageId   String   @map("to_stage_id")
+  changedBy   String   @default("") @map("changed_by")
+  changedAt   DateTime @default(now()) @map("changed_at")
+
+  @@index([dealId, changedAt])
+  @@map("deal_stage_history")
+}
+
+model CloseDateHistory {
+  id        String   @id @default(cuid()) @map("_id")
+  dealId    String   @map("deal_id")
+  deal      Lead     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  oldDate   String   @default("") @map("old_date")
+  newDate   String   @default("") @map("new_date")
+  changedAt DateTime @default(now()) @map("changed_at")
+
+  @@index([dealId, changedAt])
+  @@map("close_date_history")
+}
+
+model ForecastSnapshot {
+  id           String   @id @default(cuid()) @map("_id")
+  snapshotDate String   @map("snapshot_date") // YYYY-MM-DD (IST)
+  month        String   // YYYY-MM
+  ownerId      String   @default("ALL") @map("owner_id")
+  pipeline     Int      @default(0)
+  expected     Int      @default(0)
+  commit       Int      @default(0)
+  bestCase     Int      @default(0) @map("best_case")
+  won          Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([snapshotDate, month, ownerId])
+  @@index([month, snapshotDate])
+  @@map("forecast_snapshots")
+}
+
+model DealAlert {
+  id           String    @id @default(cuid()) @map("_id")
+  dealId       String    @map("deal_id")
+  deal         Lead      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  stageEntryId String    @default("") @map("stage_entry_id")
+  severity     String    @default("Critical") // Stuck | Critical
+  sentAt       DateTime? @map("sent_at")
+  snoozedUntil DateTime? @map("snoozed_until")
+  snoozeReason String    @default("") @map("snooze_reason")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([dealId, stageEntryId])
+  @@map("deal_alerts")
 }

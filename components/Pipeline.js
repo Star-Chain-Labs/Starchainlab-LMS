@@ -23,9 +23,11 @@ import {
   fmtPhone,
 } from "./ui";
 import PaymentDetailModal from "./PaymentDetailModal";
+import PipelineAnalytics from "./PipelineAnalytics";
 
 export default function Pipeline({ crm, openLead, go, filter }) {
-  const [drag, setDrag] = useState(null),
+  const [viewMode, setViewMode] = useState("board"),
+    [drag, setDrag] = useState(null),
     [mv, setMv] = useState(null),
     [est, setEst] = useState(null),
     [o, setO] = useState(""),
@@ -186,18 +188,40 @@ export default function Pipeline({ crm, openLead, go, filter }) {
   return (
     <>
       <PageHead title="Pipeline">
-        <select
-          className="form-select w-auto"
-          aria-label="Owner"
-          value={o}
-          onChange={(e) => setO(e.target.value)}
-        >
-          <option value="">All owners</option>
-          {OWNERS.map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
+        <div className="btn-group btn-group-sm" role="group" aria-label="Pipeline view">
+          <button
+            type="button"
+            className={`btn btn-sm ${viewMode === "board" ? "btn-primary" : "btn-outline-light text-dark border"}`}
+            onClick={() => setViewMode("board")}
+          >
+            Board
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${viewMode === "forecast" ? "btn-primary" : "btn-outline-light text-dark border"}`}
+            onClick={() => setViewMode("forecast")}
+          >
+            Forecast &amp; Stuck Deals
+          </button>
+        </div>
+        {viewMode === "board" && (
+          <select
+            className="form-select w-auto"
+            aria-label="Owner"
+            value={o}
+            onChange={(e) => setO(e.target.value)}
+          >
+            <option value="">All owners</option>
+            {OWNERS.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        )}
       </PageHead>
+      {viewMode === "forecast" ? (
+        <PipelineAnalytics crm={crm} openLead={openLead} />
+      ) : (
+        <>
       {hlFilter && (
         <div
           className="d-flex align-items-center justify-content-between flex-wrap gap-2 rounded-2 px-3 py-2 mb-3"
@@ -602,6 +626,8 @@ export default function Pipeline({ crm, openLead, go, filter }) {
         onOpenLead={openLead}
       />
       <RowContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
+        </>
+      )}
     </>
   );
 }

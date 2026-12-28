@@ -1,7 +1,8 @@
 import { route } from '@/lib/server/auth';
 import { db } from '@/lib/server/db';
 import { scope, getSetting, setSetting } from '@/lib/server/services';
-import { createGoogleMeetEvent, sendMail } from '@/lib/server/gmail';
+import { createGoogleMeetEvent, sendMail, syncFollowupCalendar } from '@/lib/server/gmail';
+import { scheduleMeetingReminders } from '@/lib/server/meeting-scheduler';
 import { ApiError, last10, now, uid, isOpenStage } from '@/lib/server/util';
 import * as waha from '@/lib/server/waha';
 
@@ -131,7 +132,10 @@ export const POST = route(async ({ user, body }) => {
   if (lead?.id) {
     const t = BigInt(now());
     const patch = { u: t };
-    if (isOpenStage(lead.stage)) patch.follow = date;
+    if (isOpenStage(lead.stage)) {
+      patch.follow = date;
+      syncFollowupCalendar(user.id, { ...lead, follow: date }, `Google Meet: ${title} at ${time} IST`).catch(() => {});
+    }
     if (email && !lead.email) patch.email = email;
     await db.lead.update({ where: { id: lead.id }, data: patch }).catch(() => {});
     await setSetting(`cal:lead:${lead.id}`, JSON.stringify({
@@ -157,11 +161,25 @@ export const POST = route(async ({ user, body }) => {
     }).catch(() => {});
   }
 
+  let remindersScheduled = 0;
+  if (phone.length === 10 && meet.meetLink) {
+    remindersScheduled = await scheduleMeetingReminders({
+      uid: user.id,
+      phone,
+      name: clientName,
+      topic: title,
+      date,
+      time,
+      meetLink: meet.meetLink,
+    }).catch(() => 0);
+  }
+
   return {
     ok: true,
     meetLink: meet.meetLink,
     htmlLink: meet.htmlLink,
     eventId: meet.eventId,
+    remindersScheduled,
     waSent,
     waError,
     emailed,

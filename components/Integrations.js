@@ -7,11 +7,14 @@ import { toast } from "../lib/toast";
 import { PageHead, PageSkeleton, Btn } from "./ui";
 import BusinessCatalogModal from "./BusinessCatalogModal";
 import AiQrModal from "./AiQrModal";
+import WaAiPlaybookModal from "./WaAiPlaybookModal";
+import AiVoiceSettingsCard from "./AiVoiceSettingsCard";
 export default function Integrations({ crm }) {
   const [res, setRes] = useState({}),
     [bz, setBz] = useState(""),
     [e, setE] = useState(""),
     [cat, setCat] = useState(false),
+    [pbOpen, setPbOpen] = useState(false),
     [qrOpen, setQrOpen] = useState(false),
     [autoWa, setAutoWa] = useState(false),
     [waSes, setWaSes] = useState(null),
@@ -948,9 +951,14 @@ export default function Integrations({ crm }) {
                             {bz === "t" + r.key ? "Testing…" : "Test"}
                           </Btn>
                           {r.key === "sarvam" && (
-                            <Btn i="table" onClick={() => setCat(true)}>
-                              Business & Product Sheet
-                            </Btn>
+                            <>
+                              <Btn i="table" onClick={() => setCat(true)}>
+                                Business & Product Sheet
+                              </Btn>
+                              <Btn i="sparkles" onClick={() => setPbOpen(true)}>
+                                WhatsApp AI Playbook
+                              </Btn>
+                            </>
                           )}
                           {r.task && r.connected && (
                             <Btn
@@ -995,6 +1003,8 @@ export default function Integrations({ crm }) {
         </div>
       )}
       {cat && <BusinessCatalogModal crm={crm} onClose={() => setCat(false)} />}
+      {pbOpen && <WaAiPlaybookModal crm={crm} onClose={() => setPbOpen(false)} />}
+      <AiVoiceSettingsCard crm={crm} />
       {qrOpen && (
         <AiQrModal
           config={s?.aiQrConfig}

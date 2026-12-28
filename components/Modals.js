@@ -1782,25 +1782,58 @@ export function MeetModal({
         />
       </Field>
       {err && <p className="text-danger fw-medium mb-2">{err}</p>}
-      <div className="d-flex justify-content-end gap-2">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <button
           type="button"
-          className="btn btn-outline-light shadow"
+          className="btn btn-outline-primary btn-sm"
           disabled={bz}
-          onClick={onClose}
+          onClick={async () => {
+            setBz(true);
+            setErr("");
+            try {
+              const r = await crm.api("/book", {
+                method: "POST",
+                body: {
+                  leadId: lead?.id || "",
+                  phone: initPhone,
+                  name: initName,
+                  email: mail.trim(),
+                  topic: title.trim() || "Project Demo & Discussion",
+                },
+              });
+              if (r?.url) {
+                await navigator.clipboard?.writeText?.(r.url).catch(() => {});
+                toast.success(`Booking link copied: ${r.url}`);
+              }
+            } catch (e) {
+              setErr(e?.msg || "Failed to generate booking link");
+            }
+            setBz(false);
+          }}
         >
-          Cancel
+          <i className="ti ti-link me-1" />
+          Copy Self-Book Link
         </button>
-        <button
-          type="button"
-          data-sound="none"
-          className="btn btn-primary"
-          disabled={bz}
-          onClick={submit}
-        >
-          <i className="ti ti-video me-1" />
-          {bz ? "Creating Meet & Sending…" : "Create & Send Meet"}
-        </button>
+        <div className="d-flex justify-content-end gap-2">
+          <button
+            type="button"
+            className="btn btn-outline-light shadow"
+            disabled={bz}
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            data-sound="none"
+            className="btn btn-primary"
+            disabled={bz}
+            onClick={submit}
+          >
+            <i className="ti ti-video me-1" />
+            {bz ? "Creating Meet & Sending…" : "Create & Send Meet"}
+          </button>
+        </div>
       </div>
     </Modal>
   );

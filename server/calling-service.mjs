@@ -402,9 +402,15 @@ function enqueueUplinkPcm(s, f32) {
   let i = 0;
   for (; i + step <= all.length; i += step) {
     s.uplinkQueue.push(all.slice(i, i + step));
-    if (s.uplinkQueue.length > 500) s.uplinkQueue.shift();
+    const maxQ = s.maxUplinkQueueChunks || 500;
+    while (s.uplinkQueue.length > maxQ) s.uplinkQueue.shift();
   }
   s.uplinkRest = all.slice(i);
+}
+
+function flushUplinkQueue(s) {
+  s.uplinkQueue = [];
+  s.uplinkRest = new Float32Array(0);
 }
 
 function startUplinkLoop(s) {
@@ -416,7 +422,13 @@ function startUplinkLoop(s) {
     if (!s.engine || !s.capturePtr || !s.activeCall) { s.uplinkTimer = null; return; }
     const nowMs = Date.now();
     if (nextAt < nowMs - 100) nextAt = nowMs;
-    const frame = s.uplinkQueue.shift() || new Float32Array(step);
+    let frame = s.uplinkQueue.shift() || new Float32Array(step);
+    const gain = typeof s.uplinkGain === 'number' ? s.uplinkGain : 1;
+    if (gain !== 1 && frame.length) {
+      const scaled = new Float32Array(frame.length);
+      for (let i = 0; i < frame.length; i++) scaled[i] = frame[i] * gain;
+      frame = scaled;
+    }
     try { s.engine.sendAudioData(frame, s.capturePtr); } catch {}
     s.activeCall.recorder?.pushAgent(frame);
     nextAt += intervalMs;
@@ -623,7 +635,9 @@ async function startCallingSession(rawUid) {
                         }
                         const wsSet = callWsClients.get(s.activeCall.callId);
                         if (wsSet) for (const ws of wsSet) try { ws.send(JSON.stringify({ type: 'call_state', state: 'connected' })); } catch {}
-                        void getConsentPcm().then(pcm => { if (pcm && s.activeCall) enqueueUplinkPcm(s, pcm); });
+                        if (s.activeCall.mode !== 'ai') {
+                          void getConsentPcm().then(pcm => { if (pcm && s.activeCall) enqueueUplinkPcm(s, pcm); });
+                        }
                       } else if (st === CallState.Ending && s.activeCall) {
                         finalizeActiveCall(s, 'ended');
                       } else if (st === CallState.Idle && s.activeCall && (s.activeCall.status !== 'calling' || Date.now() - s.activeCall.startedAt.getTime() > 2500)) {
@@ -736,6 +750,14 @@ async function startCallingSession(rawUid) {
                       where: { callyzerId: `wac_${cid}`, direction: 'Inbound' },
                       data: { status: 'Missed', endedAt: new Date(), u: BigInt(Date.now()) },
                     }).catch(() => {});
+                    const appUrl = (process.env.APP_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+                    if (p10.length === 10) {
+                      void fetch(`${appUrl}/api/ai-voice/trigger`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'x-internal-secret': SECRET },
+                        body: JSON.stringify({ trigger: 'missed_call', phone: p10, userId: s.userId }),
+                      }).catch(() => {});
+                    }
                   }
                 } catch (e) {
                   log(`[${s.userId}] Incoming call log error (${cid}): ${e.message}`);
@@ -814,7 +836,7 @@ async function logoutCallingSession(rawUid) {
   setSessionState(s, 'not_connected', { connectedNumber: '', qr: '', lastError: '' });
 }
 
-async function placeCall({ userId, leadId = '', phone }) {
+async function placeCall({ userId, leadId = '', phone, mode = 'manual' }) {
   const s = getUserSession(userId);
   if (s.sessionState !== 'connected' || !s.engine || !s.signaling) {
     throw Object.assign(new Error('Calling session is not connected'), { status: 400 });
@@ -878,11 +900,14 @@ async function placeCall({ userId, leadId = '', phone }) {
   });
 
   const recorder = new CallRecorder({ callId, leadName: lead?.name || p10, phone: p10, startedAt });
+  s.maxUplinkQueueChunks = mode === 'ai' ? 10 : 500;
+  s.uplinkGain = 1;
   s.activeCall = {
     callId,
     dbId: dbRow.id,
     leadId: lead?.id || null,
     phone: p10,
+    mode,
     startedAt,
     answeredAt: null,
     endedAt: null,
@@ -907,7 +932,13 @@ async function placeCall({ userId, leadId = '', phone }) {
     extraData: tcToken,
   });
 
-  return { callId, dbId: dbRow.id, status: 'calling' };
+  return {
+    callId,
+    dbId: dbRow.id,
+    status: 'calling',
+    mode,
+    wsPath: `/ws/calling?callId=${encodeURIComponent(callId)}&token=${encodeURIComponent(wsTicket(callId))}&userId=${encodeURIComponent(s.userId)}`,
+  };
 }
 
 // ---------- HTTP + WebSocket Server ----------
@@ -967,7 +998,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/calling/call') {
       const body = await readBody(req);
-      const out = await placeCall({ userId: s.userId, leadId: body.leadId, phone: body.phone });
+      const out = await placeCall({ userId: s.userId, leadId: body.leadId, phone: body.phone, mode: body.mode === 'ai' ? 'ai' : 'manual' });
       return json(res, 200, out);
     }
     if (req.method === 'POST' && url.pathname === '/calling/hangup') {
@@ -1058,7 +1089,23 @@ wss.on('connection', (ws, req) => {
   }, 15000);
 
   ws.on('message', (data, isBinary) => {
-    if (!isBinary || !s.activeCall || s.activeCall.callId !== callId) return;
+    if (!s.activeCall || s.activeCall.callId !== callId) return;
+    if (!isBinary) {
+      try {
+        const msg = JSON.parse(data.toString());
+        if (msg?.type === 'flush_uplink') {
+          flushUplinkQueue(s);
+          ws.send(JSON.stringify({ type: 'flushed', ts: Date.now() }));
+        } else if (msg?.type === 'set_uplink_gain') {
+          s.uplinkGain = Math.max(0, Math.min(1, Number(msg.gain ?? 1)));
+        } else if (msg?.type === 'set_max_queue_chunks') {
+          s.maxUplinkQueueChunks = Math.max(1, Math.min(500, Number(msg.chunks ?? 10)));
+        } else if (msg?.type === 'end_call') {
+          finalizeActiveCall(s, msg.reason || 'ai_ended');
+        }
+      } catch {}
+      return;
+    }
     const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
     const samples = Math.floor(buf.length / 2);
     if (!samples) return;

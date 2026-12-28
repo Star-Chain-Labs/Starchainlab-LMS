@@ -10,6 +10,7 @@ import { Avatar, Modal, Field, Btn } from "./ui";
 import WhatsAppIcon from "./WhatsAppIcon";
 import { CallingSetupCard, WaCallModal, useCallingStatus } from "./WaCalling";
 import { MeetModal } from "./Modals";
+import WaAiPlaybookModal from "./WaAiPlaybookModal";
 
 const timeStr = (a) =>
   a
@@ -721,6 +722,7 @@ function WaAvatar({ name, pic, ring }) {
 }
 
 export default function WhatsAppWeb({ crm, filter, openNav, openLead }) {
+  const [pbOpen, setPbOpen] = useState(false);
   const sesQ = useQuery(
     {
       queryKey: ["wa", "ses"],
@@ -3837,6 +3839,13 @@ export default function WhatsAppWeb({ crm, filter, openNav, openLead }) {
                         Meta lead fetch failed: {ses.metaError}
                       </small>
                     )}
+                    {String(crm?.me?.role || "").toLowerCase() === "admin" && (
+                      <div className="mt-2 pt-2 border-top">
+                        <Btn i="sparkles" onClick={() => setPbOpen(true)}>
+                          AI Context & Playbook
+                        </Btn>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="d-flex align-items-center gap-2 flex-wrap pt-3 border-top">
@@ -4913,6 +4922,7 @@ export default function WhatsAppWeb({ crm, filter, openNav, openLead }) {
           )}
         </Modal>
       )}
+      {pbOpen && <WaAiPlaybookModal crm={crm} onClose={() => setPbOpen(false)} />}
     </>
   );
 }
