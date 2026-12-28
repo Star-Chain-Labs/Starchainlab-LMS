@@ -375,3 +375,21 @@ model DealAlert {
   @@index([dealId, stageEntryId])
   @@map("deal_alerts")
 }
+
+model Commitment {
+  id         String    @id @default(cuid()) @map("_id")
+  callId     String    @default("") @map("call_id")
+  leadId     String?   @map("lead_id")
+  promised   String
+  toolName   String    @default("") @map("tool_name")
+  toolResult String    @default("") @map("tool_result")
+  status     String    @default("pending") // fulfilled | pending | blocked
+  owner      String    @default("team")
+  dueAt      DateTime? @map("due_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([callId])
+  @@index([leadId, status])
+  @@map("commitments")
+}

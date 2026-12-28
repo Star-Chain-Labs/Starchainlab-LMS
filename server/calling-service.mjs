@@ -677,10 +677,86 @@ function attachDirectVoiceService(s, callCtx, lead) {
           s.uplinkGreetingEndLogged = true;
           log(`[${s.userId}] Greeting last frame queued/done (${callCtx.callId}), queueRemaining=${s.uplinkQueue.length}`);
         }
+      } else if (msg?.type === 'commitment') {
+        const promised = String(msg.promised || '').trim();
+        if (promised) {
+          log(`[ai-voice ${callCtx.callId}] COMMITMENT (${msg.status || 'pending'}): ${promised}`);
+          prisma.$runCommandRaw({
+            insert: 'commitments',
+            documents: [{
+              call_id: callCtx.callId,
+              lead_id: lead?.id || null,
+              promised,
+              tool_name: String(msg.tool_name || ''),
+              tool_result: String(msg.blocked_reason || ''),
+              status: String(msg.status || 'pending'),
+              owner: 'team',
+              created_at: new Date(),
+              updated_at: new Date(),
+            }],
+          }).catch(() => {});
+          if (lead?.id) {
+            prisma.activity.create({
+              data: {
+                id: `wa_comm_${callCtx.callId}_${Date.now()}`,
+                leadId: lead.id,
+                userId: s.userId,
+                type: 'task',
+                text: `AI Call Follow-up Task: ${promised}`,
+                u: BigInt(Date.now()),
+              },
+            }).catch(() => {});
+          }
+        }
+      } else if (msg?.type === 'transfer_to_human') {
+        void (async () => {
+          try {
+            const cfgRow = await prisma.setting.findUnique({ where: { key: 'aiVoiceConfig' } }).catch(() => null);
+            const cfg = cfgRow?.value ? (typeof cfgRow.value === 'string' ? JSON.parse(cfgRow.value) : cfgRow.value) : {};
+            const escNum = String(cfg?.escalationNumber || process.env.ESCALATION_NUMBER || '').replace(/\D/g, '').slice(-10);
+            const brief = `Warm Transfer Alert (${callCtx.phone}${lead?.name ? ` - ${lead.name}` : ''}): ${msg.brief || 'Client requested senior/pricing discussion.'}`;
+            log(`[ai-voice ${callCtx.callId}] TRANSFER_TO_HUMAN target=${escNum || 'unset'} brief=${brief}`);
+            if (escNum && s.sock?.sendMessage) {
+              await s.sock.sendMessage(`91${escNum}@s.whatsapp.net`, { text: brief }).catch(() => {});
+            }
+            if (lead?.id) {
+              await prisma.lead.update({
+                where: { id: lead.id },
+                data: { transferredTo: escNum || 'admin', aiCallStatus: 'transferred', u: BigInt(Date.now()) },
+              }).catch(() => {});
+            }
+            await prisma.call.updateMany({
+              where: { callyzerId: `wac_${callCtx.callId}` },
+              data: { transferAgreed: true, transferredTo: escNum || 'admin', u: BigInt(Date.now()) },
+            }).catch(() => {});
+            // Hold briefly (1.8s) so client hears hold chime, then report honest WhatsApp-brief fallback if single WhatsApp session
+            setTimeout(() => {
+              if (!callCtx.ended && callCtx.voiceWs?.readyState === WebSocket.OPEN) {
+                callCtx.sendVoiceJson({
+                  type: 'transfer_result',
+                  status: 'fallback_whatsapp',
+                  escalationNumber: escNum,
+                  message: escNum
+                    ? 'हमारे सीनियर अभी दूसरी लाइन पर हैं, मैंने उन्हें आपकी पूरी डिटेल व्हाट्सएप पर भेज दी है। वे अभी आपको कॉल करेंगे। धन्यवाद, नमस्ते!'
+                    : 'मैंने आपकी पूरी डिटेल हमारी सीनियर टीम को भेज दी है। वे जल्द ही आपसे संपर्क करेंगे। धन्यवाद, नमस्ते!',
+                });
+              }
+            }, 1800);
+          } catch (e) {
+            log(`[ai-voice ${callCtx.callId}] transfer error: ${e.message}`);
+          }
+        })();
       } else if (msg?.type === 'end_call') {
+        if (msg.reason === 'opt_out' && lead?.id) {
+          prisma.lead.update({
+            where: { id: lead.id },
+            data: { doNotCall: true, u: BigInt(Date.now()) },
+          }).catch(() => {});
+        }
+        log(`[ai-voice ${callCtx.callId}] END_CALL reason=${msg.reason || 'ai_ended'} intent=${msg.intent || ''}`);
         finalizeActiveCall(s, msg.reason || 'ai_ended');
       } else if (msg?.type === 'transcript') {
-        log(`[ai-voice ${callCtx.callId}] ${msg.role}: ${msg.text}`);
+        log(`[ai-voice ${callCtx.callId}] ${msg.role}: ${msg.text}${msg.intent ? ` [intent=${msg.intent}]` : ''}`);
       }
     } catch {}
   });

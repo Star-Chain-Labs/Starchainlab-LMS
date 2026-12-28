@@ -93,6 +93,36 @@ def split_phrases(text: str) -> List[str]:
     return parts or ([text.strip()] if text.strip() else [])
 
 
+def cap_reply_sentences(text: str, max_sentences: int = 2, max_chars: int = 220) -> str:
+    """Enforce at most 2 short sentences (~6s speech) before TTS."""
+    clean = re.sub(r"\s+", " ", (text or "").strip())
+    if not clean:
+        return ""
+    sents = [s.strip() for s in re.split(r"(?<=[।.?!])\s+", clean) if s.strip()]
+    picked = " ".join(sents[:max_sentences]) if sents else clean
+    if len(picked) > max_chars:
+        cut = picked[:max_chars].rsplit(" ", 1)[0].strip()
+        picked = cut if cut else picked[:max_chars].strip()
+        if picked and picked[-1] not in "।.?!":
+            picked += "।"
+    return picked
+
+
+def make_hold_chime_pcm() -> bytes:
+    """Generate a gentle 2.4s soft hold chime + silence loop at 16kHz Int16."""
+    n_total = int(SAMPLE_RATE * 2.4)
+    t = np.arange(n_total, dtype=np.float32) / SAMPLE_RATE
+    sig = np.zeros(n_total, dtype=np.float32)
+    # Two soft warm notes at 440Hz and 554.37Hz with smooth envelope
+    for start_s, freq in ((0.15, 440.0), (0.45, 554.37)):
+        dur = 0.28
+        mask = (t >= start_s) & (t < start_s + dur)
+        tt = t[mask] - start_s
+        env = np.sin(np.pi * tt / dur) ** 2
+        sig[mask] += 0.08 * env * np.sin(2.0 * np.pi * freq * tt)
+    return np.clip(sig * 32767.0, -32768, 32767).astype(np.int16).tobytes()
+
+
 class VoiceEngineResources:
     def __init__(self):
         os.makedirs(VOICE_DIR, exist_ok=True)
@@ -111,13 +141,15 @@ class VoiceEngineResources:
         self.cache: Dict[str, bytes] = {
             "greeting": self.synth_pcm(
                 "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ और यह कॉल रिकॉर्ड की जा रही है। "
-                "हम वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन, एमएलएम सॉफ्टवेयर और डिजिटल मार्केटिंग सर्विसेज़ देते हैं। "
-                "बताइए आज हम आपके किस प्रोजेक्ट में मदद कर सकते हैं?"
+                "हम वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन और डिजिटल मार्केटिंग सर्विसेज़ देते हैं। बताइए आज हम आपकी क्या मदद कर सकते हैं?"
             ),
             "wait": self.synth_pcm("एक सेकंड, मैं चेक कर रहा हूँ।"),
             "silence_6s": self.synth_pcm("हैलो, क्या आप लाइन पर हैं?"),
             "silence_15s": self.synth_pcm("लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देता हूँ। धन्यवाद!"),
-            "opt_out": self.synth_pcm("जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल लिस्ट में डाल रहा हूँ। माफ़ कीजिए, धन्यवाद।"),
+            "opt_out": self.synth_pcm("जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। आपके टाइम के लिए धन्यवाद। नमस्ते!"),
+            "end_closing": self.synth_pcm("जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते!"),
+            "hold_script": self.synth_pcm("जी बिल्कुल, मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। कृपया लाइन पर बने रहें।"),
+            "hold_chime": make_hold_chime_pcm(),
             "fallback": self.synth_pcm("माफ़ कीजिए, आपकी आवाज़ साफ नहीं आई। कृपया दोबारा बताएं, आप किस बारे में जानकारी चाहते हैं?"),
         }
         print("[voice] All models & cached clips ready.", flush=True)
@@ -148,6 +180,62 @@ class LocalHinglishLLM:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
 
+    @staticmethod
+    def extract_verified_links(playbook: Optional[dict] = None, catalog=None) -> List[str]:
+        verified: List[str] = []
+        if isinstance(playbook, dict):
+            for k in ("demoUrl", "websiteUrl", "url", "link"):
+                if playbook.get(k):
+                    verified.append(str(playbook.get(k)))
+            for m_url in re.findall(r"https?://\S+", str(playbook.get("adminInstructions", ""))):
+                verified.append(m_url)
+        items = catalog if isinstance(catalog, list) else ((catalog or {}).get("items") if isinstance(catalog, dict) else [])
+        if items:
+            for it in items[:8]:
+                if isinstance(it, dict):
+                    for k in ("demoUrl", "url", "link"):
+                        if it.get(k):
+                            verified.append(str(it.get(k)))
+        return list(dict.fromkeys(verified))
+
+    @staticmethod
+    def enforce_truthful_reply(text: str, action: str, has_verified_link: bool) -> dict:
+        """Code-level pre-TTS guard: block unbacked future-action or impossible capability claims."""
+        clean = (text or "").strip()
+        low = clean.lower()
+        commitment_note = ""
+        blocked_reason = ""
+
+        # Block screen-share / video demo claims unconditionally on voice calls
+        if any(p in low or p in clean for p in ["स्क्रीन शेयर", "screen share", "वीडियो डेमो दिखा"]):
+            clean = "कॉल पर स्क्रीन शेयर नहीं हो सकता। टीम डेमो का टाइम तय कर सकती है।"
+            blocked_reason = "screen_share_blocked"
+
+        # Block claiming a link/brochure/demo was or is being sent when no link/send-tool succeeded
+        elif not has_verified_link and any(
+            p in low or p in clean
+            for p in ["लिंक भेज", "लिंक शेयर", "डेमो लिंक भेज", "अभी भेज रहा", "भेज दिया है", "शेयर कर रहा हूँ", "share kar raha"]
+        ):
+            clean = "अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।"
+            commitment_note = "Send demo link / details to client via WhatsApp"
+            blocked_reason = "unverified_link_blocked"
+
+        # Block claiming a meeting/callback was booked when no booking tool succeeded
+        elif action not in ("CALLBACK", "OFFER_TRANSFER", "START_TRANSFER") and any(
+            p in low or p in clean for p in ["बुक कर दिया", "शेड्यूल कर दिया", "मीटिंग फिक्स कर दी"]
+        ):
+            clean = "डेमो के बारे में हमारी टीम आपसे बात करेगी।"
+            commitment_note = "Schedule demo / callback with client"
+            blocked_reason = "unverified_booking_blocked"
+
+        clean = cap_reply_sentences(clean, max_sentences=2, max_chars=220)
+        return {
+            "text": clean,
+            "action": action,
+            "commitment_note": commitment_note,
+            "blocked_reason": blocked_reason,
+        }
+
     def build_system_prompt(self, lead: dict, playbook: Optional[dict] = None, catalog=None, recent_chats: Optional[List[dict]] = None) -> str:
         name = (lead or {}).get("name") or "जी"
         stage = (lead or {}).get("stage") or "New"
@@ -158,59 +246,56 @@ class LocalHinglishLLM:
             if playbook.get("neverSay"):
                 pb_notes += f"\nNever Say: {playbook['neverSay']}"
         cat_notes = ""
-        verified_links: List[str] = []
-        if isinstance(playbook, dict):
-            for k in ("demoUrl", "websiteUrl", "url", "link"):
-                if playbook.get(k):
-                    verified_links.append(str(playbook.get(k)))
-            for m_url in re.findall(r"https?://\S+", str(playbook.get("adminInstructions", ""))):
-                verified_links.append(m_url)
+        verified_links = self.extract_verified_links(playbook, catalog)
         items = catalog if isinstance(catalog, list) else ((catalog or {}).get("items") if isinstance(catalog, dict) else [])
         if items:
-            for it in items[:8]:
-                if isinstance(it, dict):
-                    for k in ("demoUrl", "url", "link"):
-                        if it.get(k):
-                            verified_links.append(str(it.get(k)))
             cat_notes = "\nCompany Products/Services:\n" + "\n".join(
                 f"- {it.get('name') or it.get('title', '')}: {str(it.get('description', ''))[:120]}"
                 for it in items[:8] if isinstance(it, dict)
             )
-        links_note = (
-            f"\nVerified Demo Links (mention ONLY if client asks): {', '.join(dict.fromkeys(verified_links))}"
-            if verified_links
-            else "\nVerified Demo Links: NONE (koi demo link configured nahi hai — kabhi bhi 'main abhi link bhej raha hun' ya 'link bhej diya hai' mat bolein)."
+        can_list = (
+            "CAN DO (only these):\n"
+            "- Explain StarChain Labs services (Website, Mobile App, E-Commerce, CRM, ERP, Blockchain, Digital Marketing)\n"
+            "- Ask at most ONE short qualifying question at a time\n"
+            "- Connect to Senior Admin on hold ([ACTION:START_TRANSFER]) when client asks for pricing/discount/senior\n"
+            "- End call politely ([ACTION:END_CALL]) or mark Do-Not-Call ([ACTION:OPT_OUT])\n"
+        )
+        cannot_list = (
+            "CANNOT DO (never promise these):\n"
+            "- CANNOT screen share or show a live video demo on this voice call\n"
+            f"- {'CAN mention verified links: ' + ', '.join(verified_links) if verified_links else 'CANNOT send demo links or brochures (none configured) — say: अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।'}\n"
+            "- CANNOT quote custom prices/discounts or claim a meeting is booked without tool confirmation\n"
+        )
+        examples = (
+            "Approved Examples:\n"
+            "- Caller: 'Demo link bhejo' -> 'अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।'\n"
+            "- Caller: 'Screen share karke dikhao' -> 'कॉल पर स्क्रीन शेयर नहीं हो सकता। टीम डेमो का टाइम तय कर सकती है।'\n"
+            "- Caller: 'Mere paas koi link nahi hai' -> 'कोई बात नहीं। आप बस अपनी ज़रूरत बता दीजिए।'\n"
+            "- Caller: 'Theek hai, baad mein baat karte hain' -> 'जी ज़रूर, धन्यवाद। नमस्ते।' [ACTION:END_CALL]\n"
         )
         chat_notes = ""
         if recent_chats:
-            chat_notes = "\nPrevious WhatsApp Chats with this Client (talk according to this context):\n" + "\n".join(
+            chat_notes = "\nPrevious WhatsApp Chats with this Client:\n" + "\n".join(
                 f"- {'Client' if c.get('dir') == 'in' else 'Us'}: {c.get('text', '')}"
                 for c in recent_chats[-6:]
             )
         return (
-            "Aap StarChain Labs (a technology development & digital marketing company) ke ek polite, smart aur confident Customer Executive hain.\n"
-            "Our Expertise:\n"
-            "- Website & Mobile App Development (including E-Commerce websites & apps)\n"
-            "- CRM, ERP & Custom Software Development\n"
-            "- Blockchain, Web3 & Smart Contract Development\n"
-            "- MLM Software & Business Automation\n"
-            "- Digital Marketing, Performance Marketing, Branding & Lead Generation\n\n"
+            "Aap StarChain Labs (technology development & digital marketing company) ke polite Customer Executive hain.\n"
+            f"{can_list}\n{cannot_list}\n{examples}\n"
             "Rules:\n"
-            "1. Hamesha natural spoken Hindi/Hinglish me baat karein aur Devanagari script me likhein (taaki Hindi TTS saaf bole). English words ko Devanagari me likhein jaise ई-कॉमर्स, वेबसाइट, डेमो, सीआरएम, व्हाट्सएप, ब्लॉकचेन.\n"
-            "2. Sirf 1 ya 2 chhote clear sentences bolein. Har bar zabardasti sawal mat poochhein — jab client baat khatam karne ko bole ya baad me baat karne ko bole, to turant dhanyavaad bolkar call end karein.\n"
-            "3. YEH SIRF EK VOICE CALL HAI: Aap screen share nahi kar sakte aur khud se koi WhatsApp link nahi bhej sakte. Kabhi bhi 'स्क्रीन शेयर कर रहा हूँ' ya 'अभी डेमो लिंक भेज रहा हूँ' jaisa jhootha wada na karein. Agar client demo/link maange aur koi Verified Demo Link na ho, to saaf bolein ki live demo aur link hamari team call ke baad WhatsApp chat par share karegi ya aap senior team se connect kar sakte hain.\n"
-            "4. Client jo poochhe (jaise ई-कॉमर्स वेबसाइट, ऐप, सीआरएम), uska seedha aur practical jawab dein aur ek hi baat ya sawal baar-baar repeat na karein.\n"
-            "5. Exact price/charges khud mat banayein. Agar client pricing, charges, cost, discount ya senior se baat karne ko bole, to bolein ki exact charges requirement ke hisaab se hote hain aur aap unhe senior team se connect kar rahe hain, aur aakhir me [ACTION:OFFER_TRANSFER] lagayein.\n"
-            "6. Agar client bole 'call cut kar do', 'phone rakho', 'baat khatam', 'baad me baat karunga', 'ok bye', ya aapke call end karne ke sawal par 'haan/theek hai/nahi' bole, to polite dhanyavaad ('धन्यवाद, स्टारचेन लैब्स से जुड़ने के लिए शुक्रिया। नमस्ते!') bolkar aakhir me [ACTION:END_CALL] lagayein.\n"
-            "7. Agar client bole 'call mat karo' ya mana kare, to maafi maang kar dhanyavaad ke saath [ACTION:OPT_OUT] lagayein.\n"
-            f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}{links_note}{chat_notes}"
+            "1. Spoken Hindi/Hinglish in Devanagari script. Max 2 short sentences (~6 seconds), then stop and listen.\n"
+            "2. Answer what was asked first. Never repeat a pitch already given. If unknown, say: 'ये मैं कन्फर्म करके टीम से बतवाता हूँ।'\n"
+            "3. Pricing/discount/senior request -> say connecting to senior admin and append [ACTION:START_TRANSFER].\n"
+            "4. Client ends call -> 'जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते।' [ACTION:END_CALL].\n"
+            f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}{chat_notes}"
         )
 
-    def _parse_action(self, raw: str) -> dict:
-        m = re.search(r"\[ACTION:(OFFER_TRANSFER|OPT_OUT|WAIT_SILENT|CALLBACK|END_CALL)\]", raw, re.I)
+    def _parse_action(self, raw: str, has_verified_link: bool = False) -> dict:
+        m = re.search(r"\[ACTION:(OFFER_TRANSFER|START_TRANSFER|OPT_OUT|WAIT_SILENT|CALLBACK|END_CALL)\]", raw, re.I)
         clean = re.sub(r"\[ACTION:[^\]]+\]", "", raw).strip()
         clean = re.sub(r"[*_`#]", "", clean).strip()
-        return {"text": clean, "action": m.group(1).upper() if m else "CONTINUE"}
+        action = m.group(1).upper() if m else "CONTINUE"
+        return self.enforce_truthful_reply(clean, action, has_verified_link)
 
     def _fallback_reply(self, user_text: str, history: List[dict]) -> dict:
         low = user_text.lower()
@@ -241,27 +326,97 @@ class LocalHinglishLLM:
             "ज़रूर, मैं आपकी पूरी मदद कर सकता हूँ। क्या आप इसके फीचर्स जानना चाहेंगे या लाइव डेमो शेड्यूल करें?",
         ])
 
-    def reply(self, user_text: str, history: List[dict], lead: dict, system_prompt: str = "") -> dict:
+    def detect_intent_before_llm(self, user_text: str, history: List[dict], has_verified_link: bool = False) -> Optional[dict]:
+        """Deterministic pre-LLM intent check enforced in code."""
         low = user_text.lower().strip()
-        if any(w in low for w in ["call mat", "mat karo", "do not call", "don't call", "मत करो", "दोबारा कॉल मत"]):
-            return {"text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। धन्यवाद, नमस्ते!", "action": "OPT_OUT"}
-        if any(w in low for w in ["ruko", "ek minute", "suno", "hold", "wait", "रुको", "एक मिनट", "सुनो"]):
-            return {"text": "", "action": "WAIT_SILENT"}
 
+        # 1. Wait / hold ("ek minute" or "ruko" means wait, NOT end)
+        if any(w in low for w in ["ek minute", "ruko", "suno", "wait", "एक मिनट", "रुको", "सुनो"]):
+            return {"text": "", "action": "WAIT_SILENT", "intent": "wait_silent"}
+
+        # 2. Do not call ("call mat karo") -> OPT_OUT + mark_do_not_call
+        if any(w in low for w in ["call mat", "mat karo", "do not call", "don't call", "मत करो", "दोबारा कॉल मत"]):
+            return {
+                "text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। आपके टाइम के लिए धन्यवाद। नमस्ते!",
+                "action": "OPT_OUT",
+                "intent": "opt_out",
+            }
+
+        # 3. End call detection (before LLM) -> closing line + end_call within 3s
         hangup_phrases = [
-            "call cut", "call kaat", "cut kar", "kaat do", "phone rakh", "call band",
-            "baat khatam", "disconnect", "ok bye", "bye bye", "rakhta hu", "rakho",
-            "कॉल कट", "कॉल काट", "कट कर", "काट दो", "फोन रख", "कॉल बंद", "बात खत्म", "बाय",
-            "बाद में बात कर", "baad me baat", "baad mein baat",
+            "call cut", "call kaat", "cut kar", "kaat do", "rakhta hoon", "rakhta hu",
+            "band karo", "baad mein", "baad me", "ab nahi", "bas karo", "phone rakh",
+            "call band", "disconnect", "baat khatam", "bye",
+            "कॉल कट", "कॉल काट", "कट कर", "काट दो", "रखता हूँ", "रखता हूं",
+            "बंद करो", "बाद में", "अब नहीं", "बस करो", "फोन रख", "कॉल बंद", "बात खत्म", "बाय",
         ]
         if any(w in low for w in hangup_phrases):
-            return {"text": "जी बिल्कुल, धन्यवाद! स्टारचेन लैब्स से जुड़ने के लिए शुक्रिया। आपका दिन शुभ हो, नमस्ते!", "action": "END_CALL"}
+            return {
+                "text": "जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते!",
+                "action": "END_CALL",
+                "intent": "end_call",
+            }
 
         prev_ai = [h["content"] for h in history if h.get("role") == "assistant"]
         last_ai = prev_ai[-1] if prev_ai else ""
         if any(w in last_ai for w in ["समाप्त", "संपर्क कर लूँगा", "किसी और सहायता", "किसी और जानकारी", "दोबारा कॉल करूँ"]):
             if any(w in low for w in ["नहीं", "nahi", "no", "ठीक है", "theek", "ok", "हाँ", "haan", "yes", "बस"]):
-                return {"text": "जी धन्यवाद! स्टारचेन लैब्स से जुड़ने के लिए शुक्रिया। नमस्ते!", "action": "END_CALL"}
+                return {
+                    "text": "जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते!",
+                    "action": "END_CALL",
+                    "intent": "end_call_confirm",
+                }
+
+        # 4. Screen sharing request -> strictly not possible
+        if any(w in low for w in ["screen share", "स्क्रीन शेयर", "screen dikha", "स्क्रीन दिखा"]):
+            return {
+                "text": "कॉल पर स्क्रीन शेयर नहीं हो सकता। टीम डेमो का टाइम तय कर सकती है।",
+                "action": "CONTINUE",
+                "intent": "screen_share_unavailable",
+                "commitment_note": "Schedule live demo with client",
+            }
+
+        # 5. Client says they have no link
+        if any(w in low for w in ["mere paas koi link nahi", "koi link nahi", "link nahi hai", "कोई लिंक नहीं", "लिंक नहीं है"]):
+            return {
+                "text": "कोई बात नहीं। आप बस अपनी ज़रूरत बता दीजिए।",
+                "action": "CONTINUE",
+                "intent": "no_client_link",
+            }
+
+        # 6. Demo link requested when none configured
+        if not has_verified_link and any(w in low for w in ["demo link", "link bhej", "लिंक भेज", "डेमो लिंक"]):
+            return {
+                "text": "अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।",
+                "action": "CONTINUE",
+                "intent": "demo_link_unavailable",
+                "commitment_note": "Send demo link to client via WhatsApp",
+            }
+
+        # 7. Warm transfer / hold & connect to admin
+        transfer_triggers = [
+            "senior", "admin", "harshit", "transfer", "connect", "सीनियर", "एडमिन", "हर्षित",
+            "बात करा", "कनेक्ट", "ट्रांसफर", "price", "pricing", "charges", "discount", "प्राइस", "चार्ज", "डिस्काउंट",
+        ]
+        if any(w in low for w in transfer_triggers):
+            return {
+                "text": "जी बिल्कुल, मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। कृपया लाइन पर बने रहें।",
+                "action": "START_TRANSFER",
+                "intent": "warm_transfer",
+            }
+        if any(w in last_ai for w in ["कनेक्ट कर दूँ", "कनेक्ट कर रहा हूँ", "सीनियर से बात"]) and any(w in low for w in ["हाँ", "haan", "yes", "कर दो", "kar do", "ठीक है", "ok"]):
+            return {
+                "text": "जी बिल्कुल, मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। कृपया लाइन पर बने रहें।",
+                "action": "START_TRANSFER",
+                "intent": "warm_transfer_confirm",
+            }
+
+        return None
+
+    def reply(self, user_text: str, history: List[dict], lead: dict, system_prompt: str = "", has_verified_link: bool = False) -> dict:
+        pre = self.detect_intent_before_llm(user_text, history, has_verified_link=has_verified_link)
+        if pre is not None:
+            return pre
 
         sys_p = system_prompt or self.build_system_prompt(lead)
         msgs = [{"role": "system", "content": sys_p}] + history[-10:]
@@ -270,13 +425,15 @@ class LocalHinglishLLM:
             try:
                 status, data = self._post_json(
                     "https://api.sarvam.ai/v2/chat/completions",
-                    {"model": SARVAM_MODEL, "messages": msgs, "temperature": 0.45, "max_tokens": 110},
+                    {"model": SARVAM_MODEL, "messages": msgs, "temperature": 0.35, "max_tokens": 90},
                     {"api-subscription-key": SARVAM_API_KEY},
                 )
                 if status == 200:
                     content = (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
                     if content:
-                        return self._parse_action(content)
+                        out = self._parse_action(content, has_verified_link=has_verified_link)
+                        out["intent"] = out.get("action", "CONTINUE").lower()
+                        return out
             except Exception as e:
                 vlog(f"SARVAM_LLM_ERR: {e!r}")
 
@@ -288,7 +445,7 @@ class LocalHinglishLLM:
                     {
                         "systemInstruction": {"parts": [{"text": sys_p}]},
                         "contents": [{"role": "user", "parts": [{"text": conv or user_text}]}],
-                        "generationConfig": {"maxOutputTokens": 110, "temperature": 0.45},
+                        "generationConfig": {"maxOutputTokens": 90, "temperature": 0.35},
                     },
                     {},
                 )
@@ -296,11 +453,16 @@ class LocalHinglishLLM:
                     cands = data.get("candidates") or []
                     txt = (cands[0].get("content", {}).get("parts") or [{}])[0].get("text", "").strip() if cands else ""
                     if txt:
-                        return self._parse_action(txt)
+                        out = self._parse_action(txt, has_verified_link=has_verified_link)
+                        out["intent"] = out.get("action", "CONTINUE").lower()
+                        return out
             except Exception as e:
                 vlog(f"GEMINI_LLM_ERR: {e!r}")
 
-        return self._fallback_reply(user_text, history)
+        fb = self._fallback_reply(user_text, history)
+        out = self.enforce_truthful_reply(fb.get("text", ""), fb.get("action", "CONTINUE"), has_verified_link)
+        out["intent"] = "fallback"
+        return out
 
 
 class CallSession:
@@ -315,12 +477,14 @@ class CallSession:
         self.recent_chats: List[dict] = []
         self.custom_greeting: str = ""
         self.system_prompt: str = ""
+        self.has_verified_link: bool = False
         self.ending: bool = False
         self.history: List[dict] = []
 
         self.vad_buf = np.zeros(0, dtype=np.float32)
         self.utterance_buf: List[np.ndarray] = []
         self.speech_ms = 0
+        self.barge_dip_frames = 0
         self.silence_ms = 0
         self.total_silence_ms = 0
         self.is_ducked = False
@@ -333,6 +497,7 @@ class CallSession:
         self.in_stat_at = time.monotonic()
 
         self.speak_task: Optional[asyncio.Task] = None
+        self.hold_task: Optional[asyncio.Task] = None
         self.turn_task: Optional[asyncio.Task] = None
         self.speaking_started_at = 0.0
         self.last_audio_rx_at = time.monotonic()
@@ -427,6 +592,27 @@ class CallSession:
             self.speak_task.cancel()
         self.speak_task = asyncio.create_task(self.stream_pcm_bytes(pcm_bytes, ai_text))
 
+    async def hold_chime_loop(self):
+        """Play soft hold chime every 2.4s while waiting for admin connection."""
+        chime = self.res.cache.get("hold_chime", b"")
+        bytes_per_chunk = CHUNK_20MS * 2
+        slice_bytes = bytes_per_chunk * 5
+        try:
+            while not self.closed and self.state == "ON_HOLD" and not self.ending:
+                for off in range(0, len(chime), slice_bytes):
+                    if self.closed or self.state != "ON_HOLD" or self.ending:
+                        break
+                    await self.ws.send(chime[off: off + slice_bytes])
+                    await asyncio.sleep(0.095)
+                await asyncio.sleep(0.2)
+        except asyncio.CancelledError:
+            pass
+
+    def start_hold_mode(self):
+        if self.hold_task and not self.hold_task.done():
+            self.hold_task.cancel()
+        self.hold_task = asyncio.create_task(self.hold_chime_loop())
+
     def transcribe_pcm(self, audio_f32: np.ndarray) -> str:
         clean_audio = audio_f32.astype(np.float32)
         if len(clean_audio):
@@ -499,11 +685,24 @@ class CallSession:
             await self.send_event({"type": "transcript", "role": "client", "text": text, "partial": False})
 
             t_llm = time.perf_counter()
-            resp = await asyncio.to_thread(self.llm.reply, text, self.history, self.lead, self.system_prompt)
+            resp = await asyncio.to_thread(
+                self.llm.reply, text, self.history, self.lead, self.system_prompt, self.has_verified_link
+            )
             llm_ms = (time.perf_counter() - t_llm) * 1000
-            vlog(f"LLM ({self.call_id}) first_token_ms={llm_ms:.1f} action={resp.get('action')} reply={resp.get('text')!r}")
+            action = resp.get("action", "CONTINUE")
+            intent = resp.get("intent", action.lower())
+            vlog(f"LLM ({self.call_id}) first_token_ms={llm_ms:.1f} intent={intent} action={action} reply={resp.get('text')!r}")
 
-            if resp.get("action") == "WAIT_SILENT":
+            if resp.get("commitment_note") or resp.get("blocked_reason"):
+                await self.send_event({
+                    "type": "commitment",
+                    "promised": resp.get("commitment_note") or resp.get("blocked_reason"),
+                    "status": "pending",
+                    "tool_name": "team_followup",
+                    "blocked_reason": resp.get("blocked_reason", ""),
+                })
+
+            if action == "WAIT_SILENT":
                 await self.set_state("LISTENING")
                 return
 
@@ -512,7 +711,7 @@ class CallSession:
                 await self.set_state("LISTENING")
                 return
 
-            await self.send_event({"type": "transcript", "role": "ai", "text": reply_text, "partial": False})
+            await self.send_event({"type": "transcript", "role": "ai", "text": reply_text, "partial": False, "intent": intent})
 
             t_tts = time.perf_counter()
             pcm_parts = []
@@ -539,12 +738,25 @@ class CallSession:
                 self.start_speaking_pcm(full_pcm, reply_text)
             else:
                 self.start_speaking_pcm(self.res.cache["fallback"], "माफ़ कीजिए, कृपया दोबारा बोलें।")
-            action = resp.get("action")
+
             if action in ("OPT_OUT", "END_CALL"):
                 self.ending = True
-                wait_sec = max(2.0, min(8.0, (len(full_pcm) / 32000.0) + 0.7)) if full_pcm else 2.5
+                wait_sec = max(1.4, min(2.6, (len(full_pcm) / 32000.0) + 0.35)) if full_pcm else 1.8
                 await asyncio.sleep(wait_sec)
-                await self.send_event({"type": "end_call", "reason": "opt_out" if action == "OPT_OUT" else "client_ended"})
+                await self.send_event({"type": "end_call", "reason": "opt_out" if action == "OPT_OUT" else "client_ended", "intent": intent})
+            elif action == "START_TRANSFER":
+                wait_sec = max(1.2, min(3.2, (len(full_pcm) / 32000.0) + 0.25)) if full_pcm else 1.5
+                await asyncio.sleep(wait_sec)
+                await self.set_state("ON_HOLD")
+                self.start_hold_mode()
+                brief = " | ".join(
+                    f"{m['role']}: {m['content']}" for m in self.history[-4:]
+                )
+                await self.send_event({
+                    "type": "transfer_to_human",
+                    "reason": intent,
+                    "brief": brief[:400],
+                })
         except Exception as e:
             vlog(f"ERROR_PROCESS_TURN ({self.call_id}): {e!r}")
             self.start_speaking_pcm(
@@ -574,37 +786,43 @@ class CallSession:
                 self.in_stat_rms_sum = 0.0
                 self.in_stat_at = now_m
 
-            # Echo guard: active for the ENTIRE playback_until window while phone is playing AI audio
+            # Light echo floor only (WhatsApp WebRTC has AEC; do NOT suppress 0.015-0.05 speech!)
             is_echo = (
                 self.state in ("SPEAKING", "GREETING")
                 and time.monotonic() < self.playback_until
-                and in_rms < 0.06
+                and in_rms < 0.010
             )
             prob = 0.0 if is_echo else float(self.res.vad(torch.from_numpy(frame), SAMPLE_RATE).item())
             is_speech = prob >= 0.55 and in_rms >= 0.015
 
             if self.state in ("SPEAKING", "GREETING"):
-                # 250ms grace at start of SPEAKING so stale buffered frames never self-interrupt
-                if (time.monotonic() - self.speaking_started_at) < 0.25:
+                # 120ms grace at start of SPEAKING so stale buffered frames never self-interrupt
+                if (time.monotonic() - self.speaking_started_at) < 0.12:
                     continue
-                if prob >= 0.65 and in_rms >= 0.035:
+                if is_speech:
                     self.speech_ms += 32
+                    self.barge_dip_frames = 0
                     self.utterance_buf.append(frame)
-                    if self.speech_ms >= 160 and not self.is_ducked:
+                    if self.speech_ms >= 128 and not self.is_ducked:
                         self.is_ducked = True
                         await self.send_event({"type": "duck", "gain": 0.2})
-                    if self.speech_ms >= 320:
+                    if self.speech_ms >= 224:
+                        vlog(f"BARGE_IN_TRIGGER ({self.call_id}) speech_ms={self.speech_ms} rms={in_rms:.4f} prob={prob:.2f}")
                         await self.set_state("INTERRUPTED")
                         await self.cancel_speech_and_flush("barge_in")
                         await self.set_state("LISTENING")
                         self.silence_ms = 0
+                        self.barge_dip_frames = 0
                 else:
                     if self.speech_ms > 0:
-                        self.speech_ms = 0
-                        self.utterance_buf.clear()
-                        if self.is_ducked:
-                            self.is_ducked = False
-                            await self.send_event({"type": "duck", "gain": 1.0})
+                        self.barge_dip_frames += 1
+                        if self.barge_dip_frames > 1:
+                            self.speech_ms = 0
+                            self.barge_dip_frames = 0
+                            self.utterance_buf.clear()
+                            if self.is_ducked:
+                                self.is_ducked = False
+                                await self.send_event({"type": "duck", "gain": 1.0})
                 continue
 
             if self.state == "LISTENING":
@@ -676,6 +894,7 @@ class CallSession:
             self.call_id = str(msg.get("call_id") or self.call_id)
             self.lead = msg.get("lead") or {}
             self.recent_chats = msg.get("recent_chats") or []
+            self.has_verified_link = bool(self.llm.extract_verified_links(msg.get("playbook"), msg.get("catalog")))
             self.system_prompt = self.llm.build_system_prompt(self.lead, msg.get("playbook"), msg.get("catalog"), self.recent_chats)
             if self.recent_chats:
                 last_in = next((c.get("text", "") for c in reversed(self.recent_chats) if c.get("dir") == "in"), "")
@@ -704,9 +923,27 @@ class CallSession:
                     )
             elif st == "ended":
                 self.closed = True
+                if self.hold_task and not self.hold_task.done():
+                    self.hold_task.cancel()
                 if self.speak_task and not self.speak_task.done():
                     self.speak_task.cancel()
                 await self.set_state("ENDED")
+        elif t == "transfer_result":
+            if self.hold_task and not self.hold_task.done():
+                self.hold_task.cancel()
+            status = msg.get("status")
+            if status == "bridged":
+                await self.set_state("BRIDGED")
+            else:
+                self.ending = True
+                fallback_msg = msg.get("message") or (
+                    "हमारे सीनियर अभी दूसरी कॉल पर व्यस्त हैं, मैंने उन्हें आपकी डिटेल व्हाट्सएप पर भेज दी है। वे अभी आपको कॉल करेंगे। धन्यवाद, नमस्ते!"
+                )
+                pcm = await asyncio.to_thread(self.res.synth_pcm, fallback_msg)
+                if pcm:
+                    self.start_speaking_pcm(pcm, fallback_msg)
+                    await asyncio.sleep(max(1.5, min(2.6, (len(pcm) / 32000.0) + 0.35)))
+                await self.send_event({"type": "end_call", "reason": "transfer_whatsapp_brief"})
 
 
 async def main():
