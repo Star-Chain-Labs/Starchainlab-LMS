@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { crmCache } from "../lib/waCache";
 import { inr, csv } from "../lib/store";
-import { usePagination } from "../lib/hooks";
+import { usePagination, useDebounce } from "../lib/hooks";
 import { preloadLeadDetail } from "../lib/preload";
 import { startCrmDrag, clearCrmDrag } from "../lib/drag";
 import {
@@ -17,6 +17,7 @@ import {
   Td,
   PaginationBar,
   RowContextMenu,
+  DynamicSelect,
 } from "./ui";
 import { EstimateModal } from "./Modals";
 import DocPreview from "./DocPreview";
@@ -28,7 +29,11 @@ export default function Billing({ crm, openLead, go }) {
     [prv, setPrv] = useState(null),
     [payDetail, setPayDetail] = useState(null),
     [ctxMenu, setCtxMenu] = useState(null),
-    [flt, setFlt] = useState("");
+    [flt, setFlt] = useState(""),
+    [q, setQ] = useState(""),
+    [statusFlt, setStatusFlt] = useState(""),
+    [sortBy, setSortBy] = useState("newest"),
+    dq = useDebounce(q, 200);
   const { data: reqData } = useQuery(
     {
       queryKey: ["paymentRequests", "all"],
@@ -166,13 +171,41 @@ export default function Billing({ crm, openLead, go }) {
       },
     ],
   ];
-  const rows = crm.inv.filter(
-    (d) =>
-      !flt ||
-      (flt === "Paid"
-        ? d.type === "Invoice" && d.status === "Paid"
-        : d.type === flt),
-  );
+  const qLower = dq.trim().toLowerCase();
+  const statusLower = statusFlt.trim().toLowerCase();
+  const rows = useMemo(() => {
+    const filtered = crm.inv.filter((d) => {
+      if (
+        flt &&
+        !(flt === "Paid"
+          ? d.type === "Invoice" && d.status === "Paid"
+          : d.type === flt)
+      )
+        return false;
+      if (statusLower && String(d.status || "").toLowerCase() !== statusLower)
+        return false;
+      if (!qLower) return true;
+      const L = leadById.get(d.leadId);
+      const pi = payByLead.get(d.leadId);
+      const hay =
+        `${L?.name || ""} ${L?.phone || ""} ${L?.email || ""} ${d.id || ""} ${d.type || ""} ${d.status || ""} ${d.amount || ""} ${pi?.latest?.note || ""}`.toLowerCase();
+      return hay.includes(qLower);
+    });
+    const out = [...filtered];
+    if (sortBy === "oldest")
+      out.sort(
+        (a, b) => new Date(a.at || 0).getTime() - new Date(b.at || 0).getTime(),
+      );
+    else if (sortBy === "amount_desc")
+      out.sort((a, b) => (+b.amount || 0) - (+a.amount || 0));
+    else if (sortBy === "amount_asc")
+      out.sort((a, b) => (+a.amount || 0) - (+b.amount || 0));
+    else
+      out.sort(
+        (a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime(),
+      );
+    return out;
+  }, [crm.inv, flt, statusLower, qLower, sortBy, leadById, payByLead]);
   const act = (d) => {
     const L = lead(d.leadId);
     return (
@@ -234,8 +267,17 @@ export default function Billing({ crm, openLead, go }) {
     });
     for (const p of crm.payments || []) {
       if (invIds.has(p.documentId)) continue;
+      if (flt === "Invoice") continue;
+      if (statusLower && statusLower !== "approved" && statusLower !== "paid")
+        continue;
       const utr = p.note?.match(/UTR:\s*([A-Za-z0-9_-]+)/i)?.[1] || "";
       const req = (utr && reqByUtr.get(utr)) || reqByLead.get(p.leadId) || null;
+      if (qLower) {
+        const L = leadById.get(p.leadId);
+        const hay =
+          `${L?.name || ""} ${L?.phone || ""} ${L?.email || ""} ${p.amount || ""} ${p.method || ""} ${utr} approved paid`.toLowerCase();
+        if (!hay.includes(qLower)) continue;
+      }
       list.push({
         key: "pay-" + p.id,
         kind: "Payment",
@@ -252,10 +294,29 @@ export default function Billing({ crm, openLead, go }) {
         lp0: p,
       });
     }
+    if (sortBy === "oldest")
+      return list.sort(
+        (a, b) => new Date(a.at || 0).getTime() - new Date(b.at || 0).getTime(),
+      );
+    if (sortBy === "amount_desc")
+      return list.sort((a, b) => b.amount - a.amount);
+    if (sortBy === "amount_asc")
+      return list.sort((a, b) => a.amount - b.amount);
     return list.sort(
       (a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime(),
     );
-  }, [invRows, crm.payments, payByLead, reqByUtr, reqByLead]);
+  }, [
+    invRows,
+    crm.payments,
+    payByLead,
+    reqByUtr,
+    reqByLead,
+    flt,
+    statusLower,
+    qLower,
+    leadById,
+    sortBy,
+  ]);
   const invPg = usePagination(invPayRows, 15),
     estPg = usePagination(estRows, 15);
   const estTable = (pg) => (
@@ -445,7 +506,93 @@ export default function Billing({ crm, openLead, go }) {
             />
           ))}
         </div>
-        <PaymentVerifications crm={crm} openLead={openLead} />
+        <div className="card mb-0 border shadow-sm">
+          <div className="card-body p-3">
+            <div className="row g-2 align-items-center">
+              <div className="col-12 col-md-5">
+                <div className="input-icon input-icon-start position-relative">
+                  <span className="input-icon-addon text-muted">
+                    <i className="ti ti-search" />
+                  </span>
+                  <input
+                    type="search"
+                    className="form-control form-control-sm"
+                    placeholder="Search lead, phone, email, UTR, amount…"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    aria-label="Search billing records"
+                  />
+                </div>
+              </div>
+              <div className="col-6 col-sm-4 col-md-2">
+                <DynamicSelect
+                  value={flt}
+                  onChange={setFlt}
+                  placeholder="All Types"
+                  options={[
+                    { value: "", label: "All Types" },
+                    { value: "Paid", label: "Payment Received" },
+                    { value: "Invoice", label: "Invoices" },
+                    { value: "Estimate", label: "Estimates" },
+                  ]}
+                />
+              </div>
+              <div className="col-6 col-sm-4 col-md-2">
+                <DynamicSelect
+                  value={statusFlt}
+                  onChange={setStatusFlt}
+                  placeholder="All Statuses"
+                  options={[
+                    { value: "", label: "All Statuses" },
+                    { value: "Pending", label: "Pending" },
+                    { value: "Approved", label: "Approved" },
+                    { value: "Paid", label: "Paid" },
+                    { value: "Rejected", label: "Rejected" },
+                    { value: "Sent", label: "Sent" },
+                    { value: "Draft", label: "Draft" },
+                  ]}
+                />
+              </div>
+              <div className="col-12 col-sm-4 col-md-3 d-flex align-items-center gap-2">
+                <div className="flex-grow-1" style={{ minWidth: 0 }}>
+                  <DynamicSelect
+                    value={sortBy}
+                    onChange={setSortBy}
+                    placeholder="Sort by"
+                    options={[
+                      { value: "newest", label: "Newest First" },
+                      { value: "oldest", label: "Oldest First" },
+                      { value: "amount_desc", label: "Amount: High to Low" },
+                      { value: "amount_asc", label: "Amount: Low to High" },
+                    ]}
+                  />
+                </div>
+                {(q || flt || statusFlt || sortBy !== "newest") && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary flex-shrink-0"
+                    title="Clear filters"
+                    onClick={() => {
+                      setQ("");
+                      setFlt("");
+                      setStatusFlt("");
+                      setSortBy("newest");
+                    }}
+                  >
+                    <i className="ti ti-x" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+        <PaymentVerifications
+          crm={crm}
+          openLead={openLead}
+          searchQuery={dq}
+          statusFilter={statusFlt}
+          sortBy={sortBy}
+        />
         {(!flt || flt === "Invoice" || flt === "Paid") && (
           <div
             className="card mb-0 border shadow-sm"
