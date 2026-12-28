@@ -8,7 +8,6 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 import { callingFetch } from '@/lib/server/calling';
-import { attachAiVoiceToCall } from '@/server/ai-call-orchestrator.mjs';
 
 function internalSecret() {
   return process.env.CALLING_SERVICE_SECRET || createHmac('sha256', process.env.AUTH_SECRET || 'dev-calling-secret').update('calling').digest('hex');
@@ -58,10 +57,6 @@ export async function POST(req) {
     }
     if (!callData?.callId) {
       return NextResponse.json({ ok: false, error: callData?.error || 'Calling service unavailable', contextCached: true }, { status: 502 });
-    }
-
-    if (callData.wsPath) {
-      attachAiVoiceToCall({ callId: callData.callId, wsPath: callData.wsPath, lead: contextPack.lead || { phone: p10 } });
     }
 
     await markAiCallStarted(p10, callData.callId);

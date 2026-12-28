@@ -517,6 +517,70 @@ async function persistAndUploadRecording(callCtx) {
   uploadWithRetry(0);
 }
 
+function attachDirectVoiceService(s, callCtx, lead) {
+  const voiceUrl = env('VOICE_SERVICE_WS_URL') || 'ws://127.0.0.1:8095';
+  const voiceWs = new WebSocket(voiceUrl, { perMessageDeflate: false });
+  callCtx.voiceWs = voiceWs;
+  callCtx.voiceReady = false;
+  callCtx.pendingVoiceMsgs = [];
+
+  const sendVoiceJson = (obj) => {
+    const raw = JSON.stringify(obj);
+    if (voiceWs.readyState === WebSocket.OPEN && callCtx.voiceReady) {
+      try { voiceWs.send(raw); } catch {}
+    } else {
+      callCtx.pendingVoiceMsgs.push(raw);
+    }
+  };
+  callCtx.sendVoiceJson = sendVoiceJson;
+
+  voiceWs.on('open', () => {
+    callCtx.voiceReady = true;
+    try {
+      voiceWs.send(JSON.stringify({
+        type: 'session_start',
+        call_id: callCtx.callId,
+        lead: { id: lead?.id || '', name: lead?.name || '', phone: callCtx.phone },
+      }));
+      for (const raw of callCtx.pendingVoiceMsgs) voiceWs.send(raw);
+      callCtx.pendingVoiceMsgs = [];
+      if (callCtx.status === 'connected') {
+        voiceWs.send(JSON.stringify({ type: 'call_state', state: 'connected' }));
+      }
+    } catch {}
+    log(`[${s.userId}] Direct voice WS connected for ${callCtx.callId}`);
+  });
+
+  voiceWs.on('message', (data, isBinary) => {
+    if (!s.activeCall || s.activeCall.callId !== callCtx.callId || callCtx.ended) return;
+    if (isBinary) {
+      const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+      const samples = Math.floor(buf.length / 2);
+      if (!samples) return;
+      const f32 = new Float32Array(samples);
+      for (let i = 0; i < samples; i++) f32[i] = buf.readInt16LE(i * 2) / 32768;
+      enqueueUplinkPcm(s, f32);
+      return;
+    }
+    try {
+      const msg = JSON.parse(data.toString());
+      if (msg?.type === 'duck') {
+        s.uplinkGain = Math.max(0, Math.min(1, Number(msg.gain ?? 1)));
+      } else if (msg?.type === 'flush') {
+        flushUplinkQueue(s);
+      } else if (msg?.type === 'end_call') {
+        finalizeActiveCall(s, msg.reason || 'ai_ended');
+      } else if (msg?.type === 'transcript') {
+        log(`[ai-voice ${callCtx.callId}] ${msg.role}: ${msg.text}`);
+      }
+    } catch {}
+  });
+
+  voiceWs.on('error', (err) => {
+    log(`[${s.userId}] Direct voice WS error (${callCtx.callId}): ${err.message}`);
+  });
+}
+
 function finalizeActiveCall(s, reason = 'ended') {
   if (!s?.activeCall || s.activeCall.ended) return;
   const ctx = s.activeCall;
@@ -524,6 +588,11 @@ function finalizeActiveCall(s, reason = 'ended') {
   ctx.endedAt = new Date();
   ctx.endReason = reason;
   if (ctx.maxTimer) clearTimeout(ctx.maxTimer);
+  if (ctx.voiceWs) {
+    try { ctx.voiceWs.send(JSON.stringify({ type: 'call_state', state: 'ended' })); } catch {}
+    try { ctx.voiceWs.close(); } catch {}
+    ctx.voiceWs = null;
+  }
   stopUplinkLoop(s);
   try { s.engine?.endCall(0, true); } catch {}
   try { s.relay?.closeAll?.(); } catch {}
@@ -635,7 +704,9 @@ async function startCallingSession(rawUid) {
                         }
                         const wsSet = callWsClients.get(s.activeCall.callId);
                         if (wsSet) for (const ws of wsSet) try { ws.send(JSON.stringify({ type: 'call_state', state: 'connected' })); } catch {}
-                        if (s.activeCall.mode !== 'ai') {
+                        if (s.activeCall.mode === 'ai') {
+                          s.activeCall.sendVoiceJson?.({ type: 'call_state', state: 'connected' });
+                        } else {
                           void getConsentPcm().then(pcm => { if (pcm && s.activeCall) enqueueUplinkPcm(s, pcm); });
                         }
                       } else if (st === CallState.Ending && s.activeCall) {
@@ -672,15 +743,19 @@ async function startCallingSession(rawUid) {
                   if (!s.activeCall || !pcm?.length) return;
                   s.activeCall.recorder?.pushLead(pcm);
                   const wsSet = callWsClients.get(s.activeCall.callId);
-                  if (!wsSet?.size) return;
+                  const vWs = s.activeCall.mode === 'ai' && s.activeCall.voiceWs?.readyState === WebSocket.OPEN ? s.activeCall.voiceWs : null;
+                  if (!wsSet?.size && !vWs) return;
                   const i16 = new Int16Array(pcm.length);
                   for (let i = 0; i < pcm.length; i++) {
                     const smp = Math.max(-1, Math.min(1, pcm[i]));
                     i16[i] = smp < 0 ? Math.round(smp * 32768) : Math.round(smp * 32767);
                   }
                   const buf = Buffer.from(i16.buffer);
-                  for (const ws of wsSet) {
-                    if (ws.readyState === WebSocket.OPEN) try { ws.send(buf); } catch {}
+                  if (vWs) { try { vWs.send(buf); } catch {} }
+                  if (wsSet) {
+                    for (const ws of wsSet) {
+                      if (ws.readyState === WebSocket.OPEN) try { ws.send(buf); } catch {}
+                    }
                   }
                 },
                 cryptoHkdf: computeHkdf,
@@ -918,6 +993,9 @@ async function placeCall({ userId, leadId = '', phone, mode = 'manual' }) {
     maxTimer: setTimeout(() => finalizeActiveCall(s, 'timeout'), MAX_CALL_MS),
   };
   callIdToUser.set(callId, s.userId);
+  if (mode === 'ai') {
+    attachDirectVoiceService(s, s.activeCall, lead);
+  }
 
   log(`[${s.userId}] Placing WhatsApp call ${callId} -> ${p10}`);
   try { s.engine.updateNetworkMedium(2, 0); } catch {}
@@ -1070,7 +1148,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const wss = new WebSocketServer({ server, path: '/ws/calling', perMessageDeflate: false });
+const wss = new WebSocketServer({ server, path: '/ws/calling' });
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   const callId = String(url.searchParams.get('callId') || '');
@@ -1136,11 +1214,7 @@ process.on('uncaughtException', err => {
     log('Baileys 515 stream restart handled');
     return;
   }
-  log('Uncaught exception in calling-service:', err?.stack || err?.message || err);
-  try {
-    fs.mkdirSync(REC_DIR, { recursive: true });
-    fs.appendFileSync(path.join(REC_DIR, 'calling-errors.log'), `[${new Date().toISOString()}] ${err?.stack || err?.message || err}\n`);
-  } catch {}
+  log('Uncaught exception in calling-service:', err?.message || err);
   for (const s of userSessions.values()) {
     if (s.activeCall) finalizeActiveCall(s, 'process_error');
   }
