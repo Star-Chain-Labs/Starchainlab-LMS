@@ -595,9 +595,10 @@ async function persistAndUploadRecording(callCtx) {
 
 async function loadVoicePlaybookAndCatalog(leadId = '') {
   try {
-    const [pbRow, catRow, msgs] = await Promise.all([
+    const [pbRow, catRow, cfgRow, msgs] = await Promise.all([
       prisma.setting.findUnique({ where: { key: 'waAiPlaybook' } }).catch(() => null),
       prisma.setting.findUnique({ where: { key: 'businessCatalog' } }).catch(() => null),
+      prisma.setting.findUnique({ where: { key: 'aiVoiceConfig' } }).catch(() => null),
       leadId
         ? prisma.waMessage.findMany({
             where: { leadId },
@@ -609,10 +610,15 @@ async function loadVoicePlaybookAndCatalog(leadId = '') {
     ]);
     const pb = pbRow?.value ? (typeof pbRow.value === 'string' ? JSON.parse(pbRow.value) : pbRow.value) : null;
     const cat = catRow?.value ? (typeof catRow.value === 'string' ? JSON.parse(catRow.value) : catRow.value) : null;
+    const cfg = cfgRow?.value ? (typeof cfgRow.value === 'string' ? JSON.parse(cfgRow.value) : cfgRow.value) : {};
     const recentChats = (msgs || []).reverse().map(m => ({ dir: m.dir, text: String(m.text || '').slice(0, 200) })).filter(m => m.text);
-    return { pb, cat, recentChats };
+    const escalation = {
+      primary: String(cfg?.escalationNumber || process.env.ESCALATION_NUMBER || '').replace(/\D/g, '').slice(-10),
+      backup: String(cfg?.backupEscalationNumber || '').replace(/\D/g, '').slice(-10),
+    };
+    return { pb, cat, recentChats, escalation };
   } catch {
-    return { pb: null, cat: null, recentChats: [] };
+    return { pb: null, cat: null, recentChats: [], escalation: { primary: '', backup: '' } };
   }
 }
 
@@ -634,7 +640,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
   callCtx.sendVoiceJson = sendVoiceJson;
 
   voiceWs.on('open', async () => {
-    const { pb, cat, recentChats } = await loadVoicePlaybookAndCatalog(lead?.id || '');
+    const { pb, cat, recentChats, escalation } = await loadVoicePlaybookAndCatalog(lead?.id || '');
     callCtx.voiceReady = true;
     try {
       voiceWs.send(JSON.stringify({
@@ -644,6 +650,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
         playbook: pb,
         catalog: cat,
         recent_chats: recentChats,
+        escalation,
       }));
       for (const raw of callCtx.pendingVoiceMsgs) voiceWs.send(raw);
       callCtx.pendingVoiceMsgs = [];
@@ -740,15 +747,25 @@ function attachDirectVoiceService(s, callCtx, lead) {
             const cfg = cfgRow?.value ? (typeof cfgRow.value === 'string' ? JSON.parse(cfgRow.value) : cfgRow.value) : {};
             const escNum = String(cfg?.escalationNumber || process.env.ESCALATION_NUMBER || '').replace(/\D/g, '').slice(-10);
             const backupNum = String(cfg?.backupEscalationNumber || '').replace(/\D/g, '').slice(-10);
-            const brief = `Warm Transfer Alert (${callCtx.phone}${lead?.name ? ` - ${lead.name}` : ''}): ${msg.brief || 'Client requested senior/pricing discussion.'}`;
-            log(`[ai-voice ${callCtx.callId}] TRANSFER_TO_HUMAN primary=${escNum || 'unset'} backup=${backupNum || 'unset'} brief=${brief}`);
+            const clientSummary = String(msg.brief || 'Project & pricing discussion').trim();
+            const brief = [
+              '*Warm Transfer / Senior Callback Request*',
+              `Client Name: ${lead?.name || 'New Prospect'}`,
+              `Client Number: ${callCtx.phone}`,
+              `Requirement / Context: ${clientSummary}`,
+              'Action: Please call the client back or join the call.',
+            ].join('\n');
+            log(`[ai-voice ${callCtx.callId}] TRANSFER_TO_HUMAN primary=${escNum || 'unset'} backup=${backupNum || 'unset'} brief=${clientSummary}`);
 
-            // Always send WhatsApp brief to primary & backup numbers
-            if (escNum && s.sock?.sendMessage) {
-              await s.sock.sendMessage(`91${escNum}@s.whatsapp.net`, { text: brief }).catch(() => {});
-            }
-            if (backupNum && backupNum !== escNum && s.sock?.sendMessage) {
-              await s.sock.sendMessage(`91${backupNum}@s.whatsapp.net`, { text: `[Backup Escalation] ${brief}` }).catch(() => {});
+            // Send clean structured WhatsApp brief once per call
+            if (!callCtx.transferBriefSent) {
+              callCtx.transferBriefSent = true;
+              if (escNum && s.sock?.sendMessage) {
+                await s.sock.sendMessage(`91${escNum}@s.whatsapp.net`, { text: brief }).catch(() => {});
+              }
+              if (backupNum && backupNum !== escNum && s.sock?.sendMessage) {
+                await s.sock.sendMessage(`91${backupNum}@s.whatsapp.net`, { text: brief }).catch(() => {});
+              }
             }
 
             if (lead?.id) {

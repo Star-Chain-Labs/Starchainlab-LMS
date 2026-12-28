@@ -55,7 +55,8 @@ cases = [
     ("screen_1", "Screen share karke dikhao", [], "CONTINUE"),
     ("nolink_1", "Mere paas koi link nahi hai", [], "CONTINUE"),
     ("xfer_1", "Senior se baat karao", [], "START_TRANSFER"),
-    ("xfer_2", "Pricing aur discount batao", [], "START_TRANSFER"),
+    ("xfer_2", "Pricing aur discount batao", [], "OFFER_TRANSFER"),
+    ("senior_num", "Senior ka number batao", [], "CONTINUE"),
 ]
 
 results = []

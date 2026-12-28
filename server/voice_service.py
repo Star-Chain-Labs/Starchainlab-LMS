@@ -478,10 +478,34 @@ class LocalHinglishLLM:
                 "commitment_note": "Send demo link to client via WhatsApp",
             }
 
-        # 7. Warm transfer / hold & connect to admin
+        # 6b. Client asks for Senior's phone number
+        if any(w in low for w in ["number batao", "number de do", "number do", "senior ka number", "नंबर बताओ", "नंबर दे दो", "नंबर होता"]):
+            esc = (self.escalation_number or self.backup_escalation_number) if hasattr(self, "escalation_number") else ""
+            if esc and len(esc) >= 10:
+                spaced = " ".join([esc[:3], esc[3:6], esc[6:]])
+                return {
+                    "text": f"जी, हमारे सीनियर का नंबर है {spaced}। मैंने आपकी जानकारी भी उन्हें व्हाट्सएप पर भेज दी है।",
+                    "action": "CONTINUE",
+                    "intent": "senior_number_query",
+                }
+            return {
+                "text": "मैंने आपकी जानकारी हमारे सीनियर को व्हाट्सएप पर भेज दी है, वे अभी आपको अपने नंबर से कॉल करेंगे।",
+                "action": "CONTINUE",
+                "intent": "senior_number_query",
+            }
+
+        # 7a. Pricing / Charges asked -> explain complexity-based pricing first, then offer transfer
+        if any(w in low for w in ["price", "pricing", "rate", "kitna", "charges", "cost", "discount", "प्राइस", "प्राइसिंग", "रेट", "कितना", "खर्च", "चार्ज", "डिस्काउंट"]):
+            return {
+                "text": "सर, प्राइसिंग आपके प्रोजेक्ट और सॉफ्टवेयर की कॉम्प्लेक्सिटी और फीचर्स पर निर्भर करती है। अगर आप चाहें, तो मैं आपकी कॉल हमारे सीनियर से कनेक्ट कर दूँ?",
+                "action": "OFFER_TRANSFER",
+                "intent": "pricing_explain",
+            }
+
+        # 7b. Warm transfer / hold & connect to admin (only on explicit request or confirmation)
         transfer_triggers = [
             "senior", "admin", "harshit", "transfer", "connect", "सीनियर", "एडमिन", "हर्षित",
-            "बात करा", "कनेक्ट", "ट्रांसफर", "price", "pricing", "charges", "discount", "प्राइस", "चार्ज", "डिस्काउंट",
+            "बात करा", "बात करवाओ", "कनेक्ट", "ट्रांसफर",
         ]
         if any(w in low for w in transfer_triggers):
             return {
@@ -582,6 +606,8 @@ class CallSession:
         self.custom_greeting: str = ""
         self.system_prompt: str = ""
         self.has_verified_link: bool = False
+        self.escalation_number: str = ""
+        self.backup_escalation_number: str = ""
         self.ending: bool = False
         self.history: List[dict] = []
 
@@ -855,9 +881,8 @@ class CallSession:
                 await asyncio.sleep(wait_sec)
                 await self.set_state("ON_HOLD")
                 self.start_hold_mode()
-                brief = " | ".join(
-                    f"{m['role']}: {m['content']}" for m in self.history[-4:]
-                )
+                client_msgs = [m["content"] for m in self.history if m.get("role") == "user" and m.get("content")]
+                brief = " | ".join(client_msgs[-4:]) if client_msgs else "Client requested senior discussion"
                 await self.send_event({
                     "type": "transfer_to_human",
                     "reason": intent,
@@ -1000,6 +1025,11 @@ class CallSession:
             self.call_id = str(msg.get("call_id") or self.call_id)
             self.lead = msg.get("lead") or {}
             self.recent_chats = msg.get("recent_chats") or []
+            esc = msg.get("escalation") or {}
+            self.escalation_number = str(esc.get("primary") or "")
+            self.backup_escalation_number = str(esc.get("backup") or "")
+            self.llm.escalation_number = self.escalation_number
+            self.llm.backup_escalation_number = self.backup_escalation_number
             self.has_verified_link = bool(self.llm.extract_verified_links(msg.get("playbook"), msg.get("catalog")))
             self.system_prompt = self.llm.build_system_prompt(self.lead, msg.get("playbook"), msg.get("catalog"), self.recent_chats)
             if self.recent_chats:
