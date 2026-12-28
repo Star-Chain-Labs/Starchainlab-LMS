@@ -9,8 +9,8 @@ const VOICE_WS_URL = process.env.VOICE_SERVICE_WS_URL || 'ws://127.0.0.1:8095';
  */
 export function attachAiVoiceToCall({ callId, wsPath, lead = {}, onEvent }) {
   const callingWsUrl = `${CALLING_BASE.replace(/^http/, 'ws')}${wsPath}`;
-  const callWs = new WebSocket(callingWsUrl);
-  const voiceWs = new WebSocket(VOICE_WS_URL);
+  const callWs = new WebSocket(callingWsUrl, { perMessageDeflate: false });
+  const voiceWs = new WebSocket(VOICE_WS_URL, { perMessageDeflate: false });
 
   let closed = false;
   const cleanup = () => {

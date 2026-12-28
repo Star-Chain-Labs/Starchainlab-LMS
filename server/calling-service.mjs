@@ -1070,7 +1070,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const wss = new WebSocketServer({ server, path: '/ws/calling' });
+const wss = new WebSocketServer({ server, path: '/ws/calling', perMessageDeflate: false });
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   const callId = String(url.searchParams.get('callId') || '');
@@ -1136,7 +1136,11 @@ process.on('uncaughtException', err => {
     log('Baileys 515 stream restart handled');
     return;
   }
-  log('Uncaught exception in calling-service:', err?.message || err);
+  log('Uncaught exception in calling-service:', err?.stack || err?.message || err);
+  try {
+    fs.mkdirSync(REC_DIR, { recursive: true });
+    fs.appendFileSync(path.join(REC_DIR, 'calling-errors.log'), `[${new Date().toISOString()}] ${err?.stack || err?.message || err}\n`);
+  } catch {}
   for (const s of userSessions.values()) {
     if (s.activeCall) finalizeActiveCall(s, 'process_error');
   }
