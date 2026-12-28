@@ -373,7 +373,7 @@ async def main():
                 session.speak_task.cancel()
 
     print(f"[voice] Listening on ws://{HOST}:{PORT}", flush=True)
-    async with websockets.serve(handler, HOST, PORT, max_size=2**20, compression=None):
+    async with websockets.serve(handler, HOST, PORT, max_size=2**20):
         await asyncio.Future()
 
 
