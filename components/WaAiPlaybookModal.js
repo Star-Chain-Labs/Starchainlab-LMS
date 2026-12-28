@@ -32,6 +32,15 @@ const EMPTY_RULE = () => ({
   action: "",
 });
 
+const EMPTY_DEMO = () => ({
+  id: `d_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  title: "",
+  url: "",
+  username: "",
+  password: "",
+  notes: "",
+});
+
 export default function WaAiPlaybookModal({ crm, onClose }) {
   const [tab, setTab] = useState("behavior");
   const [loading, setLoading] = useState(true);
@@ -44,6 +53,7 @@ export default function WaAiPlaybookModal({ crm, onClose }) {
   const [customerPersonas, setCustomerPersonas] = useState([EMPTY_PERSONA()]);
   const [replyRules, setReplyRules] = useState([EMPTY_RULE()]);
   const [stageRules, setStageRules] = useState([]);
+  const [demoLinks, setDemoLinks] = useState([EMPTY_DEMO()]);
 
   // Sandbox test state
   const [testMsg, setTestMsg] = useState("");
@@ -69,6 +79,7 @@ export default function WaAiPlaybookModal({ crm, onClose }) {
           );
           setReplyRules(pb.replyRules?.length ? pb.replyRules : [EMPTY_RULE()]);
           setStageRules(Array.isArray(pb.stageRules) ? pb.stageRules : []);
+          setDemoLinks(pb.demoLinks?.length ? pb.demoLinks : [EMPTY_DEMO()]);
         }
       })
       .catch(() => {})
@@ -86,6 +97,7 @@ export default function WaAiPlaybookModal({ crm, onClose }) {
     customerPersonas: customerPersonas.filter((p) => p.type.trim() && p.howToTalk.trim()),
     replyRules: replyRules.filter((r) => r.when.trim() && r.replyGuide.trim()),
     stageRules: stageRules.filter((s) => s.stage && s.guidance.trim()),
+    demoLinks: demoLinks.filter((d) => d.title.trim() || d.url.trim()),
   });
 
   const save = async () => {
@@ -157,6 +169,7 @@ export default function WaAiPlaybookModal({ crm, onClose }) {
                 ["behavior", "Behavior & Tone"],
                 ["personas", `Customer Types (${customerPersonas.filter((p) => p.type.trim()).length})`],
                 ["rules", `When → Reply (${replyRules.filter((r) => r.when.trim()).length})`],
+                ["demos", `Demo Links (${demoLinks.filter((d) => d.title.trim() || d.url.trim()).length})`],
                 ["stages", "Stages & Test AI"],
               ].map(([k, lbl]) => (
                 <button
@@ -354,6 +367,96 @@ export default function WaAiPlaybookModal({ crm, onClose }) {
               <div>
                 <Btn i="plus" onClick={() => setReplyRules((prev) => [...prev, EMPTY_RULE()])}>
                   Add Reply Rule
+                </Btn>
+              </div>
+            </div>
+          )}
+
+          {tab === "demos" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
+              <small className="text-muted">
+                Yahan apne products/softwares ke Demo Links aur Demo ID / Password add karein — AI WhatsApp chat aur call par sirf yahi verified demo details share karega:
+              </small>
+              {demoLinks.map((d, idx) => (
+                <div key={d.id} className="border rounded p-2 bg-light-subtle">
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+                      gap: 8,
+                      alignItems: "center",
+                    }}
+                  >
+                    <input
+                      className="form-control form-control-sm"
+                      placeholder="Demo Name / Product (e.g. E-Commerce Admin)"
+                      value={d.title}
+                      onChange={(e) =>
+                        setDemoLinks((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)),
+                        )
+                      }
+                    />
+                    <input
+                      className="form-control form-control-sm"
+                      placeholder="Demo Link URL (https://...)"
+                      value={d.url}
+                      onChange={(e) =>
+                        setDemoLinks((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, url: e.target.value } : x)),
+                        )
+                      }
+                    />
+                    <input
+                      className="form-control form-control-sm"
+                      placeholder="Demo ID / Username"
+                      value={d.username}
+                      onChange={(e) =>
+                        setDemoLinks((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, username: e.target.value } : x)),
+                        )
+                      }
+                    />
+                    <input
+                      className="form-control form-control-sm"
+                      placeholder="Demo Password"
+                      value={d.password}
+                      onChange={(e) =>
+                        setDemoLinks((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, password: e.target.value } : x)),
+                        )
+                      }
+                    />
+                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <input
+                        className="form-control form-control-sm"
+                        placeholder="Notes (optional, e.g. Admin Panel)"
+                        value={d.notes}
+                        onChange={(e) =>
+                          setDemoLinks((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, notes: e.target.value } : x)),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-danger flex-shrink-0"
+                        title="Remove"
+                        onClick={() =>
+                          setDemoLinks((prev) =>
+                            prev.length > 1 ? prev.filter((_, i) => i !== idx) : [EMPTY_DEMO()],
+                          )
+                        }
+                      >
+                        <i className="ti ti-trash" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <div>
+                <Btn i="plus" onClick={() => setDemoLinks((prev) => [...prev, EMPTY_DEMO()])}>
+                  Add Demo Link
                 </Btn>
               </div>
             </div>

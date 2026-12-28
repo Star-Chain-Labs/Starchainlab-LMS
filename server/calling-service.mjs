@@ -708,6 +708,31 @@ function attachDirectVoiceService(s, callCtx, lead) {
             }).catch(() => {});
           }
         }
+      } else if (msg?.type === 'send_demo_link') {
+        void (async () => {
+          try {
+            const pbRow = await prisma.setting.findUnique({ where: { key: 'waAiPlaybook' } }).catch(() => null);
+            const pb = pbRow?.value ? (typeof pbRow.value === 'string' ? JSON.parse(pbRow.value) : pbRow.value) : {};
+            const demos = Array.isArray(pb?.demoLinks) ? pb.demoLinks.filter(d => d?.url || d?.title) : [];
+            if (!demos.length || !s.sock?.sendMessage) return;
+            const q = String(msg.query || '').toLowerCase();
+            const matched = demos.filter(d => q && (String(d.title || '').toLowerCase().includes(q) || q.includes(String(d.title || '').toLowerCase())));
+            const toSend = (matched.length ? matched : demos).slice(0, 5);
+            const text = [
+              '*Demo Links & Login Details:*',
+              ...toSend.map((d, i) =>
+                `${i + 1}. *${d.title || 'Demo'}*\nLink: ${d.url || '-'}${d.username ? `\nID: ${d.username}` : ''}${d.password ? `\nPassword: ${d.password}` : ''}${d.notes ? `\nNote: ${d.notes}` : ''}`
+              ),
+            ].join('\n\n');
+            const p10 = last10(callCtx.phone);
+            if (p10.length === 10) {
+              await s.sock.sendMessage(`${COUNTRY_CODE}${p10}@s.whatsapp.net`, { text });
+              log(`[ai-voice ${callCtx.callId}] SENT_DEMO_LINK (${toSend.length} items) to ${p10}`);
+            }
+          } catch (e) {
+            log(`[ai-voice ${callCtx.callId}] send_demo_link err: ${e.message}`);
+          }
+        })();
       } else if (msg?.type === 'transfer_to_human') {
         void (async () => {
           try {

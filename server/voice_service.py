@@ -186,6 +186,9 @@ class LocalHinglishLLM:
             for k in ("demoUrl", "websiteUrl", "url", "link"):
                 if playbook.get(k):
                     verified.append(str(playbook.get(k)))
+            for d in (playbook.get("demoLinks") or [])[:30]:
+                if isinstance(d, dict) and d.get("url"):
+                    verified.append(str(d.get("url")))
             for m_url in re.findall(r"https?://\S+", str(playbook.get("adminInstructions", ""))):
                 verified.append(m_url)
         items = catalog if isinstance(catalog, list) else ((catalog or {}).get("items") if isinstance(catalog, dict) else [])
@@ -429,8 +432,14 @@ class LocalHinglishLLM:
                 "intent": "no_client_link",
             }
 
-        # 6. Demo link requested when none configured
-        if not has_verified_link and any(w in low for w in ["demo link", "link bhej", "लिंक भेज", "डेमो लिंक"]):
+        # 6. Demo link requested
+        if any(w in low for w in ["demo link", "link bhej", "लिंक भेज", "डेमो लिंक"]):
+            if has_verified_link:
+                return {
+                    "text": "जी बिल्कुल, मैं अभी आपको व्हाट्सएप पर डेमो लिंक और लॉगिन डिटेल भेज रहा हूँ।",
+                    "action": "SEND_DEMO_LINK",
+                    "intent": "send_demo_link",
+                }
             return {
                 "text": "अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।",
                 "action": "CONTINUE",
@@ -808,6 +817,8 @@ class CallSession:
                 wait_sec = max(1.4, min(2.6, (len(full_pcm) / 32000.0) + 0.35)) if full_pcm else 1.8
                 await asyncio.sleep(wait_sec)
                 await self.send_event({"type": "end_call", "reason": "opt_out" if action == "OPT_OUT" else "client_ended", "intent": intent})
+            elif action == "SEND_DEMO_LINK":
+                await self.send_event({"type": "send_demo_link", "query": text})
             elif action == "START_TRANSFER":
                 wait_sec = max(1.2, min(3.2, (len(full_pcm) / 32000.0) + 0.25)) if full_pcm else 1.5
                 await asyncio.sleep(wait_sec)
