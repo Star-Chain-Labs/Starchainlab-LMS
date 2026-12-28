@@ -1,18 +1,20 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "../lib/toast";
 import { Field, Pri } from "./ui";
 
 export default function AiVoiceSettingsCard({ crm }) {
   const [cfg, setCfg] = useState(null);
   const [saving, setSaving] = useState(false);
+  const apiRef = useRef(crm.api);
+  apiRef.current = crm.api;
 
   useEffect(() => {
-    crm
-      .api("/ai-voice/config")
+    apiRef
+      .current("/ai-voice/config")
       .then((r) => setCfg(r?.config || null))
       .catch(() => {});
-  }, [crm]);
+  }, []);
 
   if (!cfg) return null;
 
