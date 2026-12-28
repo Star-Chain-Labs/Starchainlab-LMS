@@ -95,10 +95,15 @@ class LocalHinglishLLM:
                     return {"text": c, "action": action}
             return {"text": candidates[0], "action": action}
 
-        if any(w in low for w in ["call mat", "mat karo", "do not call", "band karo", "don't call", "मत करो", "बंद करो"]):
+        if any(w in low for w in ["call mat", "mat karo", "do not call", "band karo", "don't call", "मत करो", "बंद करो", "नहीं चाहिए", "nahi chahiye"]):
             return {"text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। धन्यवाद।", "action": "OPT_OUT"}
         if any(w in low for w in ["ruko", "ek minute", "suno", "hold", "wait", "रुको", "एक मिनट", "सुनो"]):
             return {"text": "", "action": "WAIT_SILENT"}
+        if any(w in low for w in ["kyu", "kyon", "kisliye", "kis liye", "kaun", "why", "क्यों", "किसलिए", "किस लिए", "कौन", "कॉल किया", "कॉल किए"]):
+            return pick([
+                "जी मैं स्टारचेन लैब्स की तरफ से बोल रहा हूँ। आपने हमारे CRM और व्हाट्सएप ऑटोमेशन सॉफ्टवेयर में इंटरेस्ट दिखाया था, उसी के बारे में बात करने के लिए कॉल किया है। क्या आप इसका छोटा सा डेमो देखना चाहेंगे?",
+                "जी मैंने आपको हमारे बिज़नेस ऑटोमेशन और लीड मैनेजमेंट सॉफ्टवेयर के बारे में बताने के लिए कॉल किया है। क्या आप अपनी टीम के लिए ऐसा सिस्टम देख रहे हैं?",
+            ])
         if any(w in low for w in ["busy", "baad me", "later", "बाद में", "व्यस्त", "बिजी", "अभी नहीं"]):
             return pick([
                 "कोई बात नहीं जी, मैं आपका कॉलबैक बाद के लिए शेड्यूल कर देता हूँ। किस समय कॉल करना ठीक रहेगा?",
