@@ -912,8 +912,8 @@ class CallSession:
                     self.silence_ms = 0
                     self.total_silence_ms = 0
                     self.utterance_buf.append(frame)
-                    # Cap max single utterance at 5000ms so background noise never traps VAD
-                    if self.speech_ms >= 5000:
+                    # Cap max single utterance at 12000ms so longer client sentences complete cleanly
+                    if self.speech_ms >= 12000:
                         vlog(f"VAD_MAX_UTTERANCE ({self.call_id}) speech_ms={self.speech_ms}")
                         audio_turn = np.concatenate(self.utterance_buf)
                         self.utterance_buf.clear()
