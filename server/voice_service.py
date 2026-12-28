@@ -82,21 +82,56 @@ class VoiceEngineResources:
 
 
 class LocalHinglishLLM:
-    """Free local responder interface (no Ollama required). Swappable with llama-cpp-python on Linux VPS."""
+    """Free local responder interface (no Ollama required). Handles Devanagari + Roman Hinglish without repeating."""
 
     def reply(self, user_text: str, history: List[dict], lead: dict) -> dict:
         low = user_text.lower()
-        if any(w in low for w in ["call mat", "mat karo", "do not call", "band karo", "don't call"]):
+        prev_ai = [h["content"] for h in history if h.get("role") == "assistant"]
+        last_ai = prev_ai[-1] if prev_ai else ""
+
+        def pick(candidates: List[str], action: str = "CONTINUE") -> dict:
+            for c in candidates:
+                if c != last_ai:
+                    return {"text": c, "action": action}
+            return {"text": candidates[0], "action": action}
+
+        if any(w in low for w in ["call mat", "mat karo", "do not call", "band karo", "don't call", "मत करो", "बंद करो"]):
             return {"text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। धन्यवाद।", "action": "OPT_OUT"}
-        if any(w in low for w in ["ruko", "ek minute", "suno", "hold", "wait"]):
+        if any(w in low for w in ["ruko", "ek minute", "suno", "hold", "wait", "रुको", "एक मिनट", "सुनो"]):
             return {"text": "", "action": "WAIT_SILENT"}
-        if any(w in low for w in ["price", "rate", "kitna", "cost", "pricing", "discount", "quotation", "fees"]):
-            return {"text": "प्राइसिंग और डिस्काउंट की सही जानकारी के लिए मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर सकता हूँ। क्या मैं अभी कॉल ट्रांसफर कर दूँ?", "action": "OFFER_TRANSFER"}
-        if any(w in low for w in ["demo", "crm", "mlm", "software", "plan", "chahiye", "details", "jaankari"]):
-            return {"text": "जी ज़रूर, हमारा सिस्टम लीड मैनेजमेंट, व्हाट्सएप ऑटोमेशन और बिलिंग सब संभालता है। आपकी टीम में कितने लोग काम करते हैं?", "action": "CONTINUE"}
-        if any(w in low for w in ["haan", "yes", "ji", "bolo", "boliye", "theek"]):
-            return {"text": "बहुत बढ़िया! बताइए आप किस बिज़नेस या सॉफ्टवेयर के बारे में जानकारी चाहते हैं?", "action": "CONTINUE"}
-        return {"text": "जी समझ गया। क्या आप इसके प्राइसिंग या लाइव डेमो के बारे में जानना चाहेंगे?", "action": "CONTINUE"}
+        if any(w in low for w in ["busy", "baad me", "later", "बाद में", "व्यस्त", "बिजी", "अभी नहीं"]):
+            return pick([
+                "कोई बात नहीं जी, मैं आपका कॉलबैक बाद के लिए शेड्यूल कर देता हूँ। किस समय कॉल करना ठीक रहेगा?",
+                "जी ठीक है, आप बता दें किस टाइम कॉल करूँ? धन्यवाद।",
+            ], "CALLBACK")
+        if any(w in low for w in [
+            "price", "rate", "kitna", "cost", "pricing", "discount", "quotation", "fees", "senior", "harshit", "connect", "transfer",
+            "प्राइस", "रेट", "कितना", "पैसा", "फीस", "डिस्काउंट", "कोटेशन", "सीनियर", "हर्षित", "बात करा", "कनेक्ट", "ट्रांसफर",
+        ]):
+            return pick([
+                "प्राइसिंग और डिस्काउंट की सही जानकारी के लिए मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। क्या मैं अभी कॉल ट्रांसफर कर दूँ?",
+                "जी बिल्कुल, मैं आपकी बात अभी हमारे सीनियर एडमिन से करा देता हूँ, एक सेकंड लाइन पर रहें।",
+            ], "OFFER_TRANSFER")
+        if any(w in low for w in [
+            "demo", "crm", "mlm", "software", "plan", "chahiye", "details", "jaankari", "whatsapp", "automation", "billing", "lead",
+            "डेमो", "सॉफ्टवेयर", "प्लान", "जानकारी", "व्हाट्सएप", "बिलिंग", "लीड", "कैसे काम", "बताओ", "बताइए",
+        ]):
+            return pick([
+                "हमारा सिस्टम लीड मैनेजमेंट, व्हाट्सएप ऑटोमेशन, फॉलो-अप और बिलिंग सब एक साथ संभालता है। आपकी टीम में अभी कितने लोग काम करते हैं?",
+                "जी, इसमें आपको लाइव डेमो भी मिल जाएगा ताकि आप पूरा सिस्टम देख सकें। क्या आप आज या कल डेमो देखना चाहेंगे?",
+            ])
+        if any(w in low for w in [
+            "haan", "yes", "ji", "bolo", "boliye", "theek", "hello", "namaste", "hi", "ok", "accha",
+            "हां", "हाँ", "जी", "बोलो", "बोलिए", "ठीक", "हैलो", "नमस्ते", "अच्छा", "सुन रहा",
+        ]):
+            return pick([
+                "बहुत बढ़िया! बताइए आप किस सॉफ्टवेयर या बिज़नेस ऑटोमेशन के बारे में जानकारी चाहते हैं?",
+                "जी, क्या आप लीड मैनेजमेंट, व्हाट्सएप बॉट या बिलिंग सिस्टम के बारे में जानना चाह रहे हैं?",
+            ])
+        return pick([
+            f"जी मैंने आपकी बात सुनी। आप किस सर्विस या सॉफ्टवेयर के बारे में जानकारी लेना चाहते हैं?",
+            "जी समझ गया। क्या आप इसका लाइव डेमो देखना चाहेंगे या सीनियर से प्राइसिंग पर बात करना चाहेंगे?",
+        ])
 
 
 class CallSession:
@@ -118,6 +153,7 @@ class CallSession:
         self.is_ducked = False
         self.last_out_rms = 0.0
         self.last_out_at = 0.0
+        self.playback_until = 0.0
         self.silence_6s_sent = False
 
         self.speak_task: Optional[asyncio.Task] = None
@@ -174,17 +210,24 @@ class CallSession:
         self.frames_sent = 0
         await self.set_state("SPEAKING")
 
+        dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
+        self.playback_until = time.monotonic() + dur_sec + 0.35
+
         try:
-            for off in range(0, len(pcm_bytes), bytes_per_chunk):
+            # Send in smooth 100ms (3200B) slices without sleeping 18ms so Node's 20ms pacer never underruns
+            slice_bytes = bytes_per_chunk * 5
+            for off in range(0, len(pcm_bytes), slice_bytes):
                 if self.closed:
                     break
-                chunk = pcm_bytes[off: off + bytes_per_chunk]
+                chunk = pcm_bytes[off: off + slice_bytes]
                 arr = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32768.0
                 self.last_out_rms = float(np.sqrt(np.mean(arr * arr))) if len(arr) else 0.0
                 self.last_out_at = time.monotonic()
                 await self.ws.send(chunk)
-                self.frames_sent += 1
-                await asyncio.sleep(0.018)
+                self.frames_sent += max(1, len(chunk) // bytes_per_chunk)
+            # Wait for actual phone playback to complete (interruptible if user barges in!)
+            while not self.closed and time.monotonic() < self.playback_until:
+                await asyncio.sleep(0.05)
             if not self.closed and self.state == "SPEAKING":
                 self.is_ducked = False
                 await self.send_event({"type": "duck", "gain": 1.0})
@@ -210,10 +253,12 @@ class CallSession:
             audio_f32,
             language="hi",
             vad_filter=False,
-            initial_prompt="Namaste, Starchain CRM, MLM software, pricing, demo, WhatsApp, ruko, haan.",
+            no_speech_threshold=0.65,
+            condition_on_previous_text=False,
         )
-        text = " ".join(s.text.strip() for s in segments).strip()
+        text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.65).strip()
         stt_ms = (time.perf_counter() - t_stt) * 1000
+        print(f"[voice] client ({self.call_id}): {text!r}", flush=True)
         if not text:
             await self.set_state("LISTENING")
             return

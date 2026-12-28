@@ -421,18 +421,22 @@ function startUplinkLoop(s) {
   const tick = () => {
     if (!s.engine || !s.capturePtr || !s.activeCall) { s.uplinkTimer = null; return; }
     const nowMs = Date.now();
-    if (nextAt < nowMs - 100) nextAt = nowMs;
-    let frame = s.uplinkQueue.shift() || new Float32Array(step);
+    if (nextAt < nowMs - 120) nextAt = nowMs - intervalMs;
     const gain = typeof s.uplinkGain === 'number' ? s.uplinkGain : 1;
-    if (gain !== 1 && frame.length) {
-      const scaled = new Float32Array(frame.length);
-      for (let i = 0; i < frame.length; i++) scaled[i] = frame[i] * gain;
-      frame = scaled;
+    let sent = 0;
+    while (nextAt <= nowMs + 2 && sent < 3) {
+      let frame = s.uplinkQueue.shift() || new Float32Array(step);
+      if (gain !== 1 && frame.length) {
+        const scaled = new Float32Array(frame.length);
+        for (let i = 0; i < frame.length; i++) scaled[i] = frame[i] * gain;
+        frame = scaled;
+      }
+      try { s.engine.sendAudioData(frame, s.capturePtr); } catch {}
+      s.activeCall.recorder?.pushAgent(frame);
+      nextAt += intervalMs;
+      sent++;
     }
-    try { s.engine.sendAudioData(frame, s.capturePtr); } catch {}
-    s.activeCall.recorder?.pushAgent(frame);
-    nextAt += intervalMs;
-    s.uplinkTimer = setTimeout(tick, Math.max(1, nextAt - nowMs));
+    s.uplinkTimer = setTimeout(tick, Math.max(1, Math.round(nextAt - Date.now())));
   };
   s.uplinkTimer = setTimeout(tick, 0);
 }
@@ -975,7 +979,7 @@ async function placeCall({ userId, leadId = '', phone, mode = 'manual' }) {
   });
 
   const recorder = new CallRecorder({ callId, leadName: lead?.name || p10, phone: p10, startedAt });
-  s.maxUplinkQueueChunks = mode === 'ai' ? 10 : 500;
+  s.maxUplinkQueueChunks = mode === 'ai' ? 250 : 500;
   s.uplinkGain = 1;
   s.activeCall = {
     callId,
