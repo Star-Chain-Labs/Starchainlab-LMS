@@ -15,7 +15,7 @@ from silero_vad import load_silero_vad
 
 HOST = os.environ.get("VOICE_SERVICE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("VOICE_SERVICE_PORT", "8095"))
-WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "tiny")
+WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "base")
 VOICE_DIR = os.path.abspath(".cache-voice")
 VOICE_NAME = os.environ.get("PIPER_VOICE", "hi_IN-pratham-medium")
 
@@ -142,6 +142,13 @@ class LocalHinglishLLM:
                 "जी बिल्कुल, मैं आपकी बात अभी हमारे सीनियर एडमिन से करा देता हूँ, एक सेकंड लाइन पर रहें।",
             ], "OFFER_TRANSFER")
         if any(w in low for w in [
+            "ecommerce", "e-commerce", "e commerce", "shopping", "store", "website", "app", "ई-कॉमर्स", "इ कॉमर्स", "ई कॉमर्स", "वेबसाइट",
+        ]):
+            return pick([
+                "जी बिल्कुल! ई-कॉमर्स बिज़नेस के लिए हमारा सिस्टम व्हाट्सएप ऑर्डर अपडेट्स, पेमेंट लिंक्स, लीड ट्रैकिंग और ऑटोमेटेड फॉलो-अप सब संभालता है। क्या आप इसका लाइव डेमो या प्राइसिंग जानना चाहेंगे?",
+                "हाँ जी, ई-कॉमर्स के लिए इसमें ऑटोमेटेड व्हाट्सएप कैटलॉग, पेमेंट रिमाइंडर और कस्टमर सपोर्ट सब मिलता है। आपकी वेबसाइट अभी किस प्लेटफॉर्म पर है?",
+            ])
+        if any(w in low for w in [
             "demo", "crm", "mlm", "software", "plan", "chahiye", "details", "jaankari", "whatsapp", "automation", "billing", "lead",
             "डेमो", "सॉफ्टवेयर", "प्लान", "जानकारी", "व्हाट्सएप", "बिलिंग", "लीड", "कैसे काम", "बताओ", "बताइए",
         ]):
@@ -191,6 +198,8 @@ class CallSession:
         self.speak_task: Optional[asyncio.Task] = None
         self.turn_task: Optional[asyncio.Task] = None
         self.speaking_started_at = 0.0
+        self.last_audio_rx_at = time.monotonic()
+        self.watchdog_task: Optional[asyncio.Task] = None
         self.current_ai_text = ""
         self.frames_sent = 0
         self.total_frames = 1
@@ -383,27 +392,26 @@ class CallSession:
                 self.in_stat_rms_sum = 0.0
                 self.in_stat_at = now_m
 
-            # Echo guard: if AI spoke in last 150ms and incoming energy is below attenuated echo threshold, ignore
+            # Echo guard: active for the ENTIRE playback_until window while phone is playing AI audio
             is_echo = (
-                self.state == "SPEAKING"
-                and (time.monotonic() - self.last_out_at) < 0.15
-                and self.last_out_rms > 0.02
-                and in_rms < (self.last_out_rms * 0.40)
+                self.state in ("SPEAKING", "GREETING")
+                and time.monotonic() < self.playback_until
+                and in_rms < 0.06
             )
             prob = 0.0 if is_echo else float(self.res.vad(torch.from_numpy(frame), SAMPLE_RATE).item())
-            is_speech = prob >= 0.42
+            is_speech = prob >= 0.55 and in_rms >= 0.015
 
             if self.state in ("SPEAKING", "GREETING"):
-                # 150ms grace at start of SPEAKING so stale buffered frames never self-interrupt
-                if (time.monotonic() - self.speaking_started_at) < 0.15:
+                # 250ms grace at start of SPEAKING so stale buffered frames never self-interrupt
+                if (time.monotonic() - self.speaking_started_at) < 0.25:
                     continue
-                if is_speech:
+                if prob >= 0.65 and in_rms >= 0.035:
                     self.speech_ms += 32
                     self.utterance_buf.append(frame)
-                    if self.speech_ms >= 120 and not self.is_ducked:
+                    if self.speech_ms >= 160 and not self.is_ducked:
                         self.is_ducked = True
                         await self.send_event({"type": "duck", "gain": 0.2})
-                    if self.speech_ms >= 250:
+                    if self.speech_ms >= 320:
                         await self.set_state("INTERRUPTED")
                         await self.cancel_speech_and_flush("barge_in")
                         await self.set_state("LISTENING")
@@ -418,6 +426,7 @@ class CallSession:
                 continue
 
             if self.state == "LISTENING":
+                self.last_audio_rx_at = time.monotonic()
                 if is_speech:
                     if self.speech_ms == 0:
                         vlog(f"VAD_SPEECH_START ({self.call_id}) rms={in_rms:.4f} prob={prob:.2f}")
@@ -425,6 +434,16 @@ class CallSession:
                     self.silence_ms = 0
                     self.total_silence_ms = 0
                     self.utterance_buf.append(frame)
+                    # Cap max single utterance at 5000ms so background noise never traps VAD
+                    if self.speech_ms >= 5000:
+                        vlog(f"VAD_MAX_UTTERANCE ({self.call_id}) speech_ms={self.speech_ms}")
+                        audio_turn = np.concatenate(self.utterance_buf)
+                        self.utterance_buf.clear()
+                        self.speech_ms = 0
+                        self.silence_ms = 0
+                        if self.turn_task and not self.turn_task.done():
+                            self.turn_task.cancel()
+                        self.turn_task = asyncio.create_task(self.process_user_turn(audio_turn))
                 else:
                     if self.utterance_buf:
                         self.silence_ms += 32
@@ -451,11 +470,31 @@ class CallSession:
                             self.start_speaking_pcm(self.res.cache["silence_15s"], "लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देता हूँ। धन्यवाद!")
                             await self.send_event({"type": "end_call", "reason": "silence_timeout"})
 
+    async def silence_watchdog(self):
+        while not self.closed:
+            await asyncio.sleep(0.2)
+            if (
+                self.state == "LISTENING"
+                and self.utterance_buf
+                and self.speech_ms >= 160
+                and (time.monotonic() - self.last_audio_rx_at) >= 0.55
+            ):
+                vlog(f"VAD_WATCHDOG_END ({self.call_id}) speech_ms={self.speech_ms}")
+                audio_turn = np.concatenate(self.utterance_buf)
+                self.utterance_buf.clear()
+                self.speech_ms = 0
+                self.silence_ms = 0
+                if self.turn_task and not self.turn_task.done():
+                    self.turn_task.cancel()
+                self.turn_task = asyncio.create_task(self.process_user_turn(audio_turn))
+
     async def handle_control(self, msg: dict):
         t = msg.get("type")
         if t == "session_start":
             self.call_id = str(msg.get("call_id") or self.call_id)
             self.lead = msg.get("lead") or {}
+            if not self.watchdog_task or self.watchdog_task.done():
+                self.watchdog_task = asyncio.create_task(self.silence_watchdog())
             await self.set_state("RINGING")
         elif t == "call_state":
             st = msg.get("state")
