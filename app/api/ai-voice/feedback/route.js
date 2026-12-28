@@ -9,6 +9,12 @@ export const runtime = 'nodejs';
 const FEEDBACK_KEY = 'ai_voice_feedback';
 const UNANSWERED_KEY = 'ai_voice_unanswered_q';
 
+function parseList(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw) return [];
+  try { const p = JSON.parse(raw); return Array.isArray(p) ? p : []; } catch { return []; }
+}
+
 export async function GET(req) {
   const session = await currentUser(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -18,8 +24,8 @@ export async function GET(req) {
   ]);
   return NextResponse.json({
     ok: true,
-    feedback: Array.isArray(fb?.value) ? fb.value.slice(0, 50) : [],
-    unanswered: Array.isArray(uq?.value) ? uq.value.slice(0, 50) : [],
+    feedback: parseList(fb?.value).slice(0, 50),
+    unanswered: parseList(uq?.value).slice(0, 50),
   });
 }
 
@@ -41,11 +47,12 @@ export async function POST(req) {
   };
 
   const row = await prisma.setting.findUnique({ where: { key: FEEDBACK_KEY } }).catch(() => null);
-  const list = Array.isArray(row?.value) ? [entry, ...row.value].slice(0, 200) : [entry];
+  const list = [entry, ...parseList(row?.value)].slice(0, 200);
+  const encoded = JSON.stringify(list);
   await prisma.setting.upsert({
     where: { key: FEEDBACK_KEY },
-    create: { key: FEEDBACK_KEY, value: list },
-    update: { value: list },
+    create: { key: FEEDBACK_KEY, value: encoded },
+    update: { value: encoded },
   });
 
   // Corrections take effect immediately as admin-approved knowledge

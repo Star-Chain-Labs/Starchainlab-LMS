@@ -22,8 +22,12 @@ export async function GET(req) {
       include: { lead: { select: { id: true, name: true, phone: true, stage: true } } },
     }).catch(() => []),
     getAiVoiceConfig(),
-    prisma.setting.findUnique({ where: { key: 'ai_voice_unanswered_q' } }).then(r => (Array.isArray(r?.value) ? r.value.length : 0)).catch(() => 0),
-    prisma.setting.findUnique({ where: { key: 'ai_voice_feedback' } }).then(r => (Array.isArray(r?.value) ? r.value.filter(x => x.correction).length : 0)).catch(() => 0),
+    prisma.setting.findUnique({ where: { key: 'ai_voice_unanswered_q' } }).then(r => {
+      try { const a = JSON.parse(r?.value || '[]'); return Array.isArray(a) ? a.length : 0; } catch { return 0; }
+    }).catch(() => 0),
+    prisma.setting.findUnique({ where: { key: 'ai_voice_feedback' } }).then(r => {
+      try { const a = JSON.parse(r?.value || '[]'); return Array.isArray(a) ? a.filter(x => x.correction).length : 0; } catch { return 0; }
+    }).catch(() => 0),
   ]);
 
   const total = calls.length;
