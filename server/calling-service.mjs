@@ -593,6 +593,20 @@ async function persistAndUploadRecording(callCtx) {
   uploadWithRetry(0);
 }
 
+async function loadVoicePlaybookAndCatalog() {
+  try {
+    const [pbRow, catRow] = await Promise.all([
+      prisma.setting.findUnique({ where: { key: 'waAiPlaybook' } }).catch(() => null),
+      prisma.setting.findUnique({ where: { key: 'businessCatalog' } }).catch(() => null),
+    ]);
+    const pb = pbRow?.value ? (typeof pbRow.value === 'string' ? JSON.parse(pbRow.value) : pbRow.value) : null;
+    const cat = catRow?.value ? (typeof catRow.value === 'string' ? JSON.parse(catRow.value) : catRow.value) : null;
+    return { pb, cat };
+  } catch {
+    return { pb: null, cat: null };
+  }
+}
+
 function attachDirectVoiceService(s, callCtx, lead) {
   const voiceUrl = env('VOICE_SERVICE_WS_URL') || 'ws://127.0.0.1:8095';
   const voiceWs = new WebSocket(voiceUrl, { perMessageDeflate: false });
@@ -610,13 +624,16 @@ function attachDirectVoiceService(s, callCtx, lead) {
   };
   callCtx.sendVoiceJson = sendVoiceJson;
 
-  voiceWs.on('open', () => {
+  voiceWs.on('open', async () => {
+    const { pb, cat } = await loadVoicePlaybookAndCatalog();
     callCtx.voiceReady = true;
     try {
       voiceWs.send(JSON.stringify({
         type: 'session_start',
         call_id: callCtx.callId,
-        lead: { id: lead?.id || '', name: lead?.name || '', phone: callCtx.phone },
+        lead: { id: lead?.id || '', name: lead?.name || '', phone: callCtx.phone, stage: lead?.stage || '' },
+        playbook: pb,
+        catalog: cat,
       }));
       for (const raw of callCtx.pendingVoiceMsgs) voiceWs.send(raw);
       callCtx.pendingVoiceMsgs = [];

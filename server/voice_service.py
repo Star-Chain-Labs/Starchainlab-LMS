@@ -13,9 +13,33 @@ from faster_whisper import WhisperModel
 from piper.voice import PiperVoice
 from silero_vad import load_silero_vad
 
+
+def _load_dotenv(path: str = ".env"):
+    if not os.path.exists(path):
+        return
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except Exception:
+        pass
+
+
+_load_dotenv()
+
 HOST = os.environ.get("VOICE_SERVICE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("VOICE_SERVICE_PORT", "8095"))
 WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "base")
+SARVAM_API_KEY = os.environ.get("SARVAM_API_KEY", "").strip()
+SARVAM_MODEL = os.environ.get("SARVAM_MODEL", "sarvam-105b-conversations").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 VOICE_DIR = os.path.abspath(".cache-voice")
 VOICE_NAME = os.environ.get("PIPER_VOICE", "hi_IN-pratham-medium")
 
@@ -106,9 +130,52 @@ class VoiceEngineResources:
 
 
 class LocalHinglishLLM:
-    """Free local responder interface (no Ollama required). Handles Devanagari + Roman Hinglish without repeating."""
+    """Customer-Executive LLM responder using Sarvam AI (with Gemini backup & local fallback)."""
 
-    def reply(self, user_text: str, history: List[dict], lead: dict) -> dict:
+    def _post_json(self, url: str, payload: dict, headers: dict, timeout: float = 4.0) -> tuple[int, dict]:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", **headers},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def build_system_prompt(self, lead: dict, playbook: Optional[dict] = None, catalog=None) -> str:
+        name = (lead or {}).get("name") or "जी"
+        stage = (lead or {}).get("stage") or "New"
+        pb_notes = ""
+        if isinstance(playbook, dict):
+            if playbook.get("adminInstructions"):
+                pb_notes += f"\nAdmin Instructions: {playbook['adminInstructions']}"
+            if playbook.get("neverSay"):
+                pb_notes += f"\nNever Say: {playbook['neverSay']}"
+        cat_notes = ""
+        items = catalog if isinstance(catalog, list) else ((catalog or {}).get("items") if isinstance(catalog, dict) else [])
+        if items:
+            cat_notes = "\nCompany Products/Services:\n" + "\n".join(
+                f"- {it.get('name') or it.get('title', '')}: {str(it.get('description', ''))[:120]}"
+                for it in items[:8] if isinstance(it, dict)
+            )
+        return (
+            "Aap Starchain Labs ke ek polite, confident aur helpful Customer Executive hain (AI Voice Assistant).\n"
+            "Rules:\n"
+            "1. Hamesha natural spoken Hindi/Hinglish me baat karein aur Devanagari script me likhein (taaki Hindi TTS aawaz bilkul saaf bole). English technical words ko Hindi/Devanagari me likhein jaise ई-कॉमर्स, वेबसाइट, डेमो, सीआरएम, व्हाट्सएप.\n"
+            "2. Sirf 1 ya 2 chhote aur clear sentences bolein, aur aakhir me ek relevant sawal poochhein. Koi bullet list, emoji, ya markdown mat likhein.\n"
+            "3. Client jo poochhe (jaise ई-कॉमर्स वेबसाइट, सीआरएम, व्हाट्सएप ऑटोमेशन, डेमो, फीचर्स), uska seedha aur sahi jawab dein — ek hi line kabhi repeat mat karein.\n"
+            "4. Exact price ya discount khud mat banayein. Agar client pricing, discount, quotation ya senior se baat karne ko bole, to bolein ki aap unhe senior team se connect kar rahe hain aur aakhir me [ACTION:OFFER_TRANSFER] lagayein.\n"
+            "5. Agar client bole 'call mat karo' ya mana kare, to maafi maang kar [ACTION:OPT_OUT] lagayein.\n"
+            f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}"
+        )
+
+    def _parse_action(self, raw: str) -> dict:
+        m = re.search(r"\[ACTION:(OFFER_TRANSFER|OPT_OUT|WAIT_SILENT|CALLBACK)\]", raw, re.I)
+        clean = re.sub(r"\[ACTION:[^\]]+\]", "", raw).strip()
+        clean = re.sub(r"[*_`#]", "", clean).strip()
+        return {"text": clean, "action": m.group(1).upper() if m else "CONTINUE"}
+
+    def _fallback_reply(self, user_text: str, history: List[dict]) -> dict:
         low = user_text.lower()
         prev_ai = [h["content"] for h in history if h.get("role") == "assistant"]
         last_ai = prev_ai[-1] if prev_ai else ""
@@ -123,51 +190,65 @@ class LocalHinglishLLM:
             return {"text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। धन्यवाद।", "action": "OPT_OUT"}
         if any(w in low for w in ["ruko", "ek minute", "suno", "hold", "wait", "रुको", "एक मिनट", "सुनो"]):
             return {"text": "", "action": "WAIT_SILENT"}
-        if any(w in low for w in ["kyu", "kyon", "kisliye", "kis liye", "kaun", "why", "क्यों", "किसलिए", "किस लिए", "कौन", "कॉल किया", "कॉल किए"]):
-            return pick([
-                "जी मैं स्टारचेन लैब्स की तरफ से बोल रहा हूँ। आपने हमारे CRM और व्हाट्सएप ऑटोमेशन सॉफ्टवेयर में इंटरेस्ट दिखाया था, उसी के बारे में बात करने के लिए कॉल किया है। क्या आप इसका छोटा सा डेमो देखना चाहेंगे?",
-                "जी मैंने आपको हमारे बिज़नेस ऑटोमेशन और लीड मैनेजमेंट सॉफ्टवेयर के बारे में बताने के लिए कॉल किया है। क्या आप अपनी टीम के लिए ऐसा सिस्टम देख रहे हैं?",
-            ])
-        if any(w in low for w in ["busy", "baad me", "later", "बाद में", "व्यस्त", "बिजी", "अभी नहीं"]):
-            return pick([
-                "कोई बात नहीं जी, मैं आपका कॉलबैक बाद के लिए शेड्यूल कर देता हूँ। किस समय कॉल करना ठीक रहेगा?",
-                "जी ठीक है, आप बता दें किस टाइम कॉल करूँ? धन्यवाद।",
-            ], "CALLBACK")
-        if any(w in low for w in [
-            "price", "rate", "kitna", "cost", "pricing", "discount", "quotation", "fees", "senior", "harshit", "connect", "transfer",
-            "प्राइस", "रेट", "कितना", "पैसा", "फीस", "डिस्काउंट", "कोटेशन", "सीनियर", "हर्षित", "बात करा", "कनेक्ट", "ट्रांसफर",
-        ]):
+        if any(w in low for w in ["price", "rate", "kitna", "cost", "pricing", "discount", "quotation", "fees", "senior", "harshit", "connect", "transfer", "प्राइस", "रेट", "कितना", "फीस", "डिस्काउंट", "सीनियर"]):
             return pick([
                 "प्राइसिंग और डिस्काउंट की सही जानकारी के लिए मैं आपको हमारे सीनियर एडमिन से कनेक्ट कर रहा हूँ। क्या मैं अभी कॉल ट्रांसफर कर दूँ?",
-                "जी बिल्कुल, मैं आपकी बात अभी हमारे सीनियर एडमिन से करा देता हूँ, एक सेकंड लाइन पर रहें।",
             ], "OFFER_TRANSFER")
-        if any(w in low for w in [
-            "ecommerce", "e-commerce", "e commerce", "shopping", "store", "website", "app", "ई-कॉमर्स", "इ कॉमर्स", "ई कॉमर्स", "वेबसाइट",
-        ]):
+        if any(w in low for w in ["ecommerce", "e-commerce", "e commerce", "website", "site", "store", "ई-कॉमर्स", "इ कॉमर्स", "वेबसाइट", "साइट"]):
             return pick([
-                "जी बिल्कुल! ई-कॉमर्स बिज़नेस के लिए हमारा सिस्टम व्हाट्सएप ऑर्डर अपडेट्स, पेमेंट लिंक्स, लीड ट्रैकिंग और ऑटोमेटेड फॉलो-अप सब संभालता है। क्या आप इसका लाइव डेमो या प्राइसिंग जानना चाहेंगे?",
-                "हाँ जी, ई-कॉमर्स के लिए इसमें ऑटोमेटेड व्हाट्सएप कैटलॉग, पेमेंट रिमाइंडर और कस्टमर सपोर्ट सब मिलता है। आपकी वेबसाइट अभी किस प्लेटफॉर्म पर है?",
-            ])
-        if any(w in low for w in [
-            "demo", "crm", "mlm", "software", "plan", "chahiye", "details", "jaankari", "whatsapp", "automation", "billing", "lead",
-            "डेमो", "सॉफ्टवेयर", "प्लान", "जानकारी", "व्हाट्सएप", "बिलिंग", "लीड", "कैसे काम", "बताओ", "बताइए",
-        ]):
-            return pick([
-                "हमारा सिस्टम लीड मैनेजमेंट, व्हाट्सएप ऑटोमेशन, फॉलो-अप और बिलिंग सब एक साथ संभालता है। आपकी टीम में अभी कितने लोग काम करते हैं?",
-                "जी, इसमें आपको लाइव डेमो भी मिल जाएगा ताकि आप पूरा सिस्टम देख सकें। क्या आप आज या कल डेमो देखना चाहेंगे?",
-            ])
-        if any(w in low for w in [
-            "haan", "yes", "ji", "bolo", "boliye", "theek", "hello", "namaste", "hi", "ok", "accha",
-            "हां", "हाँ", "जी", "बोलो", "बोलिए", "ठीक", "हैलो", "नमस्ते", "अच्छा", "सुन रहा",
-        ]):
-            return pick([
-                "बहुत बढ़िया! बताइए आप किस सॉफ्टवेयर या बिज़नेस ऑटोमेशन के बारे में जानकारी चाहते हैं?",
-                "जी, क्या आप लीड मैनेजमेंट, व्हाट्सएप बॉट या बिलिंग सिस्टम के बारे में जानना चाह रहे हैं?",
+                "जी बिल्कुल! हम आपके बिज़नेस के लिए कस्टम ई-कॉमर्स वेबसाइट और मोबाइल ऐप बनाते हैं, जिसमें पेमेंट गेटवे, ऑर्डर ट्रैकिंग और व्हाट्सएप ऑटोमेशन सब शामिल होता है। आप किस तरह के प्रोडक्ट्स बेचते हैं?",
+                "हाँ जी, ई-कॉमर्स वेबसाइट में आपको एडमिन पैनल, इन्वेंटरी और ऑटोमैटिक व्हाट्सएप बिलिंग भी मिलती है। क्या आप इसका लाइव डेमो देखना चाहेंगे?",
             ])
         return pick([
-            f"जी मैंने आपकी बात सुनी। आप किस सर्विस या सॉफ्टवेयर के बारे में जानकारी लेना चाहते हैं?",
-            "जी समझ गया। क्या आप इसका लाइव डेमो देखना चाहेंगे या सीनियर से प्राइसिंग पर बात करना चाहेंगे?",
+            "जी बिल्कुल, हमारी टीम आपको पूरा लाइव डेमो दिखा सकती है। आप अपने बिज़नेस के लिए किस तरह का सॉफ्टवेयर या वेबसाइट बनवाना चाहते हैं?",
+            "ज़रूर, मैं आपकी पूरी मदद कर सकता हूँ। क्या आप इसके फीचर्स जानना चाहेंगे या लाइव डेमो शेड्यूल करें?",
         ])
+
+    def reply(self, user_text: str, history: List[dict], lead: dict, system_prompt: str = "") -> dict:
+        low = user_text.lower()
+        if any(w in low for w in ["call mat", "mat karo", "do not call", "band karo", "don't call", "मत करो", "बंद करो"]):
+            return {"text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। धन्यवाद।", "action": "OPT_OUT"}
+        if any(w in low for w in ["ruko", "ek minute", "suno", "hold", "wait", "रुको", "एक मिनट", "सुनो"]):
+            return {"text": "", "action": "WAIT_SILENT"}
+
+        sys_p = system_prompt or self.build_system_prompt(lead)
+        msgs = [{"role": "system", "content": sys_p}] + history[-10:]
+
+        if SARVAM_API_KEY:
+            try:
+                status, data = self._post_json(
+                    "https://api.sarvam.ai/v2/chat/completions",
+                    {"model": SARVAM_MODEL, "messages": msgs, "temperature": 0.45, "max_tokens": 110},
+                    {"api-subscription-key": SARVAM_API_KEY},
+                )
+                if status == 200:
+                    content = (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
+                    if content:
+                        return self._parse_action(content)
+            except Exception as e:
+                vlog(f"SARVAM_LLM_ERR: {e!r}")
+
+        if GEMINI_API_KEY:
+            try:
+                conv = "\n".join(f"{m['role']}: {m['content']}" for m in history[-8:])
+                status, data = self._post_json(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}",
+                    {
+                        "systemInstruction": {"parts": [{"text": sys_p}]},
+                        "contents": [{"role": "user", "parts": [{"text": conv or user_text}]}],
+                        "generationConfig": {"maxOutputTokens": 110, "temperature": 0.45},
+                    },
+                    {},
+                )
+                if status == 200:
+                    cands = data.get("candidates") or []
+                    txt = (cands[0].get("content", {}).get("parts") or [{}])[0].get("text", "").strip() if cands else ""
+                    if txt:
+                        return self._parse_action(txt)
+            except Exception as e:
+                vlog(f"GEMINI_LLM_ERR: {e!r}")
+
+        return self._fallback_reply(user_text, history)
 
 
 class CallSession:
@@ -179,6 +260,7 @@ class CallSession:
         self.turn_id = 0
         self.state = "RINGING"
         self.lead: dict = {}
+        self.system_prompt: str = ""
         self.history: List[dict] = []
 
         self.vad_buf = np.zeros(0, dtype=np.float32)
@@ -322,7 +404,7 @@ class CallSession:
             await self.send_event({"type": "transcript", "role": "client", "text": text, "partial": False})
 
             t_llm = time.perf_counter()
-            resp = self.llm.reply(text, self.history, self.lead)
+            resp = await asyncio.to_thread(self.llm.reply, text, self.history, self.lead, self.system_prompt)
             llm_ms = (time.perf_counter() - t_llm) * 1000
             vlog(f"LLM ({self.call_id}) first_token_ms={llm_ms:.1f} action={resp.get('action')} reply={resp.get('text')!r}")
 
@@ -493,6 +575,7 @@ class CallSession:
         if t == "session_start":
             self.call_id = str(msg.get("call_id") or self.call_id)
             self.lead = msg.get("lead") or {}
+            self.system_prompt = self.llm.build_system_prompt(self.lead, msg.get("playbook"), msg.get("catalog"))
             if not self.watchdog_task or self.watchdog_task.done():
                 self.watchdog_task = asyncio.create_task(self.silence_watchdog())
             await self.set_state("RINGING")
