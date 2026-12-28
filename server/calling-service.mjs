@@ -776,7 +776,34 @@ function attachDirectVoiceService(s, callCtx, lead) {
                   const act = legBSession.activeCall;
                   if (!act || act.ended) return false;
                   if (act.status === 'connected') {
-                    // Mix-minus bridge: Leg A <-> Leg B
+                    // Brief Senior/Admin on Leg B with client context BEFORE merging audio
+                    try {
+                      const sarvamKey = env('SARVAM_API_KEY');
+                      const briefSpeech = `नमस्ते! लाइन पर क्लाइंट ${lead?.name || callCtx.phone} हैं, जो वेबसाइट या सॉफ्टवेयर की प्राइसिंग और प्रोजेक्ट के बारे में बात करना चाहते हैं। मैं कॉल मर्ज कर रहा हूँ।`;
+                      if (sarvamKey) {
+                        const r = await fetch('https://api.sarvam.ai/text-to-speech', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
+                          body: JSON.stringify({ inputs: [briefSpeech], target_language_code: 'hi-IN', speaker: 'abhilash', model: 'bulbul:v2' }),
+                        });
+                        if (r.ok) {
+                          const j = await r.json();
+                          const b64 = j?.audios?.[0];
+                          if (b64) {
+                            const wavPath = path.join(TMP_DIR, `brief_${callCtx.callId}.wav`);
+                            fs.writeFileSync(wavPath, Buffer.from(b64, 'base64'));
+                            const f32 = await decodeAudioTo16kFloat32(wavPath);
+                            if (f32?.length) {
+                              enqueueUplinkPcm(legBSession, f32);
+                              await new Promise(res => setTimeout(res, Math.min(6000, Math.round((f32.length / 16000) * 1000) + 400)));
+                            }
+                          }
+                        }
+                      }
+                    } catch (be) {
+                      log(`[ai-voice ${callCtx.callId}] Leg B brief error: ${be.message}`);
+                    }
+                    // Mix-minus bridge: Leg A <-> Leg B (AI goes silent)
                     callCtx.bridgedTo = legBSession;
                     legBSession.activeCall.bridgedTo = s;
                     log(`[ai-voice ${callCtx.callId}] BRIDGED Leg A (${callCtx.phone}) <-> Leg B (${targetPhone})`);
@@ -814,9 +841,9 @@ function attachDirectVoiceService(s, callCtx, lead) {
                     type: 'transfer_result',
                     status: 'fallback_whatsapp',
                     escalationNumber: escNum || backupNum,
-                    message: escNum
-                      ? 'हमारे सीनियर अभी दूसरी कॉल पर व्यस्त हैं, मैंने उन्हें आपकी पूरी डिटेल व्हाट्सएप पर भेज दी है। वे अभी आपको कॉल करेंगे। धन्यवाद, नमस्ते!'
-                      : 'मैंने आपकी पूरी डिटेल हमारी सीनियर टीम को भेज दी है। वे जल्द ही आपसे संपर्क करेंगे। धन्यवाद, नमस्ते!',
+                    message: escNum || backupNum
+                      ? 'हमारे सीनियर अभी दूसरी कॉल पर व्यस्त हैं, मैंने आपकी पूरी जानकारी उन्हें व्हाट्सएप पर भेज दी है — वे अभी आपको कॉल करेंगे। क्या इस बीच मैं आपकी कोई और मदद कर सकता हूँ?'
+                      : 'मैंने आपकी पूरी डिटेल हमारी सीनियर टीम को भेज दी है। वे जल्द ही आपसे संपर्क करेंगे। क्या मैं आपकी कोई और मदद कर सकता हूँ?',
                   });
                 }
               }, legBSession ? 100 : 1800);

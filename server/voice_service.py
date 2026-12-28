@@ -253,22 +253,50 @@ class LocalHinglishLLM:
         name = (lead or {}).get("name") or "जी"
         stage = (lead or {}).get("stage") or "New"
         pb_notes = ""
-        if isinstance(playbook, dict):
-            if playbook.get("adminInstructions"):
-                pb_notes += f"\nAdmin Instructions: {playbook['adminInstructions']}"
+        if isinstance(playbook, dict) and playbook.get("enabled", True):
+            if playbook.get("tone"):
+                pb_notes += f"\nTone: {playbook['tone']}"
+            if playbook.get("customInstructions") or playbook.get("adminInstructions"):
+                pb_notes += f"\nAdmin Instructions (FOLLOW STRICTLY): {playbook.get('customInstructions') or playbook.get('adminInstructions')}"
             if playbook.get("neverSay"):
                 pb_notes += f"\nNever Say: {playbook['neverSay']}"
+            personas = playbook.get("customerPersonas") or []
+            if personas:
+                pb_notes += "\nCustomer Types:\n" + "\n".join(
+                    f"- {p.get('type')}: {p.get('howToTalk')}" + (f" (Goal: {p.get('goal')})" if p.get("goal") else "")
+                    for p in personas[:8] if isinstance(p, dict) and p.get("type")
+                )
+            rules = playbook.get("replyRules") or []
+            if rules:
+                pb_notes += "\nPlaybook Rules:\n" + "\n".join(
+                    f"- When '{r.get('when')}': {r.get('replyGuide')}"
+                    for r in rules[:10] if isinstance(r, dict) and r.get("when")
+                )
+            stage_rule = next(
+                (s.get("guidance") for s in (playbook.get("stageRules") or [])
+                 if isinstance(s, dict) and str(s.get("stage", "")).lower() == str(stage).lower()),
+                "",
+            )
+            if stage_rule:
+                pb_notes += f"\nStage ({stage}) Guidance: {stage_rule}"
         cat_notes = ""
         verified_links = self.extract_verified_links(playbook, catalog)
         items = catalog if isinstance(catalog, list) else ((catalog or {}).get("items") if isinstance(catalog, dict) else [])
         if items:
             cat_notes = "\nCompany Products/Services:\n" + "\n".join(
-                f"- {it.get('name') or it.get('title', '')}: {str(it.get('description', ''))[:120]}"
+                f"- {it.get('name') or it.get('product') or it.get('title', '')}: {str(it.get('details') or it.get('description', ''))[:120]}"
                 for it in items[:8] if isinstance(it, dict)
             )
+        service_knowledge = (
+            "StarChain Labs Service Knowledge (answer confidently from this):\n"
+            "- E-Commerce Website/App: Complete store setup, product catalog, cart, checkout, payment gateway (UPI/cards), order tracking, and Admin Panel. Client only needs business name, logo, and product list.\n"
+            "- Website & Mobile App: Custom responsive website, Android/iOS app, SEO-ready.\n"
+            "- CRM / ERP / MLM / Automation: Lead tracking, WhatsApp automation, billing, team management, custom workflows.\n"
+            "- Blockchain / Digital Marketing: Smart contracts, Web3, Meta/Google Ads, branding & lead generation.\n"
+        )
         can_list = (
             "CAN DO (only these):\n"
-            "- Explain StarChain Labs services (Website, Mobile App, E-Commerce, CRM, ERP, Blockchain, Digital Marketing)\n"
+            "- Answer service/requirement questions clearly using Service Knowledge & Catalog\n"
             "- Ask at most ONE short qualifying question at a time\n"
             "- Connect to Senior Admin on hold ([ACTION:START_TRANSFER]) when client asks for pricing/discount/senior\n"
             "- End call politely ([ACTION:END_CALL]) or mark Do-Not-Call ([ACTION:OPT_OUT])\n"
@@ -276,14 +304,14 @@ class LocalHinglishLLM:
         cannot_list = (
             "CANNOT DO (never promise these):\n"
             "- CANNOT screen share or show a live video demo on this voice call\n"
-            f"- {'CAN mention verified links: ' + ', '.join(verified_links) if verified_links else 'CANNOT send demo links or brochures (none configured) — say: अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।'}\n"
+            f"- {'CAN share configured demo links: ' + ', '.join(verified_links) if verified_links else 'CANNOT send demo links or brochures (none configured) — say: अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।'}\n"
             "- CANNOT quote custom prices/discounts or claim a meeting is booked without tool confirmation\n"
         )
         examples = (
             "Approved Examples:\n"
+            "- Caller: 'E-commerce site me kya lagta hai?' -> 'ई-कॉमर्स वेबसाइट में प्रोडक्ट कैटलॉग, पेमेंट गेटवे, ऑर्डर ट्रैकिंग और एडमिन पैनल सब हम सेटअप करते हैं। बस आपका बिज़नेस नाम और प्रोडक्ट लिस्ट चाहिए।'\n"
             "- Caller: 'Demo link bhejo' -> 'अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।'\n"
             "- Caller: 'Screen share karke dikhao' -> 'कॉल पर स्क्रीन शेयर नहीं हो सकता। टीम डेमो का टाइम तय कर सकती है।'\n"
-            "- Caller: 'Mere paas koi link nahi hai' -> 'कोई बात नहीं। आप बस अपनी ज़रूरत बता दीजिए।'\n"
             "- Caller: 'Theek hai, baad mein baat karte hain' -> 'जी ज़रूर, धन्यवाद। नमस्ते।' [ACTION:END_CALL]\n"
         )
         chat_notes = ""
@@ -293,11 +321,11 @@ class LocalHinglishLLM:
                 for c in recent_chats[-6:]
             )
         return (
-            "Aap StarChain Labs (technology development & digital marketing company) ke polite Customer Executive hain.\n"
-            f"{can_list}\n{cannot_list}\n{examples}\n"
+            "Aap StarChain Labs (technology development & digital marketing company) ke polite, smart Customer Executive hain.\n"
+            f"{service_knowledge}\n{can_list}\n{cannot_list}\n{examples}\n"
             "Rules:\n"
             "1. Spoken Hindi/Hinglish in Devanagari script. Max 2 short sentences (~6 seconds), then stop and listen.\n"
-            "2. Answer what was asked first. Never repeat a pitch already given. If unknown, say: 'ये मैं कन्फर्म करके टीम से बतवाता हूँ।'\n"
+            "2. Answer what was asked first confidently. Never say 'mujhe technical jaankari nahi hai' for standard Website/App/E-Commerce/CRM questions.\n"
             "3. Pricing/discount/senior request -> say connecting to senior admin and append [ACTION:START_TRANSFER].\n"
             "4. Client ends call -> 'जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते।' [ACTION:END_CALL].\n"
             f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}{chat_notes}"
@@ -843,7 +871,7 @@ class CallSession:
             )
 
     async def handle_audio(self, pcm_bytes: bytes):
-        if self.ending:
+        if self.ending or self.state == "BRIDGED":
             return
         arr = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
         self.vad_buf = np.concatenate([self.vad_buf, arr])
@@ -1011,17 +1039,18 @@ class CallSession:
                 self.hold_task.cancel()
             status = msg.get("status")
             if status == "bridged":
+                # AI goes completely silent after merge
                 await self.set_state("BRIDGED")
             else:
-                self.ending = True
+                # Do NOT hang up abruptly when client asked for senior — inform & stay in LISTENING
                 fallback_msg = msg.get("message") or (
-                    "हमारे सीनियर अभी दूसरी कॉल पर व्यस्त हैं, मैंने उन्हें आपकी डिटेल व्हाट्सएप पर भेज दी है। वे अभी आपको कॉल करेंगे। धन्यवाद, नमस्ते!"
+                    "हमारे सीनियर अभी दूसरी कॉल पर हैं, मैंने आपकी पूरी जानकारी उन्हें व्हाट्सएप पर भेज दी है — वे अभी आपको कॉल करेंगे। क्या मैं आपकी कोई और मदद कर सकता हूँ?"
                 )
                 pcm = await asyncio.to_thread(self.res.synth_pcm, fallback_msg)
                 if pcm:
                     self.start_speaking_pcm(pcm, fallback_msg)
-                    await asyncio.sleep(max(1.5, min(2.6, (len(pcm) / 32000.0) + 0.35)))
-                await self.send_event({"type": "end_call", "reason": "transfer_whatsapp_brief"})
+                else:
+                    await self.set_state("LISTENING")
 
 
 async def main():
