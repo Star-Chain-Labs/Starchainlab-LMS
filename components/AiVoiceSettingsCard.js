@@ -33,8 +33,8 @@ export default function AiVoiceSettingsCard({ crm }) {
   };
 
   return (
-    <div className="card mb-3">
-      <div className="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div className="card mt-4 mb-4">
+      <div className="card-header px-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
         <div>
           <h6 className="mb-0 fw-semibold">
             WhatsApp AI Voice Agent & Escalation
@@ -55,7 +55,7 @@ export default function AiVoiceSettingsCard({ crm }) {
           </span>
         </label>
       </div>
-      <div className="card-body">
+      <div className="card-body p-4">
         <div
           className="d-grid gap-3"
           style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}
