@@ -500,8 +500,8 @@ function startUplinkLoop(s) {
       lastStatAt = nowMs;
     }
     const remMs = Number(nextNs - process.hrtime.bigint()) / 1e6;
-    if (remMs > 16) {
-      s.uplinkTimer = setTimeout(tick, Math.max(1, Math.floor(remMs - 15)));
+    if (remMs > 20) {
+      s.uplinkTimer = setTimeout(tick, Math.max(1, Math.floor(remMs - 18)));
     } else {
       s.uplinkTimer = setImmediate(tick);
     }
@@ -1092,7 +1092,7 @@ async function placeCall({ userId, leadId = '', phone, mode = 'manual' }) {
   });
 
   const recorder = new CallRecorder({ callId, leadName: lead?.name || p10, phone: p10, startedAt });
-  s.maxUplinkQueueChunks = mode === 'ai' ? 250 : 500;
+  s.maxUplinkQueueChunks = mode === 'ai' ? 1500 : 500;
   s.uplinkGain = 1;
   s.activeCall = {
     callId,

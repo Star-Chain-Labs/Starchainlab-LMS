@@ -15,7 +15,7 @@ from silero_vad import load_silero_vad
 
 HOST = os.environ.get("VOICE_SERVICE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("VOICE_SERVICE_PORT", "8095"))
-WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "base")
+WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "tiny")
 VOICE_DIR = os.path.abspath(".cache-voice")
 VOICE_NAME = os.environ.get("PIPER_VOICE", "hi_IN-pratham-medium")
 
@@ -83,7 +83,7 @@ class VoiceEngineResources:
         self.piper = PiperVoice.load(onnx_path, config_path=json_path)
 
         self.cache: Dict[str, bytes] = {
-            "greeting": self.synth_pcm("नमस्ते! मैं स्टारचेन लैब्स से एआई असिस्टेंट बोल रहा हूँ। यह कॉल क्वालिटी के लिए रिकॉर्ड की जा रही है। मैंने आपको हमारे सीआरएम और व्हाट्सएप ऑटोमेशन सॉफ्टवेयर के बारे में बात करने के लिए कॉल किया है। क्या अभी बात करने का सही समय है?"),
+            "greeting": self.synth_pcm("नमस्ते! मैं स्टारचेन लैब्स से एआई असिस्टेंट बोल रहा हूँ। यह कॉल रिकॉर्ड की जा रही है। मैंने आपको सीआरएम सॉफ्टवेयर के बारे में बात करने के लिए कॉल किया है। क्या अभी बात करने का सही समय है?"),
             "wait": self.synth_pcm("एक सेकंड, मैं चेक कर रहा हूँ।"),
             "silence_6s": self.synth_pcm("हैलो, क्या आप लाइन पर हैं?"),
             "silence_15s": self.synth_pcm("लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देता हूँ। धन्यवाद!"),
@@ -189,6 +189,8 @@ class CallSession:
         self.in_stat_at = time.monotonic()
 
         self.speak_task: Optional[asyncio.Task] = None
+        self.turn_task: Optional[asyncio.Task] = None
+        self.speaking_started_at = 0.0
         self.current_ai_text = ""
         self.frames_sent = 0
         self.total_frames = 1
@@ -245,6 +247,9 @@ class CallSession:
 
         dur_sec = len(pcm_bytes) / float(SAMPLE_RATE * 2)
         self.playback_until = time.monotonic() + dur_sec + 0.35
+        self.speaking_started_at = time.monotonic()
+        self.speech_ms = 0
+        self.utterance_buf.clear()
 
         try:
             # Send in smooth 100ms (3200B) slices without sleeping 18ms so Node's 20ms pacer never underruns
@@ -287,6 +292,8 @@ class CallSession:
                 self.res.whisper.transcribe,
                 audio_f32,
                 language="hi",
+                beam_size=1,
+                best_of=1,
                 vad_filter=False,
                 no_speech_threshold=0.75,
                 condition_on_previous_text=False,
@@ -387,6 +394,9 @@ class CallSession:
             is_speech = prob >= 0.42
 
             if self.state in ("SPEAKING", "GREETING"):
+                # 450ms grace at start of SPEAKING so stale buffered frames never self-interrupt
+                if (time.monotonic() - self.speaking_started_at) < 0.45:
+                    continue
                 if is_speech:
                     self.speech_ms += 32
                     self.utterance_buf.append(frame)
@@ -425,7 +435,9 @@ class CallSession:
                             self.utterance_buf.clear()
                             self.speech_ms = 0
                             self.silence_ms = 0
-                            await self.process_user_turn(audio_turn)
+                            if self.turn_task and not self.turn_task.done():
+                                self.turn_task.cancel()
+                            self.turn_task = asyncio.create_task(self.process_user_turn(audio_turn))
                         elif self.silence_ms >= 480:
                             self.utterance_buf.clear()
                             self.speech_ms = 0
@@ -452,7 +464,7 @@ class CallSession:
                 await self.set_state("GREETING")
                 self.start_speaking_pcm(
                     self.res.cache["greeting"],
-                    "नमस्ते! मैं स्टारचेन लैब्स से एआई असिस्टेंट बोल रहा हूँ। यह कॉल क्वालिटी के लिए रिकॉर्ड की जा रही है। मैंने आपको हमारे सीआरएम और व्हाट्सएप ऑटोमेशन सॉफ्टवेयर के बारे में बात करने के लिए कॉल किया है। क्या अभी बात करने का सही समय है?",
+                    "नमस्ते! मैं स्टारचेन लैब्स से एआई असिस्टेंट बोल रहा हूँ। यह कॉल रिकॉर्ड की जा रही है। मैंने आपको सीआरएम सॉफ्टवेयर के बारे में बात करने के लिए कॉल किया है। क्या अभी बात करने का सही समय है?",
                 )
             elif st == "ended":
                 self.closed = True
