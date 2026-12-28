@@ -1,9 +1,11 @@
 import asyncio
+import io
 import json
 import os
 import re
 import time
 import urllib.request
+import wave
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -36,7 +38,7 @@ _load_dotenv()
 
 HOST = os.environ.get("VOICE_SERVICE_HOST", "127.0.0.1")
 PORT = int(os.environ.get("VOICE_SERVICE_PORT", "8095"))
-WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "small")
+WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "tiny")
 SARVAM_API_KEY = os.environ.get("SARVAM_API_KEY", "").strip()
 SARVAM_MODEL = os.environ.get("SARVAM_MODEL", "sarvam-105b-conversations").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -390,33 +392,64 @@ class CallSession:
             self.speak_task.cancel()
         self.speak_task = asyncio.create_task(self.stream_pcm_bytes(pcm_bytes, ai_text))
 
+    def transcribe_pcm(self, audio_f32: np.ndarray) -> str:
+        clean_audio = audio_f32.astype(np.float32)
+        if len(clean_audio):
+            clean_audio = clean_audio - float(np.mean(clean_audio))
+            peak = float(np.max(np.abs(clean_audio)))
+            if peak > 1e-4:
+                clean_audio = clean_audio * (0.85 / peak)
+
+        if SARVAM_API_KEY and len(clean_audio) > 0:
+            try:
+                pcm_i16 = np.clip(clean_audio * 32767.0, -32768, 32767).astype(np.int16)
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(SAMPLE_RATE)
+                    wf.writeframes(pcm_i16.tobytes())
+                wav_bytes = buf.getvalue()
+                boundary = f"----VoiceBoundary{int(time.time() * 1000)}"
+                body = (
+                    f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nsaarika:v2.5\r\n"
+                    f"--{boundary}\r\nContent-Disposition: form-data; name=\"language_code\"\r\n\r\nhi-IN\r\n"
+                    f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+                ).encode("utf-8") + wav_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+                req = urllib.request.Request(
+                    "https://api.sarvam.ai/speech-to-text",
+                    data=body,
+                    headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "api-subscription-key": SARVAM_API_KEY},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    if resp.status == 200:
+                        data = json.loads(resp.read().decode("utf-8"))
+                        txt = str(data.get("transcript") or "").strip()
+                        if txt:
+                            return txt
+            except Exception as e:
+                vlog(f"SARVAM_STT_ERR: {e!r}")
+
+        segments, _ = self.res.whisper.transcribe(
+            clean_audio,
+            language="hi",
+            beam_size=1,
+            best_of=1,
+            vad_filter=False,
+            no_speech_threshold=0.75,
+            condition_on_previous_text=False,
+        )
+        return " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.75).strip()
+
     async def process_user_turn(self, audio_f32: np.ndarray):
         self.turn_id += 1
         t0 = time.perf_counter()
         await self.set_state("THINKING")
 
         try:
-            # Remove DC offset & normalize phone mic audio before Whisper STT
-            clean_audio = audio_f32.astype(np.float32)
-            if len(clean_audio):
-                clean_audio = clean_audio - float(np.mean(clean_audio))
-                peak = float(np.max(np.abs(clean_audio)))
-                if peak > 1e-4:
-                    clean_audio = clean_audio * (0.85 / peak)
-
             t_stt = time.perf_counter()
-            segments, _ = await asyncio.to_thread(
-                self.res.whisper.transcribe,
-                clean_audio,
-                language="hi",
-                beam_size=1,
-                best_of=1,
-                vad_filter=False,
-                no_speech_threshold=0.75,
-                condition_on_previous_text=False,
-                initial_prompt="ई-कॉमर्स वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन, एमएलएम सॉफ्टवेयर, डिजिटल मार्केटिंग, प्राइस, चार्जेस, डेमो।",
-            )
-            text = " ".join(s.text.strip() for s in segments if s.no_speech_prob < 0.75).strip()
+            text = await asyncio.to_thread(self.transcribe_pcm, audio_f32)
             stt_ms = (time.perf_counter() - t_stt) * 1000
             vlog(f"STT ({self.call_id}) stt_ms={stt_ms:.1f} text={text!r}")
             if not text:
