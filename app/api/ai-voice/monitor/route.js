@@ -3,6 +3,7 @@ import { db as prisma } from '@/lib/server/db';
 import { currentUser } from '@/lib/server/auth';
 import { getAiVoiceConfig } from '@/lib/server/ai-voice-config';
 import { redisGet, redisSet } from '@/lib/server/upstash';
+import { callingFetch } from '@/lib/server/calling';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -76,12 +77,7 @@ export async function POST(req) {
   }
 
   if (action === 'take_over' || action === 'disconnect') {
-    const callingUrl = process.env.CALLING_SERVICE_URL || 'http://127.0.0.1:8090';
-    await fetch(`${callingUrl}/calling/hangup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-user-id': session.id },
-      body: JSON.stringify({ callId }),
-    }).catch(() => {});
+    await callingFetch('/calling/hangup', { method: 'POST', userId: session.id, body: { callId } }).catch(() => {});
     return NextResponse.json({ ok: true, action });
   }
 

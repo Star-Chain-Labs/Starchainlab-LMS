@@ -7,6 +7,9 @@ import { canPlaceAiCall, markAiCallStarted, phone10, recordMissedCallAndCheckTri
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
+import { callingFetch } from '@/lib/server/calling';
+import { attachAiVoiceToCall } from '@/server/ai-call-orchestrator.mjs';
+
 function internalSecret() {
   return process.env.CALLING_SERVICE_SECRET || createHmac('sha256', process.env.AUTH_SECRET || 'dev-calling-secret').update('calling').digest('hex');
 }
@@ -41,17 +44,24 @@ export async function POST(req) {
     }
 
     const contextPack = await buildLeadContextPack({ phone: p10, leadId: gate.leadId });
-    const callingUrl = process.env.CALLING_SERVICE_URL || 'http://127.0.0.1:8090';
     const userId = String(body.userId || session?.id || 'admin');
 
-    const r = await fetch(`${callingUrl}/calling/call`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-user-id': userId, 'x-calling-secret': internalSecret() },
-      body: JSON.stringify({ phone: p10, leadId: gate.leadId || body.leadId || '', mode: 'ai' }),
-    });
-    const callData = await r.json().catch(() => null);
-    if (!r.ok || !callData?.callId) {
-      return NextResponse.json({ ok: false, error: callData?.error || 'Calling service unavailable', contextCached: true }, { status: r.status || 502 });
+    let callData;
+    try {
+      callData = await callingFetch('/calling/call', {
+        method: 'POST',
+        userId,
+        body: { phone: p10, leadId: gate.leadId || body.leadId || '', mode: 'ai' },
+      });
+    } catch (e) {
+      return NextResponse.json({ ok: false, error: e.message || 'Calling service unavailable', contextCached: true }, { status: e.status || 502 });
+    }
+    if (!callData?.callId) {
+      return NextResponse.json({ ok: false, error: callData?.error || 'Calling service unavailable', contextCached: true }, { status: 502 });
+    }
+
+    if (callData.wsPath) {
+      attachAiVoiceToCall({ callId: callData.callId, wsPath: callData.wsPath, lead: contextPack.lead || { phone: p10 } });
     }
 
     await markAiCallStarted(p10, callData.callId);
