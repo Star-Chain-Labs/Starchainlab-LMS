@@ -717,6 +717,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
         catalog: cat,
         recent_chats: recentChats,
         escalation,
+        admin_brief_text: callCtx.adminBriefText || '',
       }));
       for (const raw of callCtx.pendingVoiceMsgs) voiceWs.send(raw);
       callCtx.pendingVoiceMsgs = [];
@@ -804,6 +805,42 @@ function attachDirectVoiceService(s, callCtx, lead) {
             }
           } catch (e) {
             log(`[ai-voice ${callCtx.callId}] send_demo_link err: ${e.message}`);
+          }
+        })();
+      } else if (msg?.type === 'schedule_callback') {
+        void (async () => {
+          try {
+            const appUrl = (process.env.APP_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+            const cbRes = await fetch(`${appUrl}/api/ai-voice/schedule-callback`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-internal-secret': SECRET },
+              body: JSON.stringify({
+                callId: callCtx.callId,
+                leadId: lead?.id || '',
+                phone: callCtx.phone,
+                clientName: lead?.name || '',
+                requirement: msg.requirement || 'Project discussion',
+                callbackTimeText: msg.callback_time || '',
+                userId: s.userId,
+              }),
+            }).then(r => r.json()).catch(() => ({}));
+            log(`[ai-voice ${callCtx.callId}] SCHEDULE_CALLBACK saved=${Boolean(cbRes?.calendarSaved)} date=${cbRes?.date || ''} time=${cbRes?.time || ''}`);
+
+            const cfg = await getMergedAiVoiceConfig();
+            const escNum = String(cfg?.escalationNumber || process.env.ESCALATION_NUMBER || '').replace(/\D/g, '').slice(-10);
+            const backupNum = String(cfg?.backupEscalationNumber || '').replace(/\D/g, '').slice(-10);
+            const clientP10 = last10(callCtx.phone);
+            const adminTarget = (escNum && escNum !== clientP10) ? escNum : ((backupNum && backupNum !== clientP10) ? backupNum : '');
+            if (adminTarget) {
+              const reqShort = String(msg.requirement || 'प्रोजेक्ट').slice(0, 80);
+              const whenStr = cbRes?.date && cbRes?.time ? `${cbRes.date} को ${cbRes.time} बजे` : (msg.callback_time || 'जल्द');
+              callCtx.pendingAdminBrief = {
+                phone: adminTarget,
+                text: `नमस्ते! ${lead?.name || 'एक क्लाइंट'} जी से ${reqShort} के रिगार्डिंग बात हुई है। उन्हें ${whenStr} पर कॉलबैक चाहिए। पूरी जानकारी व्हाट्सएप पर भी भेज दी गई है। धन्यवाद!`,
+              };
+            }
+          } catch (e) {
+            log(`[ai-voice ${callCtx.callId}] schedule_callback error: ${e.message}`);
           }
         })();
       } else if (msg?.type === 'send_senior_number') {
@@ -1009,6 +1046,22 @@ function finalizeActiveCall(s, reason = 'ended') {
     callWsClients.delete(ctx.callId);
   }
   void persistAndUploadRecording(ctx);
+
+  // If a callback was scheduled for a client and Senior/Admin needs a voice briefing call, dial Admin once line is free
+  if (ctx.pendingAdminBrief?.phone && ctx.pendingAdminBrief?.text) {
+    const briefTarget = ctx.pendingAdminBrief;
+    setTimeout(() => {
+      if (s.sessionState === 'connected' && !s.activeCall) {
+        log(`[${s.userId}] Placing post-call Admin briefing call to ${maskPhone(briefTarget.phone)}`);
+        void placeCall({
+          userId: s.userId,
+          phone: briefTarget.phone,
+          mode: 'ai',
+          adminBriefText: briefTarget.text,
+        }).catch((e) => log(`[${s.userId}] Admin briefing call failed: ${e.message}`));
+      }
+    }, 2500);
+  }
 }
 
 function teardownVoip(s) {
@@ -1353,7 +1406,7 @@ async function logoutCallingSession(rawUid) {
   setSessionState(s, 'not_connected', { connectedNumber: '', qr: '', lastError: '' });
 }
 
-async function placeCall({ userId, leadId = '', phone, mode = 'manual' }) {
+async function placeCall({ userId, leadId = '', phone, mode = 'manual', adminBriefText = '' }) {
   const s = getUserSession(userId);
   if (s.sessionState !== 'connected' || !s.engine || !s.signaling) {
     throw Object.assign(new Error('Calling session is not connected'), { status: 400 });
@@ -1425,6 +1478,7 @@ async function placeCall({ userId, leadId = '', phone, mode = 'manual' }) {
     leadId: lead?.id || null,
     phone: p10,
     mode,
+    adminBriefText,
     startedAt,
     answeredAt: null,
     endedAt: null,

@@ -558,6 +558,14 @@ class LocalHinglishLLM:
                 "intent": "price",
             }
 
+        # 7b-cb. Client provides callback time after AI asked for callback time
+        if any(w in last_ai for w in ["किस समय कॉलबैक", "कब कॉल करना ठीक"]):
+            if not any(w in low for w in ["नहीं", "nahi", "no", "मत", "mat"]):
+                return {
+                    "text": "जी बिल्कुल, मैंने आपका कॉलबैक कैलेंडर में सेट कर दिया है। हमारे सीनियर तय समय पर आपको कॉल करेंगे। धन्यवाद!",
+                    "action": "SCHEDULE_CALLBACK",
+                    "intent": "schedule_callback",
+                }
         # 7b. If AI just asked for software/features in pricing flow, collect users/timeline or offer senior
         if "सॉफ्टवेयर और कौन से फीचर्स" in last_ai:
             if any(w in low for w in ["nahi", "seedha", "chhodo", "नहीं", "सीधा", "छोड़ो", "senior", "सीनियर"]):
@@ -697,6 +705,7 @@ class CallSession:
         self.lead: dict = {}
         self.recent_chats: List[dict] = []
         self.custom_greeting: str = ""
+        self.admin_brief_text: str = ""
         self.system_prompt: str = ""
         self.has_verified_link: bool = False
         self.escalation_number: str = ""
@@ -981,6 +990,14 @@ class CallSession:
                 await self.send_event({"type": "send_demo_link", "query": text})
             elif action == "SEND_SENIOR_NUMBER":
                 await self.send_event({"type": "send_senior_number"})
+            elif action == "SCHEDULE_CALLBACK":
+                client_msgs = [m["content"] for m in self.history if m.get("role") == "user" and m.get("content")]
+                await self.send_event({
+                    "type": "schedule_callback",
+                    "callback_time": text,
+                    "requirement": " | ".join(client_msgs[:-1][-3:])[:250] or "Project discussion",
+                    "client_messages": client_msgs[-8:],
+                })
             elif action == "SEND_HANDOFF":
                 client_msgs = [m["content"] for m in self.history if m.get("role") == "user" and m.get("content")]
                 await self.send_event({
@@ -1138,6 +1155,7 @@ class CallSession:
         if t == "session_start":
             self.call_id = str(msg.get("call_id") or self.call_id)
             self.lead = msg.get("lead") or {}
+            self.admin_brief_text = str(msg.get("admin_brief_text") or "").strip()
             self.recent_chats = msg.get("recent_chats") or []
             esc = msg.get("escalation") or {}
             self.escalation_number = str(esc.get("primary") or "")
@@ -1169,7 +1187,14 @@ class CallSession:
             if st == "connected":
                 await asyncio.sleep(0.4)
                 await self.set_state("GREETING")
-                if self.custom_greeting:
+                if self.admin_brief_text:
+                    pcm = await asyncio.to_thread(self.res.synth_pcm, self.admin_brief_text)
+                    if pcm:
+                        self.ending = True
+                        self.start_speaking_pcm(pcm, self.admin_brief_text)
+                        await asyncio.sleep(max(2.0, min(14.0, (len(pcm) / 32000.0) + 0.5)))
+                    await self.send_event({"type": "end_call", "reason": "admin_brief_done"})
+                elif self.custom_greeting:
                     pcm = await asyncio.to_thread(self.res.synth_pcm, self.custom_greeting)
                     self.start_speaking_pcm(pcm or self.res.cache["greeting"], self.custom_greeting)
                 else:
