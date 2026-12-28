@@ -10,10 +10,16 @@ const SARVAM_MODEL = (process.env.SARVAM_MODEL || 'sarvam-105b-conversations').t
 
 const CHUNK_SIZE = 3200; // 100ms @ 8kHz 16-bit mono PCM (multiple of 320 bytes)
 
+function capTwoSentences(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const sents = clean.split(/(?<=[।.?!])\s+/).filter(Boolean);
+  return sents.slice(0, 2).join(' ').slice(0, 220);
+}
+
 function parseAction(text) {
   const raw = String(text || '').trim();
   const m = raw.match(/\[ACTION:(TRANSFER|NOT_INTERESTED|OPT_OUT|CALLBACK)(?::([^\]]+))?\]/i);
-  const clean = raw.replace(/\[ACTION:[^\]]+\]/gi, '').trim();
+  const clean = capTwoSentences(raw.replace(/\[ACTION:[^\]]+\]/gi, '').trim());
   return { clean, action: m ? m[1].toUpperCase() : '', param: m?.[2]?.trim() || '' };
 }
 
@@ -34,13 +40,15 @@ async function sarvamReply({ systemPrompt, history, userText }) {
   return parseAction(content || 'Kripya apni software requirement batayein.');
 }
 
-function sendPcmToExotel(exotelWs, streamSid, pcmBuf, isInterrupted) {
+function sendPcmToExotel(exotelWs, streamSid, pcmBuf, isInterrupted, sampleRate = 8000) {
   if (!pcmBuf?.length || isInterrupted() || exotelWs.readyState !== WebSocket.OPEN) return;
-  for (let offset = 0; offset < pcmBuf.length; offset += CHUNK_SIZE) {
+  const frameAlign = Math.max(320, Math.round(sampleRate * 2 * 0.02)); // 20ms boundary
+  const chunkSize = frameAlign * 5; // 100ms per media event
+  for (let offset = 0; offset < pcmBuf.length; offset += chunkSize) {
     if (isInterrupted() || exotelWs.readyState !== WebSocket.OPEN) break;
-    let slice = pcmBuf.subarray(offset, offset + CHUNK_SIZE);
-    if (slice.length % 320 !== 0) {
-      const padded = Buffer.alloc(Math.ceil(slice.length / 320) * 320);
+    let slice = pcmBuf.subarray(offset, offset + chunkSize);
+    if (slice.length % frameAlign !== 0) {
+      const padded = Buffer.alloc(Math.ceil(slice.length / frameAlign) * frameAlign);
       slice.copy(padded);
       slice = padded;
     }
@@ -62,6 +70,7 @@ async function streamSarvamTts(text, exotelWs, streamSid, state) {
   state.botSpeaking = true;
   const turnId = ++state.ttsTurnId;
   const isInterrupted = () => state.closed || turnId !== state.ttsTurnId;
+  const sr = [8000, 16000, 24000].includes(Number(state.sampleRate)) ? Number(state.sampleRate) : 8000;
 
   await new Promise(resolve => {
     const ttsWs = new WebSocket('wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v3', {
@@ -80,7 +89,7 @@ async function streamSarvamTts(text, exotelWs, streamSid, state) {
       if (isInterrupted()) return finish();
       ttsWs.send(JSON.stringify({
         type: 'config',
-        data: { target_language_code: 'hi-IN', speaker: 'priya', output_audio_codec: 'linear16', speech_sample_rate: 8000 },
+        data: { target_language_code: 'hi-IN', speaker: 'priya', output_audio_codec: 'linear16', speech_sample_rate: sr },
       }));
       ttsWs.send(JSON.stringify({ type: 'text', data: { text } }));
       ttsWs.send(JSON.stringify({ type: 'flush' }));
@@ -91,7 +100,7 @@ async function streamSarvamTts(text, exotelWs, streamSid, state) {
       try {
         const msg = JSON.parse(raw.toString());
         if (msg?.type === 'audio' && msg?.data?.audio) {
-          sendPcmToExotel(exotelWs, streamSid, Buffer.from(msg.data.audio, 'base64'), isInterrupted);
+          sendPcmToExotel(exotelWs, streamSid, Buffer.from(msg.data.audio, 'base64'), isInterrupted, sr);
         } else if (msg?.type === 'event' && msg?.data?.event_type === 'final') {
           finish();
         }
@@ -207,8 +216,8 @@ wss.on('connection', exotelWs => {
     } catch {}
 
     systemPrompt = [
-      `You are an AI calling assistant from ${company} speaking in natural Hinglish/Hindi.`,
-      `Keep every reply very short (1-2 spoken sentences, no markdown).`,
+      `You are a female AI calling assistant from ${company} speaking in natural Hinglish/Hindi (use feminine grammar: 'bol rahi hoon', 'kar rahi hoon', 'sakti hoon').`,
+      `Keep every reply very short (at most 2 short spoken sentences, no markdown).`,
       `First greet ${state.lead?.name || 'the customer'}, say you are an AI assistant from ${company} calling about their software inquiry, and ask their requirement.`,
       `If they agree to talk to a sales specialist, append [ACTION:TRANSFER] at the end.`,
       `If they are not interested, say thank you politely and append [ACTION:NOT_INTERESTED] (or [ACTION:OPT_OUT] if they say never call again).`,
@@ -216,7 +225,8 @@ wss.on('connection', exotelWs => {
     ].join('\n');
 
     if (SARVAM_KEY) {
-      sttWs = new WebSocket('wss://api.sarvam.ai/speech-to-text/ws?model=saaras:v4&language-code=hi-IN&input_audio_codec=pcm_s16le&sample_rate=8000&vad_signals=true', {
+      const sr = [8000, 16000, 24000].includes(Number(state.sampleRate)) ? Number(state.sampleRate) : 8000;
+      sttWs = new WebSocket(`wss://api.sarvam.ai/speech-to-text/ws?model=saaras:v4&language-code=hi-IN&input_audio_codec=pcm_s16le&sample_rate=${sr}&vad_signals=true`, {
         headers: { 'Api-Subscription-Key': SARVAM_KEY },
       });
       sttWs.on('message', async raw => {
@@ -258,11 +268,15 @@ wss.on('connection', exotelWs => {
         state.streamSid = msg.stream_sid || msg.start?.stream_sid || '';
         state.callSid = msg.start?.call_sid || '';
         state.callId = msg.start?.custom_parameters?.CustomField || msg.start?.custom_field || '';
+        const rate = Number(msg.start?.media_format?.sample_rate || msg.media_format?.sample_rate || 8000);
+        state.sampleRate = [8000, 16000, 24000].includes(rate) ? rate : 8000;
         initContextAndStt();
       } else if (msg.event === 'media' && msg.media?.payload && sttWs?.readyState === WebSocket.OPEN) {
         sttWs.send(JSON.stringify({
-          audio: { data: msg.media.payload, sample_rate: 8000, encoding: 'audio/x-raw' },
+          audio: { data: msg.media.payload, sample_rate: state.sampleRate || 8000, encoding: 'audio/x-raw' },
         }));
+      } else if (msg.event === 'mark') {
+        state.lastHeardMark = msg.mark?.name || '';
       } else if (msg.event === 'stop') {
         state.closed = true;
         persistSession();

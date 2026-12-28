@@ -524,7 +524,7 @@ function stopUplinkLoop(s) {
 }
 
 async function persistAndUploadRecording(callCtx) {
-  const { dbId, callId, leadId, phone, startedAt, answeredAt, endedAt, endReason, recorder } = callCtx;
+  const { dbId, callId, leadId, phone, startedAt, answeredAt, endedAt, endReason, recorder, transcriptLines, estCostUsd } = callCtx;
   const duration = answeredAt && endedAt ? Math.max(0, Math.round((endedAt.getTime() - answeredAt.getTime()) / 1000)) : 0;
   const status = answeredAt ? 'Connected' : (endReason === 'failed' ? 'Failed' : 'Not Answered');
 
@@ -541,9 +541,21 @@ async function persistAndUploadRecording(callCtx) {
 
   const localRecUrl = recInfo?.mp3Name ? `/api/calling/recording/${encodeURIComponent(recInfo.mp3Name)}` : '';
   try {
+    const transcriptText = Array.isArray(transcriptLines) && transcriptLines.length ? transcriptLines.join('\n') : '';
+    const costNote = typeof estCostUsd === 'number' ? `AI est cost: $${estCostUsd}` : '';
     await prisma.call.update({
       where: { id: dbId },
-      data: { status, endReason: endReason || 'ended', answeredAt, endedAt, duration, ...(localRecUrl ? { recordingUrl: localRecUrl } : {}), u: BigInt(Date.now()) },
+      data: {
+        status,
+        endReason: endReason || 'ended',
+        answeredAt,
+        endedAt,
+        duration,
+        ...(localRecUrl ? { recordingUrl: localRecUrl } : {}),
+        ...(transcriptText ? { transcript: transcriptText, summaryStatus: 'draft' } : {}),
+        ...(costNote ? { note: costNote } : {}),
+        u: BigInt(Date.now()),
+      },
     });
     if (leadId) {
       const durStr = `${Math.floor(duration / 60)}m ${duration % 60}s`;
@@ -831,10 +843,11 @@ function attachDirectVoiceService(s, callCtx, lead) {
 
             if (!callCtx.transferBriefSent) {
               callCtx.transferBriefSent = true;
-              if (escNum && s.sock?.sendMessage) {
+              const clientP10 = last10(callCtx.phone);
+              if (escNum && escNum !== clientP10 && s.sock?.sendMessage) {
                 await s.sock.sendMessage(`91${escNum}@s.whatsapp.net`, { text: handoff.text }).catch(() => {});
               }
-              if (backupNum && backupNum !== escNum && s.sock?.sendMessage) {
+              if (backupNum && backupNum !== escNum && backupNum !== clientP10 && s.sock?.sendMessage) {
                 await s.sock.sendMessage(`91${backupNum}@s.whatsapp.net`, { text: handoff.text }).catch(() => {});
               }
             }
@@ -939,7 +952,14 @@ function attachDirectVoiceService(s, callCtx, lead) {
         }
         log(`[ai-voice ${callCtx.callId}] END_CALL reason=${msg.reason || 'ai_ended'} intent=${msg.intent || ''}`);
         finalizeActiveCall(s, msg.reason || 'ai_ended');
+      } else if (msg?.type === 'metrics') {
+        if (typeof msg.est_cost_usd === 'number') {
+          callCtx.estCostUsd = msg.est_cost_usd;
+          log(`[ai-voice ${callCtx.callId}] METRICS engine=${msg.engine || 'sarvam_cascade'} stt_ms=${msg.stt_ms} llm_ms=${msg.llm_ms} tts_ms=${msg.tts_first_audio_ms} cost=$${msg.est_cost_usd}`);
+        }
       } else if (msg?.type === 'transcript') {
+        if (!Array.isArray(callCtx.transcriptLines)) callCtx.transcriptLines = [];
+        callCtx.transcriptLines.push(`${msg.role === 'client' ? 'Client' : 'AI'}: ${msg.text}`);
         log(`[ai-voice ${callCtx.callId}] ${msg.role}: ${msg.text}${msg.intent ? ` [intent=${msg.intent}]` : ''}`);
       }
     } catch {}
@@ -950,12 +970,24 @@ function attachDirectVoiceService(s, callCtx, lead) {
   });
 }
 
+function releaseAiCallLock(phone) {
+  const p10 = last10(phone);
+  const url = env('UPSTASH_REDIS_REST_URL');
+  const tok = env('UPSTASH_REDIS_REST_TOKEN');
+  if (!p10 || !url || !tok) return;
+  void fetch(`${url.replace(/\/+$/, '')}/del/ai_call:active:${p10}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tok}` },
+  }).catch(() => {});
+}
+
 function finalizeActiveCall(s, reason = 'ended') {
   if (!s?.activeCall || s.activeCall.ended) return;
   const ctx = s.activeCall;
   ctx.ended = true;
   ctx.endedAt = new Date();
   ctx.endReason = reason;
+  releaseAiCallLock(ctx.phone);
   if (ctx.maxTimer) clearTimeout(ctx.maxTimer);
   if (ctx.voiceWs) {
     try { ctx.voiceWs.send(JSON.stringify({ type: 'call_state', state: 'ended' })); } catch {}
@@ -1194,6 +1226,8 @@ async function startCallingSession(rawUid) {
                 const p10 = last10(toBareJid(resolvedJid).split('@')[0]);
                 if (!cid || p10.length !== 10) continue;
                 try {
+                  const e164 = p10.length === 10 ? `+91${p10}` : '';
+                  log(`[${s.userId}] Incoming call event: callId=${cid} status=${c.status} from=${maskPhone(p10)} e164=${e164 ? `+91${maskPhone(p10)}` : 'invalid'}`);
                   if (c.status === 'offer') {
                     const lead = await prisma.lead.findUnique({ where: { phone: p10 }, select: { id: true, name: true, ownerId: true } }).catch(() => null);
                     const nowDt = new Date();
@@ -1234,11 +1268,12 @@ async function startCallingSession(rawUid) {
                     }).catch(() => {});
                     const appUrl = (process.env.APP_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
                     if (p10.length === 10) {
-                      void fetch(`${appUrl}/api/ai-voice/trigger`, {
+                      const trig = await fetch(`${appUrl}/api/ai-voice/trigger`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'x-internal-secret': SECRET },
-                        body: JSON.stringify({ trigger: 'missed_call', phone: p10, userId: s.userId }),
-                      }).catch(() => {});
+                        body: JSON.stringify({ trigger: 'missed_call', phone: e164 || p10, userId: s.userId }),
+                      }).then(r => r.json()).catch(e => ({ ok: false, reason: e.message }));
+                      log(`[${s.userId}] Missed-call trigger result (${cid}, ${maskPhone(p10)}): ${JSON.stringify(trig)}`);
                     }
                   }
                 } catch (e) {

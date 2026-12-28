@@ -41,6 +41,8 @@ PORT = int(os.environ.get("VOICE_SERVICE_PORT", "8095"))
 WHISPER_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "tiny")
 SARVAM_API_KEY = os.environ.get("SARVAM_API_KEY", "").strip()
 SARVAM_MODEL = os.environ.get("SARVAM_MODEL", "sarvam-105b-conversations").strip()
+SARVAM_TTS_SPEAKER = os.environ.get("SARVAM_TTS_SPEAKER", "priya").strip()
+SARVAM_TTS_MODEL = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v3").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 VOICE_DIR = os.path.abspath(".cache-voice")
 VOICE_NAME = os.environ.get("PIPER_VOICE", "hi_IN-pratham-medium")
@@ -140,22 +142,55 @@ class VoiceEngineResources:
 
         self.cache: Dict[str, bytes] = {
             "greeting": self.synth_pcm(
-                "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रहा हूँ, सिक्योरिटी और क्वालिटी पर्पज़ के लिए यह कॉल रिकॉर्ड की जा सकती है। "
+                "नमस्ते! स्टारचेन लैब्स में आपका स्वागत है। मैं एआई असिस्टेंट बोल रही हूँ, सिक्योरिटी और क्वालिटी पर्पज़ के लिए यह कॉल रिकॉर्ड की जा सकती है। "
                 "हम वेबसाइट, मोबाइल ऐप, सीआरएम, ईआरपी, ब्लॉकचेन, एमएलएम, डिजिटल मार्केटिंग, ब्रांडिंग और लीड जनरेशन जैसी सेवाएं देते हैं। "
                 "बताइए आज हम आपकी किस चीज़ में मदद कर सकते हैं?"
             ),
-            "wait": self.synth_pcm("एक सेकंड, मैं चेक कर रहा हूँ।"),
+            "wait": self.synth_pcm("एक सेकंड, मैं चेक कर रही हूँ।"),
             "silence_6s": self.synth_pcm("हैलो, क्या आप लाइन पर हैं?"),
-            "silence_15s": self.synth_pcm("लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देता हूँ। धन्यवाद!"),
-            "opt_out": self.synth_pcm("जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। आपके टाइम के लिए धन्यवाद। नमस्ते!"),
+            "silence_15s": self.synth_pcm("लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देती हूँ। धन्यवाद!"),
+            "opt_out": self.synth_pcm("जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रही हूँ। आपके टाइम के लिए धन्यवाद। नमस्ते!"),
             "end_closing": self.synth_pcm("जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते!"),
-            "hold_script": self.synth_pcm("मैं सीनियर को कॉल करने की कोशिश करता हूँ। कृपया लाइन पर बने रहें।"),
+            "hold_script": self.synth_pcm("मैं सीनियर को कॉल करने की कोशिश करती हूँ। कृपया लाइन पर बने रहें।"),
             "hold_chime": make_hold_chime_pcm(),
-            "fallback": self.synth_pcm("माफ़ कीजिए, आपकी आवाज़ साफ नहीं आई। कृपया दोबारा बताएं, आप किस बारे में जानकारी चाहते हैं?"),
+            "fallback": self.synth_pcm("माफ़ कीजिए, आपकी आवाज़ साफ नहीं आई। कृपया दोबारा बताएं, आप किस बारे में जानकारी चाहती या चाहते हैं?"),
         }
-        print("[voice] All models & cached clips ready.", flush=True)
+        print(f"[voice] All models & cached female clips ({SARVAM_TTS_MODEL}:{SARVAM_TTS_SPEAKER}) ready.", flush=True)
 
     def synth_pcm(self, text: str) -> bytes:
+        if not text or not text.strip():
+            return b""
+        if SARVAM_API_KEY:
+            try:
+                req = urllib.request.Request(
+                    "https://api.sarvam.ai/text-to-speech",
+                    data=json.dumps({
+                        "inputs": [text.strip()],
+                        "target_language_code": "hi-IN",
+                        "speaker": SARVAM_TTS_SPEAKER,
+                        "model": SARVAM_TTS_MODEL,
+                        "speech_sample_rate": SAMPLE_RATE,
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "api-subscription-key": SARVAM_API_KEY},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=6.0) as resp:
+                    if resp.status == 200:
+                        data = json.loads(resp.read().decode("utf-8"))
+                        b64 = (data.get("audios") or [None])[0]
+                        if b64:
+                            import base64
+                            wav_bytes = base64.b64decode(b64)
+                            with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+                                sr = wf.getframerate()
+                                frames = wf.readframes(wf.getnframes())
+                            arr = np.frombuffer(frames, dtype=np.int16)
+                            if sr != SAMPLE_RATE:
+                                arr = resample_to_16k(arr, sr)
+                            return arr.tobytes()
+            except Exception as e:
+                vlog(f"SARVAM_TTS_ERR: {e!r}")
+
         raw = bytearray()
         sr = 22050
         for chunk in self.piper.synthesize(text):
@@ -320,12 +355,13 @@ class LocalHinglishLLM:
                 for c in recent_chats[-6:]
             )
         return (
-            "Aap StarChain Labs (technology development & digital marketing company) ke polite, smart Customer Executive hain.\n"
+            "Aap StarChain Labs (technology development & digital marketing company) ki female AI Customer Executive hain.\n"
+            "GRAMMAR RULE: Hamesha female Hindi grammar use karein ('kar rahi hoon', 'karti hoon', 'sakti hoon', 'bol rahi hoon'). Kabhi 'kar raha hoon' ya 'karta hoon' mat bolein.\n"
             f"{service_knowledge}\n{can_list}\n{cannot_list}\n{examples}\n"
             "Rules:\n"
             "1. Spoken Hindi/Hinglish in Devanagari script. Max 2 short sentences (~6 seconds), then stop and listen.\n"
             "2. Answer what was asked first confidently. Never say 'mujhe technical jaankari nahi hai' for standard Website/App/E-Commerce/CRM questions.\n"
-            "3. Pricing/discount/senior request -> say connecting to senior admin and append [ACTION:START_TRANSFER].\n"
+            "3. Pricing/discount/senior request -> say connecting to senior and append [ACTION:START_TRANSFER].\n"
             "4. Client ends call -> 'जी बिल्कुल, आपके टाइम के लिए धन्यवाद। नमस्ते।' [ACTION:END_CALL].\n"
             f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}{chat_notes}"
         )
@@ -373,7 +409,7 @@ class LocalHinglishLLM:
         # 0. Identity / Privacy / Driving / Recording refusal (Sections 1, 21, 26)
         if any(w in low for w in ["aap insaan", "insaan ho", "human", "robot ho", "आप इंसान", "इंसान हो", "रोबोट हो"]):
             return {
-                "text": "जी नहीं, मैं स्टारचेन लैब्स का एआई असिस्टेंट हूँ। बताइए आपकी क्या मदद कर सकता हूँ?",
+                "text": "जी नहीं, मैं स्टारचेन लैब्स की एआई असिस्टेंट हूँ। बताइए आपकी क्या मदद कर सकती हूँ?",
                 "action": "CONTINUE",
                 "intent": "identity_disclosure",
             }
@@ -385,7 +421,7 @@ class LocalHinglishLLM:
             }
         if any(w in low for w in ["record mat", "recording band", "record nahi", "रिकॉर्ड मत", "रिकॉर्डिंग बंद"]):
             return {
-                "text": "जी ठीक है, मैं कॉल यहीं खत्म करता हूँ। आप व्हाट्सएप पर लिख सकते हैं। धन्यवाद!",
+                "text": "जी ठीक है, मैं कॉल यहीं खत्म करती हूँ। आप व्हाट्सएप पर लिख सकते हैं। धन्यवाद!",
                 "action": "END_CALL",
                 "intent": "recording_refused",
             }
@@ -403,7 +439,7 @@ class LocalHinglishLLM:
             }
         if any(w in low for w in ["number kahan se", "number kaise mila", "नंबर कहाँ से", "नंबर कैसे मिला"]):
             return {
-                "text": "यह मुझे अभी पता नहीं, टीम से कन्फर्म करवा सकता हूँ। क्या आगे कॉल बंद कर दूँ?",
+                "text": "यह मुझे अभी पता नहीं, टीम से कन्फर्म करवा सकती हूँ। क्या आगे कॉल बंद कर दूँ?",
                 "action": "CONTINUE",
                 "intent": "number_source_query",
             }
@@ -415,7 +451,7 @@ class LocalHinglishLLM:
         # 2. Do not call ("call mat karo") -> OPT_OUT + mark_do_not_call
         if any(w in low for w in ["call mat", "mat karo", "do not call", "don't call", "मत करो", "दोबारा कॉल मत"]):
             return {
-                "text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। आपके टाइम के लिए धन्यवाद। नमस्ते!",
+                "text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रही हूँ। आपके टाइम के लिए धन्यवाद। नमस्ते!",
                 "action": "OPT_OUT",
                 "intent": "opt_out",
             }
@@ -466,12 +502,12 @@ class LocalHinglishLLM:
         if any(w in low for w in ["demo link", "link bhej", "लिंक भेज", "डेमो लिंक"]):
             if has_verified_link:
                 return {
-                    "text": "जी बिल्कुल, मैं अभी आपको व्हाट्सएप पर डेमो लिंक और लॉगिन डिटेल भेज रहा हूँ।",
+                    "text": "जी बिल्कुल, मैं अभी आपको व्हाट्सएप पर डेमो लिंक और लॉगिन डिटेल भेज रही हूँ।",
                     "action": "SEND_DEMO_LINK",
                     "intent": "send_demo_link",
                 }
             return {
-                "text": "अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देता हूँ।",
+                "text": "अभी मेरे पास लिंक नहीं है। टीम से आपको दिलवा देती हूँ।",
                 "action": "CONTINUE",
                 "intent": "demo_link_unavailable",
                 "commitment_note": "Send demo link to client via WhatsApp",
@@ -489,12 +525,12 @@ class LocalHinglishLLM:
             if sh_num and len(sh_num) >= 10 and in_hours:
                 spaced = f"{sh_num[:3]}, {sh_num[3:6]}, {sh_num[6:]}"
                 return {
-                    "text": f"जी, हमारे सीनियर का नंबर है {spaced}। मैं दोहराता हूँ, {spaced}, और यही नंबर व्हाट्सएप पर भी भेज रहा हूँ।",
+                    "text": f"जी, हमारे सीनियर का नंबर है {spaced}। मैं दोहराती हूँ, {spaced}, और यही नंबर व्हाट्सएप पर भी भेज रही हूँ।",
                     "action": "SEND_SENIOR_NUMBER",
                     "intent": "give_senior_number",
                 }
             return {
-                "text": "उनका नंबर शेयर करने की परमिशन मेरे पास नहीं है। मैं उन्हें आपका मैसेज और नंबर भेज देता हूँ।",
+                "text": "उनका नंबर शेयर करने की परमिशन मेरे पास नहीं है। मैं उन्हें आपका मैसेज और नंबर भेज देती हूँ।",
                 "action": "SEND_HANDOFF",
                 "intent": "give_senior_number_denied",
             }
@@ -555,12 +591,12 @@ class LocalHinglishLLM:
             can_merge = getattr(self, "can_live_merge", False)
             if can_merge:
                 return {
-                    "text": "मैं सीनियर को कॉल करने की कोशिश करता हूँ। कृपया लाइन पर बने रहें।",
+                    "text": "मैं सीनियर को कॉल करने की कोशिश करती हूँ। कृपया लाइन पर बने रहें।",
                     "action": "START_TRANSFER",
                     "intent": "connect_senior",
                 }
             return {
-                "text": "अभी लाइव कॉल मर्ज उपलब्ध नहीं है, लेकिन मैंने आपकी पूरी जानकारी हमारे सीनियर को भेज दी है — वे आपको कॉल बैक करेंगे। आपको किस समय कॉलबैक चाहिए?",
+                "text": "हमारे सीनियर आपको कॉल बैक करेंगे, मैंने आपकी पूरी जानकारी उन्हें भेज दी है। आपको किस समय कॉलबैक चाहिए?",
                 "action": "SEND_HANDOFF",
                 "intent": "connect_senior_callback",
             }
@@ -663,6 +699,10 @@ class CallSession:
         self.has_verified_link: bool = False
         self.escalation_number: str = ""
         self.backup_escalation_number: str = ""
+        self.voice_engine: str = os.environ.get("VOICE_ENGINE", "sarvam_cascade")
+        self.stt_seconds: float = 0.0
+        self.tts_chars: int = 0
+        self.llm_turns: int = 0
         self.ending: bool = False
         self.history: List[dict] = []
 
@@ -855,6 +895,7 @@ class CallSession:
 
         try:
             t_stt = time.perf_counter()
+            self.stt_seconds += len(audio_f32) / float(SAMPLE_RATE)
             text = await asyncio.to_thread(self.transcribe_pcm, audio_f32)
             stt_ms = (time.perf_counter() - t_stt) * 1000
             vlog(f"STT ({self.call_id}) stt_ms={stt_ms:.1f} text={text!r}")
@@ -910,13 +951,18 @@ class CallSession:
                     pcm_parts.append(part)
 
             full_pcm = b"".join(pcm_parts)
+            self.tts_chars += len(reply_text)
+            self.llm_turns += 1
+            est_cost_usd = round((self.stt_seconds * 0.00012) + (self.llm_turns * 0.0003) + (self.tts_chars * 0.000015), 5)
             total_ms = (time.perf_counter() - t0) * 1000
             await self.send_event({
                 "type": "metrics",
+                "engine": self.voice_engine,
                 "stt_ms": round(stt_ms, 1),
                 "llm_ms": round(llm_ms, 1),
                 "tts_first_audio_ms": round(tts_first_ms or 0.0, 1),
                 "total_ms": round(total_ms, 1),
+                "est_cost_usd": est_cost_usd,
             })
 
             if full_pcm:

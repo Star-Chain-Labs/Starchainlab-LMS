@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createHmac } from 'node:crypto';
 import { currentUser } from '@/lib/server/auth';
 import { buildLeadContextPack } from '@/lib/server/ai-voice-context';
-import { canPlaceAiCall, markAiCallStarted, phone10, recordMissedCallAndCheckTrigger } from '@/lib/server/ai-voice-guardrails';
+import { canPlaceAiCall, markAiCallEnded, markAiCallStarted, phone10, recordMissedCallAndCheckTrigger } from '@/lib/server/ai-voice-guardrails';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -31,6 +31,7 @@ export async function POST(req) {
 
     if (trigger === 'missed_call') {
       const missed = await recordMissedCallAndCheckTrigger({ phone: p10 });
+      console.log(`[missed-call] phone=${missed.phone ? `${missed.phone.slice(0,5)}******${missed.phone.slice(-2)}` : p10} count=${missed.count}/${missed.threshold} shouldTrigger=${missed.shouldTrigger}`);
       if (!missed.shouldTrigger) {
         return NextResponse.json({ ok: true, triggered: false, reason: 'below_missed_threshold', count: missed.count, threshold: missed.threshold });
       }
@@ -38,6 +39,7 @@ export async function POST(req) {
 
     const forceTest = Boolean(body.forceTest && session?.role === 'admin');
     const gate = await canPlaceAiCall({ phone: p10, trigger, forceTest });
+    console.log(`[wa-call-trace] step=rules_checked trigger=${trigger} phone=${p10.slice(0,2)}******${p10.slice(-2)} allowed=${gate.allowed} reason=${gate.reason}`);
     if (!gate.allowed) {
       return NextResponse.json({ ok: false, triggered: false, reason: gate.reason }, { status: 200 });
     }
@@ -45,6 +47,23 @@ export async function POST(req) {
     const contextPack = await buildLeadContextPack({ phone: p10, leadId: gate.leadId });
     const userId = String(body.userId || session?.id || 'admin');
 
+    // Check worker & WhatsApp session before dialing
+    let sessStatus = null;
+    try {
+      sessStatus = await callingFetch(`/calling/session/status?userId=${encodeURIComponent(userId)}`, { method: 'GET', userId });
+    } catch (e) {
+      console.log(`[wa-call-trace] step=session_checked worker=offline err=${e.message}`);
+      return NextResponse.json({ ok: false, triggered: false, reason: 'worker_offline' }, { status: 200 });
+    }
+    console.log(`[wa-call-trace] step=session_checked worker=online state=${sessStatus?.state} activeCall=${Boolean(sessStatus?.activeCall)}`);
+    if (sessStatus?.state !== 'connected') {
+      return NextResponse.json({ ok: false, triggered: false, reason: 'whatsapp_session_disconnected' }, { status: 200 });
+    }
+    if (sessStatus?.activeCall) {
+      return NextResponse.json({ ok: false, triggered: false, reason: 'worker_busy_on_another_call' }, { status: 200 });
+    }
+
+    console.log(`[wa-call-trace] step=dialing phone=${p10.slice(0,2)}******${p10.slice(-2)}`);
     let callData;
     try {
       callData = await callingFetch('/calling/call', {
@@ -53,13 +72,18 @@ export async function POST(req) {
         body: { phone: p10, leadId: gate.leadId || body.leadId || '', mode: 'ai' },
       });
     } catch (e) {
-      return NextResponse.json({ ok: false, error: e.message || 'Calling service unavailable', contextCached: true }, { status: e.status || 502 });
+      await markAiCallEnded(p10).catch(() => {});
+      console.log(`[wa-call-trace] step=result ok=false reason=${e.message}`);
+      return NextResponse.json({ ok: false, triggered: false, reason: e.message || 'Calling service unavailable', contextCached: true }, { status: e.status || 502 });
     }
     if (!callData?.callId) {
-      return NextResponse.json({ ok: false, error: callData?.error || 'Calling service unavailable', contextCached: true }, { status: 502 });
+      await markAiCallEnded(p10).catch(() => {});
+      console.log(`[wa-call-trace] step=result ok=false reason=no_call_id`);
+      return NextResponse.json({ ok: false, triggered: false, reason: callData?.error || 'Calling service unavailable', contextCached: true }, { status: 502 });
     }
 
     await markAiCallStarted(p10, callData.callId);
+    console.log(`[wa-call-trace] step=result ok=true callId=${callData.callId}`);
     return NextResponse.json({
       ok: true,
       triggered: true,
