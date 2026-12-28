@@ -158,12 +158,29 @@ class LocalHinglishLLM:
             if playbook.get("neverSay"):
                 pb_notes += f"\nNever Say: {playbook['neverSay']}"
         cat_notes = ""
+        verified_links: List[str] = []
+        if isinstance(playbook, dict):
+            for k in ("demoUrl", "websiteUrl", "url", "link"):
+                if playbook.get(k):
+                    verified_links.append(str(playbook.get(k)))
+            for m_url in re.findall(r"https?://\S+", str(playbook.get("adminInstructions", ""))):
+                verified_links.append(m_url)
         items = catalog if isinstance(catalog, list) else ((catalog or {}).get("items") if isinstance(catalog, dict) else [])
         if items:
+            for it in items[:8]:
+                if isinstance(it, dict):
+                    for k in ("demoUrl", "url", "link"):
+                        if it.get(k):
+                            verified_links.append(str(it.get(k)))
             cat_notes = "\nCompany Products/Services:\n" + "\n".join(
                 f"- {it.get('name') or it.get('title', '')}: {str(it.get('description', ''))[:120]}"
                 for it in items[:8] if isinstance(it, dict)
             )
+        links_note = (
+            f"\nVerified Demo Links (mention ONLY if client asks): {', '.join(dict.fromkeys(verified_links))}"
+            if verified_links
+            else "\nVerified Demo Links: NONE (koi demo link configured nahi hai — kabhi bhi 'main abhi link bhej raha hun' ya 'link bhej diya hai' mat bolein)."
+        )
         chat_notes = ""
         if recent_chats:
             chat_notes = "\nPrevious WhatsApp Chats with this Client (talk according to this context):\n" + "\n".join(
@@ -180,15 +197,17 @@ class LocalHinglishLLM:
             "- Digital Marketing, Performance Marketing, Branding & Lead Generation\n\n"
             "Rules:\n"
             "1. Hamesha natural spoken Hindi/Hinglish me baat karein aur Devanagari script me likhein (taaki Hindi TTS saaf bole). English words ko Devanagari me likhein jaise ई-कॉमर्स, वेबसाइट, डेमो, सीआरएम, व्हाट्सएप, ब्लॉकचेन.\n"
-            "2. Sirf 1 ya 2 chhote clear sentences bolein, aur aakhir me ek relevant sawal poochhein. Koi bullet list, emoji, ya markdown mat likhein.\n"
-            "3. Client jo poochhe (jaise ई-कॉमर्स वेबसाइट, ऐप, सीआरएम, डेमो), uska seedha jawab dein. Agar client ke speech-to-text me thoda typo ho to samajh kar relevant jawab dein — 'main samjha nahi' mat bolein jab tak bilkul samajh na aaye.\n"
-            "4. Exact price/charges khud mat banayein. Agar client pricing, charges, cost, discount ya senior se baat karne ko bole, to bolein ki exact charges requirement ke hisaab se hote hain aur aap unhe senior team se connect kar rahe hain, aur aakhir me [ACTION:OFFER_TRANSFER] lagayein.\n"
-            "5. Agar client bole 'call mat karo' ya mana kare, to maafi maang kar [ACTION:OPT_OUT] lagayein.\n"
-            f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}{chat_notes}"
+            "2. Sirf 1 ya 2 chhote clear sentences bolein. Har bar zabardasti sawal mat poochhein — jab client baat khatam karne ko bole ya baad me baat karne ko bole, to turant dhanyavaad bolkar call end karein.\n"
+            "3. YEH SIRF EK VOICE CALL HAI: Aap screen share nahi kar sakte aur khud se koi WhatsApp link nahi bhej sakte. Kabhi bhi 'स्क्रीन शेयर कर रहा हूँ' ya 'अभी डेमो लिंक भेज रहा हूँ' jaisa jhootha wada na karein. Agar client demo/link maange aur koi Verified Demo Link na ho, to saaf bolein ki live demo aur link hamari team call ke baad WhatsApp chat par share karegi ya aap senior team se connect kar sakte hain.\n"
+            "4. Client jo poochhe (jaise ई-कॉमर्स वेबसाइट, ऐप, सीआरएम), uska seedha aur practical jawab dein aur ek hi baat ya sawal baar-baar repeat na karein.\n"
+            "5. Exact price/charges khud mat banayein. Agar client pricing, charges, cost, discount ya senior se baat karne ko bole, to bolein ki exact charges requirement ke hisaab se hote hain aur aap unhe senior team se connect kar rahe hain, aur aakhir me [ACTION:OFFER_TRANSFER] lagayein.\n"
+            "6. Agar client bole 'call cut kar do', 'phone rakho', 'baat khatam', 'baad me baat karunga', 'ok bye', ya aapke call end karne ke sawal par 'haan/theek hai/nahi' bole, to polite dhanyavaad ('धन्यवाद, स्टारचेन लैब्स से जुड़ने के लिए शुक्रिया। नमस्ते!') bolkar aakhir me [ACTION:END_CALL] lagayein.\n"
+            "7. Agar client bole 'call mat karo' ya mana kare, to maafi maang kar dhanyavaad ke saath [ACTION:OPT_OUT] lagayein.\n"
+            f"Client Name: {name}, Stage: {stage}.{pb_notes}{cat_notes}{links_note}{chat_notes}"
         )
 
     def _parse_action(self, raw: str) -> dict:
-        m = re.search(r"\[ACTION:(OFFER_TRANSFER|OPT_OUT|WAIT_SILENT|CALLBACK)\]", raw, re.I)
+        m = re.search(r"\[ACTION:(OFFER_TRANSFER|OPT_OUT|WAIT_SILENT|CALLBACK|END_CALL)\]", raw, re.I)
         clean = re.sub(r"\[ACTION:[^\]]+\]", "", raw).strip()
         clean = re.sub(r"[*_`#]", "", clean).strip()
         return {"text": clean, "action": m.group(1).upper() if m else "CONTINUE"}
@@ -223,11 +242,26 @@ class LocalHinglishLLM:
         ])
 
     def reply(self, user_text: str, history: List[dict], lead: dict, system_prompt: str = "") -> dict:
-        low = user_text.lower()
-        if any(w in low for w in ["call mat", "mat karo", "do not call", "band karo", "don't call", "मत करो", "बंद करो"]):
-            return {"text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। धन्यवाद।", "action": "OPT_OUT"}
+        low = user_text.lower().strip()
+        if any(w in low for w in ["call mat", "mat karo", "do not call", "don't call", "मत करो", "दोबारा कॉल मत"]):
+            return {"text": "जी बिल्कुल, मैं आपका नंबर डू नॉट कॉल में डाल रहा हूँ। धन्यवाद, नमस्ते!", "action": "OPT_OUT"}
         if any(w in low for w in ["ruko", "ek minute", "suno", "hold", "wait", "रुको", "एक मिनट", "सुनो"]):
             return {"text": "", "action": "WAIT_SILENT"}
+
+        hangup_phrases = [
+            "call cut", "call kaat", "cut kar", "kaat do", "phone rakh", "call band",
+            "baat khatam", "disconnect", "ok bye", "bye bye", "rakhta hu", "rakho",
+            "कॉल कट", "कॉल काट", "कट कर", "काट दो", "फोन रख", "कॉल बंद", "बात खत्म", "बाय",
+            "बाद में बात कर", "baad me baat", "baad mein baat",
+        ]
+        if any(w in low for w in hangup_phrases):
+            return {"text": "जी बिल्कुल, धन्यवाद! स्टारचेन लैब्स से जुड़ने के लिए शुक्रिया। आपका दिन शुभ हो, नमस्ते!", "action": "END_CALL"}
+
+        prev_ai = [h["content"] for h in history if h.get("role") == "assistant"]
+        last_ai = prev_ai[-1] if prev_ai else ""
+        if any(w in last_ai for w in ["समाप्त", "संपर्क कर लूँगा", "किसी और सहायता", "किसी और जानकारी", "दोबारा कॉल करूँ"]):
+            if any(w in low for w in ["नहीं", "nahi", "no", "ठीक है", "theek", "ok", "हाँ", "haan", "yes", "बस"]):
+                return {"text": "जी धन्यवाद! स्टारचेन लैब्स से जुड़ने के लिए शुक्रिया। नमस्ते!", "action": "END_CALL"}
 
         sys_p = system_prompt or self.build_system_prompt(lead)
         msgs = [{"role": "system", "content": sys_p}] + history[-10:]
@@ -281,6 +315,7 @@ class CallSession:
         self.recent_chats: List[dict] = []
         self.custom_greeting: str = ""
         self.system_prompt: str = ""
+        self.ending: bool = False
         self.history: List[dict] = []
 
         self.vad_buf = np.zeros(0, dtype=np.float32)
@@ -504,9 +539,12 @@ class CallSession:
                 self.start_speaking_pcm(full_pcm, reply_text)
             else:
                 self.start_speaking_pcm(self.res.cache["fallback"], "माफ़ कीजिए, कृपया दोबारा बोलें।")
-            if resp.get("action") == "OPT_OUT":
-                await asyncio.sleep(3.5)
-                await self.send_event({"type": "end_call", "reason": "opt_out"})
+            action = resp.get("action")
+            if action in ("OPT_OUT", "END_CALL"):
+                self.ending = True
+                wait_sec = max(2.0, min(8.0, (len(full_pcm) / 32000.0) + 0.7)) if full_pcm else 2.5
+                await asyncio.sleep(wait_sec)
+                await self.send_event({"type": "end_call", "reason": "opt_out" if action == "OPT_OUT" else "client_ended"})
         except Exception as e:
             vlog(f"ERROR_PROCESS_TURN ({self.call_id}): {e!r}")
             self.start_speaking_pcm(
@@ -515,6 +553,8 @@ class CallSession:
             )
 
     async def handle_audio(self, pcm_bytes: bytes):
+        if self.ending:
+            return
         arr = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
         self.vad_buf = np.concatenate([self.vad_buf, arr])
 
