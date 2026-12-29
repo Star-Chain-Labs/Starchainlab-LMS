@@ -1105,6 +1105,11 @@ export function DashboardGraphCard({
             })()
           : null;
 
+      if (chartType === "timeline") {
+        const srcLeads = compResult.primary.records.length ? compResult.primary.records : (ctx.leads || []);
+        return <FollowUpTimelineChart leads={srcLeads} compact />;
+      }
+
       if (chartType === "tree") {
         return (
           <NumberTreeBox
@@ -1132,10 +1137,6 @@ export function DashboardGraphCard({
           }}
         />
       );
-    }
-    if (chartType === "timeline") {
-      const srcLeads = compResult.primary.records.length ? compResult.primary.records : (ctx.leads || []);
-      return <FollowUpTimelineChart leads={srcLeads} compact />;
     }
     if (chartType === "donut") {
       const R = 50;
