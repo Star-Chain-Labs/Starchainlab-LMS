@@ -58,33 +58,35 @@ export default function FollowUps({crm,openLead}){
    </h5>
   </div>
   <div className="card-body">
-   {a.length?<div className="d-flex flex-column gap-2">{a.map(l=>{
+   {a.length?<div style={{display:'flex',flexDirection:'column',gap:10}}>{a.map(l=>{
     const d=followDay(l.follow),isToday=d===t;
-    return <div key={l.id} className="d-flex align-items-center justify-content-between gap-3 flex-wrap p-3 rounded border crm-click" style={{background:bad?'#fff8f8':'#ffffff'}} onClick={()=>openLead(l.id)}>
-     <div className="d-flex align-items-center min-w-0" style={{flex:'1 1 240px'}}>
+    const rowBg=PRIO_META[l.followPriority]?.rowBg;
+    return <div key={l.id} className="d-flex align-items-center justify-content-between gap-3 flex-wrap p-3 rounded border crm-click" style={{background:rowBg||(bad?'#fff8f8':'#ffffff')}} onClick={()=>openLead(l.id)}>
+     <div className="d-flex align-items-center min-w-0" style={{flex:'1 1 280px',minWidth:0}}>
       <Avatar n={l.name}/>
-      <div className="min-w-0">
+      <div className="min-w-0" style={{flex:1,minWidth:0}}>
        <div className="d-flex align-items-center gap-2 flex-wrap">
         <Lnk onClick={()=>openLead(l.id)}>{l.name}</Lnk>
         <Badge s={l.stage==='Contacted'?'Connected':l.stage}/>
         {isToday&&!bad&&<span className="badge badge-soft-warning">Today</span>}
        </div>
        <div className="d-flex align-items-center gap-2 flex-wrap mt-1 fs-12 text-muted">
-        <span><i className="ti ti-phone me-1"/>{fmtPhone(l.phone)}</span>
+        <span style={{whiteSpace:'nowrap'}}><i className="ti ti-phone me-1"/>{fmtPhone(l.phone)}</span>
         <span>·</span>
-        <span><i className="ti ti-user me-1"/>{l.owner}</span>
-        {+l.value>0&&<><span>·</span><span className="fw-semibold text-dark">{inr(l.value)}</span></>}
+        <span style={{whiteSpace:'nowrap'}}><i className="ti ti-user me-1"/>{l.owner}</span>
+        {+l.value>0&&<><span>·</span><span className="fw-semibold text-dark" style={{whiteSpace:'nowrap'}}>{inr(l.value)}</span></>}
         <span>·</span>
-        <span className={bad?'text-danger fw-semibold':isToday?'text-warning fw-semibold':'text-muted'}>
+        <span className={bad?'text-danger fw-semibold':isToday?'text-warning fw-semibold':'text-muted'} style={{whiteSpace:'nowrap'}}>
          <i className="ti ti-calendar-due me-1"/>{fmtFollow(l.follow)}
         </span>
+        {l.createdAt&&<><span>·</span><span style={{whiteSpace:'nowrap'}}><i className="ti ti-clock me-1"/>Created: {new Date(l.createdAt).toLocaleDateString('en-IN',{day:'2-digit',month:'short'})}</span></>}
        </div>
       </div>
      </div>
-     <div className="d-flex align-items-center gap-2 flex-wrap" onClick={e=>e.stopPropagation()}>
+     <div className="d-flex align-items-center gap-2 flex-wrap flex-shrink-0" onClick={e=>e.stopPropagation()}>
       <PriorityDropdown small value={l.followPriority||''} onChange={v=>crm.updateLead(l.id,{followPriority:v})}/>
       <a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow" title="Call" aria-label={`Call ${l.name}`}><i className="ti ti-phone-call text-success"/></a>
-      <button type="button" className="btn btn-sm btn-primary" onClick={()=>setAm(l)}><i className="ti ti-phone-check me-1"/>Call note</button>
+      <button type="button" className="btn btn-sm btn-primary" style={{whiteSpace:'nowrap'}} onClick={()=>setAm(l)}><i className="ti ti-phone-check me-1"/>Call note</button>
      </div>
     </div>;
    })}</div>:<Empty t={hasFilter?'No follow-ups match the current filters.':'None.'}>{hasFilter&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={clearFilters}>Clear filters</button>}</Empty>}

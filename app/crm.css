@@ -480,3 +480,4 @@ input[type="checkbox"].form-check-input:disabled{opacity:.5;cursor:not-allowed}
 .crm-head-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;width:100%}
 .crm-head-actions>.btn{width:100%;justify-content:center;display:inline-flex;align-items:center}
 @media(min-width:768px){.crm-head-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;width:auto}.crm-head-actions>.btn{width:auto}}
+.flex-column{flex-direction:column!important}
