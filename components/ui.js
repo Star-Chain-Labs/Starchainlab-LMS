@@ -249,11 +249,80 @@ const flatRows = (nodes, out = []) => {
   });
   return out;
 };
+const PRIO_SORT = { cold: 1, warm: 2, hot: 3, "very hot": 4 };
+const cellText = (node) => {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(cellText).filter(Boolean).join(" ");
+  if (isValidElement(node)) {
+    if (typeof node.props?.s === "string" && node.props?.children == null) return node.props.s;
+    if (typeof node.props?.value === "string" && node.props?.onChange) return node.props.value;
+    if (String(node.props?.className || "").includes("avatar-title")) return "";
+    return cellText(node.props?.children);
+  }
+  return "";
+};
+const parseSortVal = (raw) => {
+  const s = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!s || s === "-" || s === "—" || /^not set$/i.test(s)) return { empty: true };
+  const sl = s.toLowerCase();
+  if (PRIO_SORT[sl]) return { kind: "num", val: PRIO_SORT[sl] };
+  if (/^₹\s*-?[\d,]+(\.\d+)?/.test(s) || /^-?[\d,]+(\.\d+)?$/.test(s)) {
+    const num = Number(s.replace(/[₹,\s]/g, "").match(/^-?\d+(\.\d+)?/)?.[0]);
+    if (Number.isFinite(num)) return { kind: "num", val: num };
+  }
+  const isoM = s.match(/^(\d{4}-\d{2}-\d{2})(?:\s*[·T]\s*(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?/i);
+  if (isoM) {
+    let hh = Number(isoM[2] || 0);
+    const mm = Number(isoM[3] || 0), ap = (isoM[4] || "").toUpperCase();
+    if (ap === "PM" && hh < 12) hh += 12;
+    if (ap === "AM" && hh === 12) hh = 0;
+    const ts = Date.parse(`${isoM[1]}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00`);
+    if (Number.isFinite(ts)) return { kind: "num", val: ts };
+  }
+  const dmyM = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (dmyM) {
+    const yr = dmyM[3].length === 2 ? `20${dmyM[3]}` : dmyM[3];
+    const ts = Date.parse(`${yr}-${dmyM[2].padStart(2, "0")}-${dmyM[1].padStart(2, "0")}T00:00:00`);
+    if (Number.isFinite(ts)) return { kind: "num", val: ts };
+  }
+  if (/[a-z]{3}/i.test(s) && /\d{4}/.test(s)) {
+    const ts = Date.parse(s.replace("·", " "));
+    if (Number.isFinite(ts)) return { kind: "num", val: ts };
+  }
+  return { kind: "str", val: s };
+};
+const cmpSortVal = (aRaw, bRaw, dir) => {
+  const a = parseSortVal(aRaw), b = parseSortVal(bRaw);
+  if (a.empty && b.empty) return 0;
+  if (a.empty) return 1;
+  if (b.empty) return -1;
+  const mult = dir === "desc" ? -1 : 1;
+  if (a.kind === "num" && b.kind === "num") return (a.val - b.val) * mult;
+  return String(a.val).localeCompare(String(b.val), undefined, { numeric: true, sensitivity: "base" }) * mult;
+};
 export function DataTable({ head, children, renderCard: customCard }) {
-  const rows = flatRows(children),
+  const [sortCol, setSortCol] = useState(null);
+  const rawRows = flatRows(children),
     selI = head.findIndex((h) => /^select$/i.test(String(h))),
-    actI = head.findIndex((h) => /^action$/i.test(String(h)));
+    actI = head.findIndex((h) => /^actions?$/i.test(String(h)));
   const titleI = head.findIndex((_, i) => i !== selI && i !== actI);
+  const rows = useMemo(() => {
+    if (!sortCol || sortCol.idx < 0 || sortCol.idx >= head.length) return rawRows;
+    const { idx, dir } = sortCol;
+    return [...rawRows].sort((ra, rb) => {
+      const ca = Children.toArray(ra.props?.children)[idx];
+      const cb = Children.toArray(rb.props?.children)[idx];
+      return cmpSortVal(cellText(ca), cellText(cb), dir);
+    });
+  }, [rawRows, sortCol, head.length]);
+  const toggleSort = (idx) => {
+    setSortCol((cur) => {
+      if (!cur || cur.idx !== idx) return { idx, dir: "asc" };
+      if (cur.dir === "asc") return { idx, dir: "desc" };
+      return null;
+    });
+  };
   const renderCard = (row, idx) => {
     if (customCard) return customCard(row, idx);
     const cells = Children.toArray(row.props?.children),
@@ -343,14 +412,33 @@ export function DataTable({ head, children, renderCard: customCard }) {
                     <table style={{ tableLayout: "auto" }}>
                       <thead className="ant-table-thead">
                         <tr>
-                          {head.map((h) => (
-                            <th key={h} className="ant-table-cell" scope="col">
-                              {h}
-                            </th>
-                          ))}
+                          {head.map((h, idx) => {
+                            const sortable = h && !/^select$/i.test(String(h)) && !/^actions?$/i.test(String(h));
+                            const act = sortCol?.idx === idx ? sortCol.dir : null;
+                            return (
+                              <th
+                                key={h || idx}
+                                className="ant-table-cell"
+                                scope="col"
+                                onClick={sortable ? () => toggleSort(idx) : undefined}
+                                style={sortable ? { cursor: "pointer", userSelect: "none" } : undefined}
+                                title={sortable ? (act === "asc" ? "Sorted ascending (click for descending)" : act === "desc" ? "Sorted descending (click to reset)" : `Sort by ${h}`) : undefined}
+                              >
+                                <span className="d-inline-flex align-items-center gap-1">
+                                  <span>{h}</span>
+                                  {sortable && (
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={act ? "#2563eb" : "#94a3b8"} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, opacity: act ? 1 : 0.7 }}>
+                                      <path d="m7 15 5 5 5-5" opacity={act === "asc" ? 0.25 : 1} />
+                                      <path d="m7 9 5-5 5 5" opacity={act === "desc" ? 0.25 : 1} />
+                                    </svg>
+                                  )}
+                                </span>
+                              </th>
+                            );
+                          })}
                         </tr>
                       </thead>
-                      <tbody className="ant-table-tbody">{children}</tbody>
+                      <tbody className="ant-table-tbody">{rows}</tbody>
                     </table>
                   </div>
                 </div>
