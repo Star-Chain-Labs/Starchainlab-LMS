@@ -11,7 +11,7 @@ import {
 } from "../lib/dash-nodes";
 import EChartBox from "./EChartBox";
 import NumberTreeBox from "./NumberTreeBox";
-import { STG } from "./ui";
+import { STG, DynamicSelect, PRIO_META } from "./ui";
 
 const sum = (a) => a.reduce((s, l) => s + (+l.value || 0), 0);
 const money = (n, c) =>
@@ -602,8 +602,8 @@ export function getValidChartTypes(node, { hasTarget = false, hasTimestamps = tr
   if (node?.groupBy === "day" || node?.groupBy === "hour" || node?.source === "activities") {
     base.unshift("area", "line");
   }
-  if (node?.groupBy === "stage" || node?.source === "leads" || node?.source === "followups") {
-    base.push("funnel", "sankey");
+  if (node?.groupBy === "stage" || node?.groupBy === "priority" || node?.source === "leads" || node?.source === "followups") {
+    base.push("funnel", "area", "line", "radar", "sankey");
   }
   if (node?.unit === "INR") base.push("waterfall");
   if (node?.unit === "percent") base.unshift("gauge");
@@ -682,15 +682,17 @@ export function DashboardGraphCard({
     const field =
       primaryNode.groupBy === "stage"
         ? "stage"
-        : primaryNode.groupBy === "owner"
-          ? "owner"
-          : primaryNode.groupBy === "source"
-            ? "source"
-            : primaryNode.groupBy === "day"
-              ? "day"
-              : primaryNode.groupBy === "hour"
-                ? "hour"
-                : "status";
+        : primaryNode.groupBy === "priority"
+          ? "priority"
+          : primaryNode.groupBy === "owner"
+            ? "owner"
+            : primaryNode.groupBy === "source"
+              ? "source"
+              : primaryNode.groupBy === "day"
+                ? "day"
+                : primaryNode.groupBy === "hour"
+                  ? "hour"
+                  : "status";
     return drillDownNode(primaryNode, {
       filter: { field, op: field === "day" ? "day" : "eq", value: label, label },
     });
@@ -1239,7 +1241,7 @@ export function DashboardGraphCard({
       );
     }
 
-    if (chartType === "area") {
+    if (chartType === "area" || chartType === "line") {
       const W = 440;
       const H = 148;
       const padL = 32;
@@ -1282,8 +1284,8 @@ export function DashboardGraphCard({
           >
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={strokeC} stopOpacity="0.34" />
-                <stop offset="100%" stopColor={strokeC} stopOpacity="0.02" />
+                <stop offset="0%" stopColor={strokeC} stopOpacity={chartType === "line" ? "0" : "0.34"} />
+                <stop offset="100%" stopColor={strokeC} stopOpacity={chartType === "line" ? "0" : "0.02"} />
               </linearGradient>
             </defs>
             {[0, 0.33, 0.66, 1].map((g) => {
@@ -1780,22 +1782,18 @@ export function DashboardGraphCard({
               ⛶
             </button>
           )}
-          <button
-            type="button"
-            className="btn btn-sm py-0 px-2"
-            title="Switch graph style"
-            style={{
-              background: "#fff",
-              border: "1px solid #e2e8f0",
-              color: "#475569",
-              fontSize: 11,
-              fontWeight: 600,
-              textTransform: "capitalize",
-            }}
-            onClick={cycleChartType}
-          >
-            {chartType}
-          </button>
+          <div style={{ minWidth: 112 }} onClick={(e) => e.stopPropagation()}>
+            <DynamicSelect
+              sm
+              ariaLabel="Switch graph style"
+              value={chartType}
+              onChange={(v) => setOverrideType(v)}
+              options={validTypes.map((t) => ({
+                value: t,
+                label: t === "hbar" ? "Bar (H)" : t[0].toUpperCase() + t.slice(1),
+              }))}
+            />
+          </div>
           <button
             type="button"
             className="btn btn-sm py-0 px-2"
@@ -1884,16 +1882,46 @@ export function DashboardGraphCard({
             <span style={{ fontSize: 11, color: "#64748b", fontWeight: 500 }}>
               {activeBar
                 ? `${activeBar.label}: ${activeBar.disp} (${Math.round(((activeBar.val || 0) / total) * 100)}%)`
-                : "Hover to inspect · Click chart type to switch"}
+                : "Hover to inspect · Switch graph style above"}
             </span>
-            {activeBar && (
-              <span
-                className="badge badge-soft-info"
-                style={{ fontSize: 10.5 }}
-              >
-                {Math.round(((activeBar.val || 0) / total) * 100)}%
-              </span>
-            )}
+            <div className="d-flex align-items-center gap-1 flex-wrap" onClick={(e) => e.stopPropagation()}>
+              {(primaryNode.source === "followups" || primaryNode.source === "leads") && onUpdateNode && (
+                [
+                  ...(primaryNode.source === "followups" ? [{ key: "status", label: "Status" }] : [{ key: "stage", label: "Stage" }]),
+                  { key: "priority", label: "Priority" },
+                  ...(primaryNode.source === "followups" ? [{ key: "stage", label: "Stage" }] : []),
+                  { key: "owner", label: "Owner" },
+                ].map((gb) => {
+                  const act = primaryNode.groupBy === gb.key;
+                  return (
+                    <button
+                      key={gb.key}
+                      type="button"
+                      className="btn btn-sm py-0 px-2"
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 600,
+                        background: act ? "#eff6ff" : "#fff",
+                        color: act ? "#1d4ed8" : "#64748b",
+                        border: `1px solid ${act ? "#93c5fd" : "#e2e8f0"}`,
+                        borderRadius: 6,
+                      }}
+                      onClick={() => onUpdateNode({ ...primaryNode, groupBy: gb.key })}
+                    >
+                      {gb.label}
+                    </button>
+                  );
+                })
+              )}
+              {activeBar && (
+                <span
+                  className="badge badge-soft-info"
+                  style={{ fontSize: 10.5 }}
+                >
+                  {Math.round(((activeBar.val || 0) / total) * 100)}%
+                </span>
+              )}
+            </div>
           </div>
 
           {renderChartVisual()}
@@ -2039,41 +2067,44 @@ export function DashboardGraphCard({
 
         {(tier === "large" || tier === "full") && compResult.primary.records.length > 0 && (
           <div className="d-flex flex-wrap gap-2 fs-11 crm-no-drag">
-            {["owner", "stage"].map((dim) => {
+            {["owner", "stage", "priority"].map((dim) => {
               const counts = new Map();
               compResult.primary.records.forEach((r) => {
-                const k = dim === "owner" ? r.owner || "Unassigned" : r.stage || r.status || "";
+                const k = dim === "owner" ? r.owner || "Unassigned" : dim === "priority" ? r.followPriority || "Unset" : r.stage || r.status || "";
                 if (k) counts.set(k, (counts.get(k) || 0) + 1);
               });
-              const entries = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
+              const entries = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
               if (!entries.length) return null;
               return (
                 <div key={dim} className="flex-grow-1 rounded border p-2 bg-light" style={{ minWidth: 160 }}>
                   <div className="fw-semibold text-muted mb-1 text-capitalize">By {dim}</div>
                   <div className="d-flex flex-wrap gap-1">
-                    {entries.map(([k, v]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        draggable
-                        className="btn btn-sm py-0 px-2 bg-white border"
-                        style={{ fontSize: 11 }}
-                        title={`Click or drag ${k} to drill down`}
-                        onDragStart={(e) => {
-                          e.stopPropagation();
-                          e.dataTransfer.setData(
-                            "application/x-crm-drill",
-                            JSON.stringify(drillDownNode(primaryNode, { filter: { field: dim, op: "eq", value: k, label: k } })),
-                          );
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onUpdateNode) onUpdateNode(drillDownNode(primaryNode, { filter: { field: dim, op: "eq", value: k, label: k } }));
-                        }}
-                      >
-                        {k}: <b>{v}</b>
-                      </button>
-                    ))}
+                    {entries.map(([k, v]) => {
+                      const pm = dim === "priority" ? PRIO_META[k] : null;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          draggable
+                          className="btn btn-sm py-0 px-2 border d-inline-flex align-items-center gap-1"
+                          style={{ fontSize: 11, background: pm ? pm.bg : "#fff", color: pm ? pm.color : "#334155", borderColor: pm ? pm.color + "55" : "#dee2e6" }}
+                          title={`Click or drag ${k} to drill down`}
+                          onDragStart={(e) => {
+                            e.stopPropagation();
+                            e.dataTransfer.setData(
+                              "application/x-crm-drill",
+                              JSON.stringify(drillDownNode(primaryNode, { filter: { field: dim, op: "eq", value: k, label: k } })),
+                            );
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onUpdateNode) onUpdateNode(drillDownNode(primaryNode, { filter: { field: dim, op: "eq", value: k, label: k } }));
+                          }}
+                        >
+                          {k}: <b>{v}</b>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -2089,6 +2120,7 @@ export function DashboardGraphCard({
                   <th>Name / Item</th>
                   <th>Phone</th>
                   <th>Stage / Status</th>
+                  <th>Priority</th>
                   <th>Owner</th>
                   <th>Follow-up</th>
                   <th>Overdue</th>
@@ -2098,6 +2130,7 @@ export function DashboardGraphCard({
               <tbody>
                 {compResult.primary.records.slice(0, 10).map((r, rIdx) => {
                   const lid = r.leadId || (r.phone ? r.id : "");
+                  const pm = PRIO_META[r.followPriority];
                   return (
                     <tr
                       key={r.id || rIdx}
@@ -2112,6 +2145,7 @@ export function DashboardGraphCard({
                       </td>
                       <td className="text-muted">{r.phone || "—"}</td>
                       <td>{r.stage || r.status || r.type || "—"}</td>
+                      <td>{pm ? <span className="badge" style={{ background: pm.bg, color: pm.color, fontWeight: 600 }}>{r.followPriority}</span> : <span className="text-muted">—</span>}</td>
                       <td>{r.owner || r.by || "—"}</td>
                       <td>{r.follow ? String(r.follow).slice(0, 10) : "—"}</td>
                       <td className={r.daysOverdue ? "text-danger fw-semibold" : "text-muted"}>
