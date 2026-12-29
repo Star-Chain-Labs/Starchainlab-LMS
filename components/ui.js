@@ -65,13 +65,13 @@ export function PriorityDropdown({ value = "", onChange, small = false, allowCle
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, transition: "transform .15s", transform: o ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {o && pos && typeof document !== "undefined" && createPortal(
-        <div ref={drop} className="card crm-cc-drop" style={{ position: "fixed", left: pos.left, ...(pos.top != null ? { top: pos.top } : { bottom: pos.bottom }), width: pos.width, zIndex: 10060, margin: 0 }} onClick={(e) => e.stopPropagation()}>
-          <div className="crm-cc-list" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+        <div ref={drop} className="card crm-cc-drop" style={{ position: "fixed", left: pos.left, ...(pos.top != null ? { top: pos.top } : { bottom: pos.bottom }), width: pos.width, zIndex: 10060, margin: 0, border: "1px solid #cbd5e1", borderRadius: 10, boxShadow: "0 14px 32px rgba(15,23,42,0.14), 0 2px 6px rgba(15,23,42,0.06)" }} onClick={(e) => e.stopPropagation()}>
+          <div className="crm-cc-list" style={{ display: "flex", flexDirection: "column", gap: 4, padding: 6 }}>
             {opts.map((p) => {
               const pm = PRIO_META[p], act = value === p;
-              return <button key={p} type="button" className={"crm-cc-item" + (act ? " active" : "")} style={{ background: act ? pm.bg : pm.rowBg, color: pm.color, fontWeight: act ? 700 : 600 }} onClick={(e) => pick(p, e)}><span className="d-inline-flex align-items-center gap-2"><PriorityIcon p={p} color={pm.color} size={14} />{p}</span>{act && <i className="ti ti-check fs-13" />}</button>;
+              return <button key={p} type="button" className={"crm-cc-item" + (act ? " active" : "")} style={{ background: act ? pm.bg : pm.rowBg, color: pm.color, fontWeight: act ? 700 : 600, padding: "8px 12px", borderRadius: 7, border: act ? `1px solid ${pm.color}66` : "1px solid transparent" }} onClick={(e) => pick(p, e)}><span className="d-inline-flex align-items-center gap-2"><PriorityIcon p={p} color={pm.color} size={14} />{p}</span>{act && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"><path d="M20 6 9 17l-5-5" /></svg>}</button>;
             })}
-            {allowClear && value && <button type="button" className="crm-cc-item text-muted border-top mt-1 pt-2" onClick={(e) => pick("", e)}><span>Clear priority</span></button>}
+            {allowClear && value && <button type="button" className="crm-cc-item text-muted border-top mt-1 pt-2" style={{ padding: "8px 12px", borderRadius: 7 }} onClick={(e) => pick("", e)}><span>Clear priority</span></button>}
           </div>
         </div>,
         document.body
@@ -1204,8 +1204,8 @@ export function DynamicSelect({
           zIndex: 10060,
           background: "#fff",
           border: "1px solid #cbd5e1",
-          borderRadius: 8,
-          boxShadow: "0 12px 32px rgba(15,23,42,0.18)",
+          borderRadius: 10,
+          boxShadow: "0 14px 32px rgba(15,23,42,0.14), 0 2px 6px rgba(15,23,42,0.06)",
           overflow: "hidden",
         }}
       >
@@ -1225,10 +1225,10 @@ export function DynamicSelect({
           style={{
             maxHeight: pos.maxHeight - (searchable ? 44 : 0),
             overflowY: "auto",
-            padding: 5,
+            padding: 6,
             display: "flex",
             flexDirection: "column",
-            gap: 2,
+            gap: 4,
           }}
         >
           {list.length ? (
@@ -1238,14 +1238,24 @@ export function DynamicSelect({
                 <button
                   key={String(o.value)}
                   type="button"
-                  className="w-100 text-start border-0 rounded px-2 py-1 d-flex align-items-center justify-content-between gap-2"
+                  className="w-100 text-start d-flex align-items-center justify-content-between gap-2"
                   style={{
                     fontSize: 13,
-                    padding: "6px 10px",
+                    lineHeight: 1.35,
+                    padding: "8px 12px",
+                    borderRadius: 7,
+                    border: act ? "1px solid #bfdbfe" : "1px solid transparent",
                     background: act ? "#eff6ff" : "transparent",
                     color: act ? "#1d4ed8" : "#0f172a",
                     fontWeight: act ? 600 : 400,
                     cursor: "pointer",
+                    transition: "background .12s, border-color .12s",
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!act) e.currentTarget.style.background = "#f8fafc";
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!act) e.currentTarget.style.background = "transparent";
                   }}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -1255,7 +1265,9 @@ export function DynamicSelect({
                   }}
                 >
                   <span className="text-truncate">{o.label}</span>
-                  {act && <i className="ti ti-check flex-shrink-0" />}
+                  {act && (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"><path d="M20 6 9 17l-5-5" /></svg>
+                  )}
                 </button>
               );
             })
@@ -1270,7 +1282,7 @@ export function DynamicSelect({
         </div>
       </div>
     ) : null;
-  const h = sm ? 31 : 38;
+  const h = sm ? 32 : 38;
   return (
     <div ref={wrapRef} className={`position-relative ${className}`} style={style} onClick={(e) => e.stopPropagation()}>
       <button
@@ -1278,8 +1290,19 @@ export function DynamicSelect({
         disabled={disabled}
         aria-label={ariaLabel || placeholder}
         aria-expanded={open}
-        className={`form-control d-flex align-items-center justify-content-between text-start bg-white ${sm ? "form-control-sm py-1 px-2" : ""}`}
-        style={{ minHeight: h, height: h, fontSize: sm ? 13 : 14, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.65 : 1, borderColor: open ? "#94a3b8" : "#cbd5e1" }}
+        className="form-control d-flex align-items-center justify-content-between text-start bg-white"
+        style={{
+          minHeight: h,
+          height: h,
+          padding: sm ? "4px 10px" : "6px 12px",
+          borderRadius: 8,
+          fontSize: sm ? 13 : 14,
+          cursor: disabled ? "not-allowed" : "pointer",
+          opacity: disabled ? 0.65 : 1,
+          border: open ? "1px solid #3b82f6" : "1px solid #cbd5e1",
+          boxShadow: open ? "0 0 0 3px rgba(59,130,246,0.12)" : "none",
+          transition: "border-color .15s, box-shadow .15s",
+        }}
         onClick={(e) => { e.stopPropagation(); if (!disabled) setOpen((o) => !o); }}
       >
         <span
