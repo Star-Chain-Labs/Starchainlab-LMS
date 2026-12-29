@@ -59,10 +59,10 @@ export function PriorityDropdown({ value = "", onChange, small = false, allowCle
   };
   const pick = (v, e) => { e?.stopPropagation(); onChange?.(v); setO(false); };
   return (
-    <div ref={wrap} className="position-relative d-inline-block" style={{ width: small ? "auto" : "100%" }} onClick={(e) => e.stopPropagation()}>
-      <button type="button" className={"btn btn-outline-light d-flex align-items-center justify-content-between gap-2 " + (small ? "btn-sm py-1 px-2" : "w-100")} style={{ background: m ? m.bg : "#fff", color: m ? m.color : "#475569", borderColor: m ? m.color + "55" : "#cbd5e1", fontWeight: m ? 600 : 500, fontSize: small ? 12 : 13 }} onClick={toggle} aria-expanded={o} aria-label="Follow-up priority">
-        <span className="d-inline-flex align-items-center gap-1 text-truncate">{m && <PriorityIcon p={value} color={m.color} size={small ? 13 : 14} />}{value || placeholder}</span>
-        <i className={"ti ti-chevron-" + (o ? "up" : "down") + " fs-12"} />
+    <div ref={wrap} className="position-relative d-inline-block" style={{ width: small ? "auto" : "100%", flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={"btn btn-outline-light d-flex align-items-center justify-content-between gap-2 " + (small ? "btn-sm py-1 px-2" : "w-100")} style={{ background: m ? m.bg : "#fff", color: m ? m.color : "#475569", borderColor: m ? m.color + "55" : "#cbd5e1", fontWeight: m ? 600 : 500, fontSize: small ? 12 : 13, whiteSpace: "nowrap", flexShrink: 0 }} onClick={toggle} aria-expanded={o} aria-label="Follow-up priority">
+        <span className="d-inline-flex align-items-center gap-1" style={{ whiteSpace: "nowrap" }}>{m && <PriorityIcon p={value} color={m.color} size={small ? 13 : 14} />}{value || placeholder}</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, transition: "transform .15s", transform: o ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {o && pos && typeof document !== "undefined" && createPortal(
         <div ref={drop} className="card crm-cc-drop" style={{ position: "fixed", left: pos.left, ...(pos.top != null ? { top: pos.top } : { bottom: pos.bottom }), width: pos.width, zIndex: 10060, margin: 0 }} onClick={(e) => e.stopPropagation()}>
@@ -1225,7 +1225,10 @@ export function DynamicSelect({
           style={{
             maxHeight: pos.maxHeight - (searchable ? 44 : 0),
             overflowY: "auto",
-            padding: 4,
+            padding: 5,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
           }}
         >
           {list.length ? (
@@ -1238,6 +1241,7 @@ export function DynamicSelect({
                   className="w-100 text-start border-0 rounded px-2 py-1 d-flex align-items-center justify-content-between gap-2"
                   style={{
                     fontSize: 13,
+                    padding: "6px 10px",
                     background: act ? "#eff6ff" : "transparent",
                     color: act ? "#1d4ed8" : "#0f172a",
                     fontWeight: act ? 600 : 400,
@@ -1275,7 +1279,7 @@ export function DynamicSelect({
         aria-label={ariaLabel || placeholder}
         aria-expanded={open}
         className={`form-control d-flex align-items-center justify-content-between text-start bg-white ${sm ? "form-control-sm py-1 px-2" : ""}`}
-        style={{ minHeight: h, height: h, fontSize: sm ? 13 : 14, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.65 : 1 }}
+        style={{ minHeight: h, height: h, fontSize: sm ? 13 : 14, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.65 : 1, borderColor: open ? "#94a3b8" : "#cbd5e1" }}
         onClick={(e) => { e.stopPropagation(); if (!disabled) setOpen((o) => !o); }}
       >
         <span
@@ -1283,9 +1287,7 @@ export function DynamicSelect({
         >
           {selected ? selected.label : placeholder}
         </span>
-        <i
-          className={`ti ti-chevron-${open ? "up" : "down"} text-muted ms-2 flex-shrink-0`}
-        />
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="ms-2 flex-shrink-0" style={{ transition: "transform .15s", transform: open ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>
       </button>
       {menu &&
         (typeof document !== "undefined"
