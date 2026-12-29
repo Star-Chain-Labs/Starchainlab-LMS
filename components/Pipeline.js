@@ -1,20 +1,55 @@
 'use client';
 import {useMemo,useState} from 'react';
-import {STAGES,OWNERS,inr,day,last10,followDay,fmtFollow} from '../lib/store';
+import {STAGES,OWNERS,PRIORITIES,inr,day,isOpen,last10,followDay,fmtFollow} from '../lib/store';
+import {useDebounce} from '../lib/hooks';
 import {StageModal,EstimateModal,ActModal} from './Modals';
-import {PageHead,Avatar,STG,Lnk,fmtPhone,PriorityDropdown,DynamicSelect,LeadContextMenu,PRIO_META} from './ui';
+import {PageHead,Avatar,STG,Lnk,Search,fmtPhone,PriorityDropdown,PriorityIcon,DynamicSelect,LeadContextMenu,PRIO_META} from './ui';
 
 const istDateOf=iso=>iso?new Date(new Date(iso).getTime()+19800000).toISOString().slice(0,10):'';
 
 export default function Pipeline({crm,openLead,go}){
- const [drag,setDrag]=useState(null),[mv,setMv]=useState(null),[est,setEst]=useState(null),[noteL,setNoteL]=useState(null),[ctxMenu,setCtxMenu]=useState(null),[o,setO]=useState(''),t=day();
- const ls=crm.leads.filter(l=>!o||l.owner===o);
+ const [drag,setDrag]=useState(null),[mv,setMv]=useState(null),[est,setEst]=useState(null),[noteL,setNoteL]=useState(null),[ctxMenu,setCtxMenu]=useState(null);
+ const [q,setQ]=useState(''),[o,setO]=useState(''),[pr,setPr]=useState(''),[dt,setDt]=useState('');
+ const dq=useDebounce(q.trim().toLowerCase(),160);
+ const t=day();
+
  const connectedIds=useMemo(()=>{
   const ids=new Set();
   for(const a of (crm.acts||[])){if(a.type==='call'||a.type==='chat')ids.add(a.leadId)}
-  for(const l of ls){if(l.aiCallOutcome||(l.aiCallStatus&&l.aiCallStatus!=='failed'))ids.add(l.id)}
+  for(const l of crm.leads){if(l.aiCallOutcome||(l.aiCallStatus&&l.aiCallStatus!=='failed'))ids.add(l.id)}
   return ids;
- },[crm.acts,ls]);
+ },[crm.acts,crm.leads]);
+
+ const ls=useMemo(()=>{
+  const nowMs=Date.now();
+  const yestStr=day(-1);
+  const monthPrefix=t.slice(0,7);
+  return crm.leads.filter(l=>{
+   if(o&&l.owner!==o)return false;
+   if(pr==='__none__'&&l.followPriority)return false;
+   if(pr&&pr!=='__none__'&&l.followPriority!==pr)return false;
+   if(dq){
+    const hay=`${l.name} ${l.phone} ${l.email||''} ${l.owner} ${l.followPriority||''}`.toLowerCase();
+    if(!hay.includes(dq))return false;
+   }
+   if(dt){
+    const cMs=l.createdAt?Date.parse(l.createdAt):0;
+    const cDay=istDateOf(l.createdAt);
+    if(dt==='today'&&cDay!==t)return false;
+    if(dt==='yesterday'&&cDay!==yestStr)return false;
+    if(dt==='7d'&&(!cMs||nowMs-cMs>7*86400000))return false;
+    if(dt==='30d'&&(!cMs||nowMs-cMs>30*86400000))return false;
+    if(dt==='month'&&!cDay.startsWith(monthPrefix))return false;
+    if(dt==='fu_overdue'&&(!isOpen(l)||!l.follow||followDay(l.follow)>=t))return false;
+    if(dt==='fu_today'&&(!isOpen(l)||followDay(l.follow)!==t))return false;
+   }
+   return true;
+  });
+ },[crm.leads,o,pr,dq,dt,t]);
+
+ const hasFilter=!!(q||o||pr||dt);
+ const clearFilters=()=>{setQ('');setO('');setPr('');setDt('')};
+
  const colOf=l=>{
   if(l.stage==='New'){
    const created=istDateOf(l.createdAt);
@@ -28,7 +63,37 @@ export default function Pipeline({crm,openLead,go}){
   {title:'WIP (Work In Progress)',icon:'progress-check',color:'#d97706',bg:'#fffbeb',border:'#fde68a',cols:[{key:'Contacted',label:'Connected'},{key:'Not Connected',label:'Not Connected'}]},
   {title:'Pipeline',icon:'layout-kanban',color:'#e41f07',bg:'#fef2f2',border:'#fecaca',cols:['Interested','Proposal','Won','Lost'].map(s=>({key:s,label:s}))},
  ];
- return <><PageHead title="Pipeline"><DynamicSelect ariaLabel="Owner" value={o} onChange={setO} options={[{value:'',label:'All owners'},...OWNERS.map(x=>({value:x,label:x}))]}/></PageHead>
+ return <><PageHead title="Pipeline" count={ls.length}/>
+  <div className="card mb-3"><div className="card-body p-3">
+   <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+    <div style={{flex:'1 1 240px',maxWidth:360}}><Search value={q} onChange={e=>setQ(e.target.value)} ph="Search name, phone, email, owner…"/></div>
+    <div className="d-flex align-items-center gap-2 flex-wrap">
+     <DynamicSelect sm ariaLabel="Owner" value={o} onChange={setO} options={[{value:'',label:'All owners'},...OWNERS.map(x=>({value:x,label:x}))]}/>
+     <DynamicSelect sm ariaLabel="Date filter" value={dt} onChange={setDt} options={[
+      {value:'',label:'Date: All time'},
+      {value:'today',label:'Created: Today'},
+      {value:'yesterday',label:'Created: Yesterday'},
+      {value:'7d',label:'Created: Last 7 days'},
+      {value:'30d',label:'Created: Last 30 days'},
+      {value:'month',label:'Created: This month'},
+      {value:'fu_overdue',label:'Follow-up: Overdue'},
+      {value:'fu_today',label:'Follow-up: Due Today'},
+     ]}/>
+     {hasFilter&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={clearFilters}><i className="ti ti-x me-1"/>Reset</button>}
+    </div>
+   </div>
+   <div className="d-flex align-items-center gap-2 flex-wrap">
+    <span className="text-muted fs-12 fw-medium me-1">Priority:</span>
+    <button type="button" className={'btn btn-sm '+(pr===''?'btn-primary':'btn-outline-light')} onClick={()=>setPr('')}>All</button>
+    {PRIORITIES.map(p=>{
+     const m=PRIO_META[p],active=pr===p;
+     return <button key={p} type="button" className="btn btn-sm d-inline-flex align-items-center gap-1" style={{background:active?m.color:m.bg,color:active?'#fff':m.color,border:`1px solid ${m.color}55`,fontWeight:600}} onClick={()=>setPr(active?'':p)}>
+      <PriorityIcon p={p} color={active?'#fff':m.color} size={13}/>{p}
+     </button>;
+    })}
+    <button type="button" className={'btn btn-sm '+(pr==='__none__'?'btn-secondary':'btn-outline-light')} onClick={()=>setPr(pr==='__none__'?'':'__none__')}>Unset</button>
+   </div>
+  </div></div>
   <div className="d-flex overflow-x-auto align-items-start gap-3 pb-3">{groups.map(g=>{
    const gLeads=ls.filter(l=>g.cols.some(col=>col.key===colOf(l)));
    const gVal=gLeads.reduce((a,l)=>a+(+l.value||0),0);
