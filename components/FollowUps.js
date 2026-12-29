@@ -1,409 +1,134 @@
-"use client";
-import { useEffect, useMemo, useState } from "react";
-import {
-  STAGES,
-  OWNERS,
-  isOpen,
-  day,
-  followDay,
-  fmtFollow,
-  inr,
-  last10,
-} from "../lib/store";
-import { useDebounce, usePagination } from "../lib/hooks";
-import { startCrmDrag, clearCrmDrag } from "../lib/drag";
-import {
-  Empty,
-  PageHead,
-  Avatar,
-  Badge,
-  Lnk,
-  Search,
-  DataTable,
-  Tr,
-  Td,
-  PaginationBar,
-  RowContextMenu,
-  DynamicSelect,
-  fmtPhone,
-} from "./ui";
-import { ActModal } from "./Modals";
-import WhatsAppIcon from "./WhatsAppIcon";
+'use client';
+import {useMemo,useState} from 'react';
+import {isOpen,day,followDay,fmtFollow,OWNERS,STAGES,PRIORITIES,inr,last10} from '../lib/store';
+import {useDebounce} from '../lib/hooks';
+import {Empty,PageHead,Avatar,Lnk,Badge,Search,Pri,PriorityDropdown,PriorityIcon,DynamicSelect,PRIO_META,fmtPhone} from './ui';
+import {ActModal,FollowModal} from './Modals';
 
-export default function FollowUps({ crm, openLead, filter }) {
-  const [am, setAm] = useState(null);
-  const [tab, setTab] = useState(filter?.followTab || "all");
-  useEffect(() => {
-    if (filter?.followTab) setTab(filter.followTab);
-  }, [filter?.followTab]);
-  const [q, setQ] = useState("");
-  const dq = useDebounce(q, 250);
-  const [ownerFlt, setOwnerFlt] = useState("");
-  const [stageFlt, setStageFlt] = useState("");
-  const [sortBy, setSortBy] = useState("date_asc");
-  const [ctxMenu, setCtxMenu] = useState(null);
+const PRIO_RANK={'Very Hot':4,Hot:3,Warm:2,Cold:1};
 
-  const today = day();
-  const openLeads = useMemo(
-    () => (crm.leads || []).filter((l) => isOpen(l) && l.follow),
-    [crm.leads],
-  );
+export default function FollowUps({crm,openLead}){
+ const [am,setAm]=useState(null),[fm,setFm]=useState(false),[q,setQ]=useState(''),[pr,setPr]=useState(''),[ow,setOw]=useState(''),[st,setSt]=useState(''),[sort,setSort]=useState('soon');
+ const dq=useDebounce(q.trim().toLowerCase(),180);
+ const t=day();
 
-  const counts = useMemo(() => {
-    let overdue = 0,
-      dueToday = 0,
-      upcoming = 0;
-    for (const l of openLeads) {
-      const d = followDay(l.follow);
-      if (d < today) overdue++;
-      else if (d === today) dueToday++;
-      else upcoming++;
-    }
-    return { all: openLeads.length, overdue, today: dueToday, upcoming };
-  }, [openLeads, today]);
+ const allOpen=useMemo(()=>crm.leads.filter(l=>isOpen(l)&&l.follow),[crm.leads]);
+ const stats=useMemo(()=>{
+  let overdue=0,today=0,upcoming=0,hot=0;
+  for(const l of allOpen){
+   const d=followDay(l.follow);
+   if(d<t)overdue++;else if(d===t)today++;else upcoming++;
+   if(l.followPriority==='Hot'||l.followPriority==='Very Hot')hot++;
+  }
+  return {overdue,today,upcoming,hot};
+ },[allOpen,t]);
 
-  const ownerOpts = useMemo(() => {
-    const set = new Set(OWNERS);
-    for (const l of openLeads) if (l.owner) set.add(l.owner);
-    return [
-      { value: "", label: "All owners" },
-      ...[...set].map((o) => ({ value: o, label: o })),
-    ];
-  }, [openLeads]);
+ const filtered=useMemo(()=>{
+  const out=allOpen.filter(l=>{
+   if(pr==='__none__'&&l.followPriority)return false;
+   if(pr&&pr!=='__none__'&&l.followPriority!==pr)return false;
+   if(ow&&l.owner!==ow)return false;
+   if(st&&l.stage!==st)return false;
+   if(dq){
+    const hay=`${l.name} ${l.phone} ${l.owner} ${l.stage} ${l.followPriority||''}`.toLowerCase();
+    if(!hay.includes(dq))return false;
+   }
+   return true;
+  });
+  out.sort((a,b)=>{
+   if(sort==='late')return a.follow<b.follow?1:-1;
+   if(sort==='prio')return (PRIO_RANK[b.followPriority]||0)-(PRIO_RANK[a.followPriority]||0)||(a.follow>b.follow?1:-1);
+   if(sort==='val')return (+b.value||0)-(+a.value||0);
+   return a.follow>b.follow?1:-1;
+  });
+  return out;
+ },[allOpen,pr,ow,st,dq,sort]);
 
-  const stageOpts = useMemo(
-    () => [
-      { value: "", label: "All stages" },
-      ...STAGES.filter((s) => s !== "Won" && s !== "Lost").map((s) => ({
-        value: s,
-        label: s,
-      })),
-    ],
-    [],
-  );
+ const hasFilter=!!(q||pr||ow||st);
+ const clearFilters=()=>{setQ('');setPr('');setOw('');setSt('')};
+ const overdueList=filtered.filter(l=>followDay(l.follow)<t);
+ const upcomingList=filtered.filter(l=>followDay(l.follow)>=t);
 
-  const sortOpts = [
-    { value: "date_asc", label: "Follow-up (Oldest first)" },
-    { value: "date_desc", label: "Follow-up (Newest first)" },
-    { value: "name_asc", label: "Name (A-Z)" },
-    { value: "value_desc", label: "Value (High-Low)" },
-  ];
-
-  const filtered = useMemo(() => {
-    const needle = dq.trim().toLowerCase();
-    const list = openLeads.filter((l) => {
-      const d = followDay(l.follow);
-      if (tab === "overdue" && !(d < today)) return false;
-      if (tab === "today" && d !== today) return false;
-      if (tab === "upcoming" && !(d > today)) return false;
-      if (ownerFlt && l.owner !== ownerFlt) return false;
-      if (stageFlt && l.stage !== stageFlt) return false;
-      if (needle) {
-        const hay =
-          `${l.name || ""} ${l.phone || ""} ${l.owner || ""} ${l.stage || ""}`.toLowerCase();
-        if (!hay.includes(needle)) return false;
-      }
-      return true;
-    });
-
-    return [...list].sort((a, b) => {
-      if (sortBy === "date_desc")
-        return String(b.follow || "").localeCompare(String(a.follow || ""));
-      if (sortBy === "name_asc")
-        return String(a.name || "").localeCompare(String(b.name || ""));
-      if (sortBy === "value_desc") return (+b.value || 0) - (+a.value || 0);
-      return String(a.follow || "").localeCompare(String(b.follow || ""));
-    });
-  }, [openLeads, tab, today, ownerFlt, stageFlt, dq, sortBy]);
-
-  const pg = usePagination(filtered, 15);
-
-  const openWa = (l) => {
-    window.dispatchEvent(
-      new CustomEvent("crm-open-wa", {
-        detail: { phone: l.phone, name: l.name },
-      }),
-    );
-  };
-
-  const hasFilters = !!(
-    q ||
-    ownerFlt ||
-    stageFlt ||
-    tab !== "all" ||
-    sortBy !== "date_asc"
-  );
-
-  return (
-    <>
-      <PageHead title="Follow-ups" count={filtered.length} />
-
-      <div className="card mb-0 border shadow-sm">
-        <div
-          className="card-header bg-white border-bottom p-3"
-          style={{ background: "#f8fafc" }}
-        >
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div className="d-flex flex-wrap gap-2">
-              {[
-                ["all", "All", counts.all, "primary"],
-                ["overdue", "Overdue", counts.overdue, "danger"],
-                ["today", "Today", counts.today, "warning"],
-                ["upcoming", "Upcoming", counts.upcoming, "info"],
-              ].map(([k, lbl, cnt, tone]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setTab(k)}
-                  className={`btn btn-sm d-inline-flex align-items-center gap-2 ${tab === k ? `btn-${tone}` : "btn-outline-light text-dark border"}`}
-                  style={{
-                    borderRadius: 8,
-                    padding: "6px 12px",
-                    fontWeight: 600,
-                  }}
-                >
-                  <span>{lbl}</span>
-                  <span
-                    className={`badge ${tab === k ? "bg-white text-dark" : `badge-soft-${tone}`}`}
-                  >
-                    {cnt}
-                  </span>
-                </button>
-              ))}
-            </div>
-            {hasFilters && (
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-light text-muted border"
-                onClick={() => {
-                  setTab("all");
-                  setQ("");
-                  setOwnerFlt("");
-                  setStageFlt("");
-                  setSortBy("date_asc");
-                }}
-              >
-                <i className="ti ti-refresh me-1" />
-                Reset filters
-              </button>
-            )}
-          </div>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-              gap: 10,
-              alignItems: "center",
-            }}
-          >
-            <div style={{ gridColumn: "span 1", minWidth: 0 }}>
-              <Search
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                ph="Search lead, phone, owner…"
-              />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <DynamicSelect
-                value={ownerFlt}
-                onChange={setOwnerFlt}
-                options={ownerOpts}
-                placeholder="All owners"
-                searchable
-              />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <DynamicSelect
-                value={stageFlt}
-                onChange={setStageFlt}
-                options={stageOpts}
-                placeholder="All stages"
-              />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <DynamicSelect
-                value={sortBy}
-                onChange={setSortBy}
-                options={sortOpts}
-                placeholder="Sort by"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="card-body p-0">
-          {filtered.length ? (
-            <>
-              <DataTable
-                head={[
-                  "Lead",
-                  "Phone",
-                  "Owner",
-                  "Stage",
-                  "Follow-up",
-                  "Value",
-                  "Action",
-                ]}
-              >
-                {pg.pagedItems.map((l) => {
-                  const d = followDay(l.follow);
-                  const isOverdue = d < today;
-                  const isToday = d === today;
-                  return (
-                    <Tr
-                      key={l.id}
-                      draggable
-                      onDragStart={(e) =>
-                        startCrmDrag(e, {
-                          leadId: l.id,
-                          name: l.name,
-                          phone: l.phone,
-                          email: l.email,
-                          stage: l.stage,
-                          source: l.source,
-                        })
-                      }
-                      onDragEnd={clearCrmDrag}
-                      onClick={() => openLead(l.id)}
-                      onContextMenu={(ev) => {
-                        ev.preventDefault();
-                        setCtxMenu({
-                          x: ev.clientX,
-                          y: ev.clientY,
-                          items: [
-                            {
-                              icon: "user",
-                              label: "Open Lead Detail",
-                              onClick: () => openLead(l.id),
-                            },
-                            {
-                              icon: "phone-check",
-                              label: "Add Call Note",
-                              onClick: () => setAm(l),
-                            },
-                            {
-                              icon: "phone-call",
-                              label: "Call Lead",
-                              onClick: () => crm.startCall?.(l),
-                            },
-                            {
-                              icon: "brand-whatsapp",
-                              label: "Open WhatsApp",
-                              onClick: () => openWa(l),
-                            },
-                          ],
-                        });
-                      }}
-                    >
-                      <Td>
-                        <div className="d-flex align-items-center gap-2">
-                          <Avatar n={l.name} />
-                          <Lnk onClick={() => openLead(l.id)}>{l.name}</Lnk>
-                        </div>
-                      </Td>
-                      <Td>{fmtPhone(l.phone)}</Td>
-                      <Td>
-                        <span className="fw-medium">{l.owner}</span>
-                      </Td>
-                      <Td>
-                        <Badge s={l.stage} />
-                      </Td>
-                      <Td>
-                        <div className="d-flex align-items-center gap-2 flex-wrap">
-                          <span
-                            className={
-                              isOverdue
-                                ? "text-danger fw-semibold"
-                                : isToday
-                                  ? "text-warning fw-semibold"
-                                  : "text-dark fw-medium"
-                            }
-                          >
-                            {fmtFollow(l.follow)}
-                          </span>
-                          <span
-                            className={`badge badge-soft-${isOverdue ? "danger" : isToday ? "warning" : "info"}`}
-                          >
-                            {isOverdue
-                              ? "Overdue"
-                              : isToday
-                                ? "Today"
-                                : "Upcoming"}
-                          </span>
-                        </div>
-                      </Td>
-                      <Td>
-                        {(+l.value || 0) > 0 ? (
-                          <b>{inr(l.value)}</b>
-                        ) : (
-                          <span className="text-muted">-</span>
-                        )}
-                      </Td>
-                      <Td>
-                        <div
-                          className="d-flex align-items-center gap-1"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <a
-                            href={`tel:+91${last10(l.phone)}`}
-                            onClick={() => crm.startCall?.(l)}
-                            className="btn btn-sm btn-outline-light shadow"
-                            title="Call"
-                            aria-label={`Call ${l.name}`}
-                          >
-                            <i className="ti ti-phone-call text-success" />
-                          </a>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline-light shadow"
-                            onClick={() => openWa(l)}
-                            title="WhatsApp"
-                            aria-label={`WhatsApp ${l.name}`}
-                          >
-                            <WhatsAppIcon />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            onClick={() => setAm(l)}
-                          >
-                            <i className="ti ti-phone-check me-1" />
-                            Call note
-                          </button>
-                        </div>
-                      </Td>
-                    </Tr>
-                  );
-                })}
-              </DataTable>
-              <PaginationBar
-                page={pg.page}
-                totalPages={pg.totalPages}
-                total={pg.total}
-                pageSize={pg.pageSize}
-                onPage={pg.setPage}
-                onPageSize={pg.setPageSize}
-              />
-            </>
-          ) : (
-            <Empty t="No matching follow-ups." />
-          )}
-        </div>
+ const Section=(h,a,bad)=><div className="card mb-3">
+  <div className="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+   <h5 className="mb-0 d-flex align-items-center gap-2">
+    <i className={'ti '+(bad?'ti-alert-circle text-danger':'ti-calendar-event text-primary')}/>
+    <span>{h}</span>
+    <span className={'badge badge-soft-'+(bad?'danger':'primary')}>{a.length}</span>
+   </h5>
+  </div>
+  <div className="card-body">
+   {a.length?<div className="d-flex flex-column gap-2">{a.map(l=>{
+    const d=followDay(l.follow),isToday=d===t;
+    return <div key={l.id} className="d-flex align-items-center justify-content-between gap-3 flex-wrap p-3 rounded border crm-click" style={{background:bad?'#fff8f8':'#ffffff'}} onClick={()=>openLead(l.id)}>
+     <div className="d-flex align-items-center min-w-0" style={{flex:'1 1 240px'}}>
+      <Avatar n={l.name}/>
+      <div className="min-w-0">
+       <div className="d-flex align-items-center gap-2 flex-wrap">
+        <Lnk onClick={()=>openLead(l.id)}>{l.name}</Lnk>
+        <Badge s={l.stage==='Contacted'?'Connected':l.stage}/>
+        {isToday&&!bad&&<span className="badge badge-soft-warning">Today</span>}
+       </div>
+       <div className="d-flex align-items-center gap-2 flex-wrap mt-1 fs-12 text-muted">
+        <span><i className="ti ti-phone me-1"/>{fmtPhone(l.phone)}</span>
+        <span>·</span>
+        <span><i className="ti ti-user me-1"/>{l.owner}</span>
+        {+l.value>0&&<><span>·</span><span className="fw-semibold text-dark">{inr(l.value)}</span></>}
+        <span>·</span>
+        <span className={bad?'text-danger fw-semibold':isToday?'text-warning fw-semibold':'text-muted'}>
+         <i className="ti ti-calendar-due me-1"/>{fmtFollow(l.follow)}
+        </span>
+       </div>
       </div>
+     </div>
+     <div className="d-flex align-items-center gap-2 flex-wrap" onClick={e=>e.stopPropagation()}>
+      <PriorityDropdown small value={l.followPriority||''} onChange={v=>crm.updateLead(l.id,{followPriority:v})}/>
+      <a href={`tel:+91${last10(l.phone)}`} onClick={()=>crm.startCall?.(l)} className="btn btn-sm btn-outline-light shadow" title="Call" aria-label={`Call ${l.name}`}><i className="ti ti-phone-call text-success"/></a>
+      <button type="button" className="btn btn-sm btn-primary" onClick={()=>setAm(l)}><i className="ti ti-phone-check me-1"/>Call note</button>
+     </div>
+    </div>;
+   })}</div>:<Empty t={hasFilter?'No follow-ups match the current filters.':'None.'}>{hasFilter&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={clearFilters}>Clear filters</button>}</Empty>}
+  </div>
+ </div>;
 
-      <RowContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
-      {am && (
-        <ActModal
-          leads={crm.leads}
-          lead={am}
-          onClose={() => setAm(null)}
-          onSave={(...a) => {
-            crm.logAct(...a);
-            setAm(null);
-          }}
-        />
-      )}
-    </>
-  );
+ return <>
+  <PageHead title="Follow-ups" count={allOpen.length}>
+   <Pri i="calendar-plus" onClick={()=>setFm(true)}>Set Follow-up</Pri>
+  </PageHead>
+
+  <div className="stat-grid compact">
+   <div className="card mb-0"><div className="card-body"><span className="text-muted">Overdue</span><h4 className="mb-0 text-danger">{stats.overdue}</h4></div></div>
+   <div className="card mb-0"><div className="card-body"><span className="text-muted">Due Today</span><h4 className="mb-0 text-warning">{stats.today}</h4></div></div>
+   <div className="card mb-0"><div className="card-body"><span className="text-muted">Upcoming</span><h4 className="mb-0 text-info">{stats.upcoming}</h4></div></div>
+   <div className="card mb-0"><div className="card-body"><span className="text-muted">Hot / Very Hot</span><h4 className="mb-0 text-primary">{stats.hot}</h4></div></div>
+  </div>
+
+  <div className="card mb-3"><div className="card-body p-3">
+   <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+    <div style={{flex:'1 1 240px',maxWidth:360}}><Search value={q} onChange={e=>setQ(e.target.value)} ph="Search name, phone, owner…"/></div>
+    <div className="d-flex align-items-center gap-2 flex-wrap">
+     <DynamicSelect sm ariaLabel="Filter by owner" value={ow} onChange={setOw} options={[{value:'',label:'All owners'},...OWNERS.map(x=>({value:x,label:x}))]}/>
+     <DynamicSelect sm ariaLabel="Filter by stage" value={st} onChange={setSt} options={[{value:'',label:'All stages'},...STAGES.filter(s=>s!=='Won'&&s!=='Lost').map(s=>({value:s,label:s==='Contacted'?'Connected':s}))]}/>
+     <DynamicSelect sm ariaLabel="Sort follow-ups" value={sort} onChange={setSort} options={[{value:'soon',label:'Sort: Soonest'},{value:'late',label:'Sort: Latest'},{value:'prio',label:'Sort: Priority (Very Hot → Cold)'},{value:'val',label:'Sort: Deal Value'}]}/>
+     {hasFilter&&<button type="button" className="btn btn-sm btn-outline-light shadow" onClick={clearFilters}><i className="ti ti-x me-1"/>Reset</button>}
+    </div>
+   </div>
+   <div className="d-flex align-items-center gap-2 flex-wrap">
+    <span className="text-muted fs-12 fw-medium me-1">Priority:</span>
+    <button type="button" className={'btn btn-sm '+(pr===''?'btn-primary':'btn-outline-light')} onClick={()=>setPr('')}>All</button>
+    {PRIORITIES.map(p=>{
+     const m=PRIO_META[p],active=pr===p;
+     return <button key={p} type="button" className="btn btn-sm d-inline-flex align-items-center gap-1" style={{background:active?m.color:m.bg,color:active?'#fff':m.color,border:`1px solid ${m.color}55`,fontWeight:600}} onClick={()=>setPr(active?'':p)}>
+      <PriorityIcon p={p} color={active?'#fff':m.color} size={13}/>{p}
+     </button>;
+    })}
+    <button type="button" className={'btn btn-sm '+(pr==='__none__'?'btn-secondary':'btn-outline-light')} onClick={()=>setPr(pr==='__none__'?'':'__none__')}>Unset</button>
+   </div>
+  </div></div>
+
+  {Section('Overdue',overdueList,true)}
+  {Section('Today and upcoming',upcomingList,false)}
+  {am&&<ActModal leads={crm.leads} lead={am} onClose={()=>setAm(null)} onSave={(...a)=>{crm.logAct(...a);setAm(null)}}/>}
+  {fm&&<FollowModal leads={crm.leads} crm={crm} onClose={()=>setFm(false)}/>}
+ </>;
 }

@@ -13,6 +13,7 @@ import {
   DataTable,
   Tr,
   Td,
+  DynamicSelect,
   Empty,
   PhoneInput,
   fmtPhone,
@@ -96,20 +97,13 @@ function NumForm({ n, users, onClose, onDone, crm }) {
         />
       </Field>
       <Field l="Owner (default owner for new leads on this number)">
-        <select
-          className="form-select"
+        <DynamicSelect
+          searchable
+          ariaLabel="Default owner"
           value={f.ownerId}
-          onChange={s("ownerId")}
-        >
-          <option value="">— None —</option>
-          {users
-            .filter((u) => u.active)
-            .map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} ({u.role})
-              </option>
-            ))}
-        </select>
+          onChange={(v) => setF({ ...f, ownerId: v })}
+          options={[{ value: "", label: "— None —" }, ...users.filter((u) => u.active).map((u) => ({ value: u.id, label: `${u.name} (${u.role})` }))]}
+        />
       </Field>
       {n && (
         <div className="form-check mb-3">

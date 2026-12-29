@@ -23,7 +23,7 @@ import {
   preloadLeadDetail,
   preloadCorePages,
 } from "../lib/preload";
-import { PageSkeleton, Avatar, Modal, Field } from "../components/ui";
+import { PageSkeleton, Avatar, Modal, Field, DynamicSelect } from "../components/ui";
 import Bell from "../components/Bell";
 import WhatsAppIcon from "../components/WhatsAppIcon";
 import HeaderSearch from "../components/HeaderSearch";
@@ -1007,23 +1007,19 @@ export default function Page() {
           onClose={() => setDropOwner(null)}
         >
           <Field l="Select Team Member">
-            <select
-              className="form-select"
-              defaultValue={dropOwner.owner || ""}
-              onChange={(e) => {
-                if (e.target.value) {
-                  crm.updateLead(dropOwner.id, { owner: e.target.value });
-                  toast.success(`Assigned to ${e.target.value}`);
+            <DynamicSelect
+              searchable
+              ariaLabel="Select Team Member"
+              value={dropOwner.owner || ""}
+              onChange={(v) => {
+                if (v) {
+                  crm.updateLead(dropOwner.id, { owner: v });
+                  toast.success(`Assigned to ${v}`);
                   setDropOwner(null);
                 }
               }}
-            >
-              {OWNERS.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
+              options={OWNERS}
+            />
           </Field>
         </Modal>
       )}
@@ -1033,21 +1029,16 @@ export default function Page() {
           onClose={() => setDropLine(null)}
         >
           <Field l="Select Line">
-            <select
-              className="form-select"
-              defaultValue={String(dropLine.line ?? 0)}
-              onChange={(e) => {
-                crm.updateLead(dropLine.id, { line: Number(e.target.value) });
+            <DynamicSelect
+              ariaLabel="Select Line"
+              value={String(dropLine.line ?? 0)}
+              onChange={(v) => {
+                crm.updateLead(dropLine.id, { line: Number(v) });
                 toast.success("WhatsApp line updated");
                 setDropLine(null);
               }}
-            >
-              {LINES.map((ln, i) => (
-                <option key={i} value={i}>
-                  Line {i + 1}: {ln}
-                </option>
-              ))}
-            </select>
+              options={LINES.map((ln, i) => ({ value: String(i), label: `Line ${i + 1}: ${ln}` }))}
+            />
           </Field>
         </Modal>
       )}{" "}

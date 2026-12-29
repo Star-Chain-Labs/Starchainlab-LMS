@@ -4,7 +4,7 @@ import { STAGES, OWNERS, csv, day } from "../lib/store";
 import { readCrmDrag, clearCrmDrag } from "../lib/drag";
 import { resolveOrCreateLead } from "../lib/dnd-registry";
 import { toast } from "../lib/toast";
-import { Modal, Field, FollowInput } from "./ui";
+import { Modal, Field, FollowInput, DynamicSelect } from "./ui";
 
 export default function DropDock({
   crm,
@@ -255,15 +255,12 @@ export default function DropDock({
           {bulkMode === "stage" && (
             <>
               <Field l="Target Stage *">
-                <select
-                  className="form-select"
+                <DynamicSelect
+                  ariaLabel="Target Stage"
                   value={stage}
-                  onChange={(e) => setStage(e.target.value)}
-                >
-                  {STAGES.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
+                  onChange={setStage}
+                  options={STAGES}
+                />
               </Field>
               <Field l="Note *">
                 <textarea
@@ -287,15 +284,12 @@ export default function DropDock({
           )}
           {bulkMode === "owner" && (
             <Field l="Assign To *">
-              <select
-                className="form-select"
+              <DynamicSelect
+                ariaLabel="Assign To"
                 value={owner}
-                onChange={(e) => setOwner(e.target.value)}
-              >
-                {OWNERS.map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
+                onChange={setOwner}
+                options={OWNERS}
+              />
             </Field>
           )}
           {bulkMode === "follow" && (

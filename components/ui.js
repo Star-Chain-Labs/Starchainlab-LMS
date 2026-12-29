@@ -11,12 +11,74 @@ import { createPortal } from "react-dom";
 import { COUNTRIES } from "../lib/countries";
 export const STG = {
   New: ["info", "rgb(13,202,240)"],
+  "Not Connected": ["danger", "rgb(239,68,68)"],
   Contacted: ["warning", "rgb(247,185,36)"],
   Interested: ["primary", "rgb(228,31,7)"],
   Proposal: ["secondary", "rgb(123,75,214)"],
   Won: ["success", "rgb(25,157,91)"],
   Lost: ["danger", "rgb(100,100,100)"],
 };
+export const PRIO_META = {
+  Cold: { cls: "info", color: "#0284c7", bg: "#e0f2fe", rowBg: "rgba(2,132,199,0.06)" },
+  Warm: { cls: "warning", color: "#d97706", bg: "#fef3c7", rowBg: "rgba(217,119,6,0.08)" },
+  Hot: { cls: "danger", color: "#ea580c", bg: "#ffedd5", rowBg: "rgba(234,88,12,0.09)" },
+  "Very Hot": { cls: "danger", color: "#b91c1c", bg: "#fee2e2", rowBg: "rgba(185,28,28,0.11)" },
+};
+export function PriorityIcon({ p, color, size = 14 }) {
+  const c = color || PRIO_META[p]?.color || "currentColor";
+  if (p === "Cold")
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07" /></svg>;
+  if (p === "Warm")
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>;
+  if (p === "Hot")
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill={c} fillOpacity=".18" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 2c.5 3.5-2 5.5-2 8.5a4 4 0 0 0 8 0c0-2-1-3.5-2-5 2.5 1.5 4 4.2 4 7.2A8 8 0 1 1 4 12.7c0-3.5 2.2-6.5 5-8.2-.2 1.8.8 3.2 2 4-.2-2.2.3-4.5 1-6.5z" /></svg>;
+  if (p === "Very Hot")
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill={c} stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 2c.5 3.5-2 5.5-2 8.5a4 4 0 0 0 8 0c0-2-1-3.5-2-5 2.5 1.5 4 4.2 4 7.2A8 8 0 1 1 4 12.7c0-3.5 2.2-6.5 5-8.2-.2 1.8.8 3.2 2 4-.2-2.2.3-4.5 1-6.5z" /></svg>;
+  return null;
+}
+export function PriorityDropdown({ value = "", onChange, small = false, allowClear = true, placeholder = "Priority" }) {
+  const [o, setO] = useState(false), [pos, setPos] = useState(null), wrap = useRef(null), drop = useRef(null);
+  const opts = ["Cold", "Warm", "Hot", "Very Hot"];
+  const m = PRIO_META[value];
+  useEffect(() => {
+    if (!o) return;
+    const close = () => setO(false);
+    const onK = (e) => { if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) { e.stopPropagation(); setO(false); } };
+    const onM = (e) => { if (wrap.current && !wrap.current.contains(e.target) && (!drop.current || !drop.current.contains(e.target))) setO(false); };
+    document.addEventListener("keydown", onK, true); document.addEventListener("mousedown", onM); window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { document.removeEventListener("keydown", onK, true); document.removeEventListener("mousedown", onM); window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [o]);
+  const toggle = (e) => {
+    e?.stopPropagation();
+    if (o) { setO(false); return; }
+    if (wrap.current) {
+      const r = wrap.current.getBoundingClientRect();
+      setPos(computeDropdownPos(r, Math.max(156, r.width), allowClear ? 210 : 170));
+    }
+    setO(true);
+  };
+  const pick = (v, e) => { e?.stopPropagation(); onChange?.(v); setO(false); };
+  return (
+    <div ref={wrap} className="position-relative d-inline-block" style={{ width: small ? "auto" : "100%" }} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={"btn btn-outline-light d-flex align-items-center justify-content-between gap-2 " + (small ? "btn-sm py-1 px-2" : "w-100")} style={{ background: m ? m.bg : "#fff", color: m ? m.color : "#475569", borderColor: m ? m.color + "55" : "#cbd5e1", fontWeight: m ? 600 : 500, fontSize: small ? 12 : 13 }} onClick={toggle} aria-expanded={o} aria-label="Follow-up priority">
+        <span className="d-inline-flex align-items-center gap-1 text-truncate">{m && <PriorityIcon p={value} color={m.color} size={small ? 13 : 14} />}{value || placeholder}</span>
+        <i className={"ti ti-chevron-" + (o ? "up" : "down") + " fs-12"} />
+      </button>
+      {o && pos && typeof document !== "undefined" && createPortal(
+        <div ref={drop} className="card crm-cc-drop" style={{ position: "fixed", left: pos.left, ...(pos.top != null ? { top: pos.top } : { bottom: pos.bottom }), width: pos.width, zIndex: 10060, margin: 0 }} onClick={(e) => e.stopPropagation()}>
+          <div className="crm-cc-list" style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            {opts.map((p) => {
+              const pm = PRIO_META[p], act = value === p;
+              return <button key={p} type="button" className={"crm-cc-item" + (act ? " active" : "")} style={{ background: act ? pm.bg : pm.rowBg, color: pm.color, fontWeight: act ? 700 : 600 }} onClick={(e) => pick(p, e)}><span className="d-inline-flex align-items-center gap-2"><PriorityIcon p={p} color={pm.color} size={14} />{p}</span>{act && <i className="ti ti-check fs-13" />}</button>;
+            })}
+            {allowClear && value && <button type="button" className="crm-cc-item text-muted border-top mt-1 pt-2" onClick={(e) => pick("", e)}><span>Clear priority</span></button>}
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+}
 const DS = {
   Draft: "secondary",
   Sent: "info",
@@ -306,10 +368,63 @@ export function DataTable({ head, children, renderCard: customCard }) {
     </>
   );
 }
+export function LeadContextMenu({ menu, onClose, crm, openLead, onEdit, onEstimate, onQuote, onNote, onStage, onDelete }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => onClose?.();
+    const onK = (e) => { if (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27) { e.stopPropagation(); close(); } };
+    const onM = (e) => { if (ref.current && !ref.current.contains(e.target)) close(); };
+    document.addEventListener("keydown", onK, true); document.addEventListener("mousedown", onM); window.addEventListener("scroll", close, true); window.addEventListener("resize", close);
+    return () => { document.removeEventListener("keydown", onK, true); document.removeEventListener("mousedown", onM); window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [menu, onClose]);
+  if (!menu || typeof document === "undefined") return null;
+  const { lead: l, x, y } = menu;
+  const w = 238, h = 430;
+  const left = Math.max(12, Math.min(x, window.innerWidth - w - 12));
+  const top = Math.max(12, Math.min(y, window.innerHeight - h - 12));
+  const d10 = String(l.phone || "").replace(/\D/g, "").slice(-10);
+  const item = (icon, label, fn, cls = "") => (
+    <button type="button" className={"crm-cc-item " + cls} onClick={(e) => { e.stopPropagation(); onClose?.(); fn?.(); }}>
+      <span className="d-inline-flex align-items-center gap-2"><i className={"ti ti-" + icon} style={{ width: 15, textAlign: "center" }} />{label}</span>
+    </button>
+  );
+  return createPortal(
+    <div ref={ref} className="card crm-cc-drop" style={{ position: "fixed", left, top, width: w, zIndex: 10060, margin: 0 }} onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+      <div className="px-3 py-2 border-bottom bg-light d-flex align-items-center justify-content-between gap-2">
+        <div className="min-w-0"><div className="fw-semibold fs-13 text-truncate">{l.name}</div><small className="text-muted">{fmtPhone(l.phone)}</small></div>
+      </div>
+      <div className="crm-cc-list" style={{ maxHeight: "calc(100vh - 90px)", display: "flex", flexDirection: "column", gap: 2 }}>
+        <button type="button" className="crm-cc-item" onClick={(e) => { e.stopPropagation(); onClose?.(); openLead?.(l.id); }}>
+          <span className="d-inline-flex align-items-center gap-2"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>Open Lead Detail</span>
+        </button>
+        {item("phone-call", "Call Lead", () => { crm.startCall?.(l); window.location.href = `tel:+91${d10}`; }, "text-success")}
+        {item("message-circle-2", "WhatsApp Chat", () => window.dispatchEvent(new CustomEvent("crm-open-wa", { detail: { phone: d10, name: l.name } })))}
+        {onNote && item("note", "Add Call / Note", () => onNote(l))}
+        {onStage && item("route", "Change Stage", () => onStage(l))}
+        {onEdit && item("edit", "Edit Lead", () => onEdit(l))}
+        {onEstimate && item("file-report", "Create / Edit Estimate", () => onEstimate(l))}
+        {onQuote && item("file-text", "Send Quotation", () => onQuote(l))}
+        <div className="border-top my-1 pt-2 px-2 pb-1">
+          <div className="fs-11 text-muted fw-semibold mb-2">Priority</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 6 }}>
+            {["Cold", "Warm", "Hot", "Very Hot"].map((p) => {
+              const pm = PRIO_META[p], act = l.followPriority === p;
+              return <button key={p} type="button" className="btn btn-sm py-1 px-2 d-inline-flex align-items-center justify-content-center gap-1" style={{ fontSize: 11.5, background: act ? pm.color : pm.bg, color: act ? "#fff" : pm.color, border: `1px solid ${pm.color}55`, fontWeight: 600, borderRadius: 6 }} onClick={(e) => { e.stopPropagation(); crm.updateLead?.(l.id, { followPriority: act ? "" : p }); onClose?.(); }}><PriorityIcon p={p} color={act ? "#fff" : pm.color} size={12} />{p}</button>;
+            })}
+          </div>
+        </div>
+        {onDelete && <div className="border-top mt-1 pt-1">{item("trash", "Delete Lead", () => onDelete(l), "text-danger")}</div>}
+      </div>
+    </div>,
+    document.body
+  );
+}
 export const Tr = ({
   children,
   onClick,
   onContextMenu,
+  style,
   draggable,
   onDragStart,
   onDragEnd,
@@ -321,6 +436,7 @@ export const Tr = ({
     className={
       "ant-table-row ant-table-row-level-0" + (onClick ? " crm-click" : "")
     }
+    style={style}
     onClick={onClick}
     onContextMenu={onContextMenu}
     draggable={draggable}
@@ -709,20 +825,15 @@ export function PaginationBar({
       </small>
       <div className="d-flex align-items-center gap-2">
         {onPageSize && (
-          <select
-            className="form-select form-select-sm w-auto"
-            aria-label="Rows per page"
-            value={pageSize}
-            onChange={(e) => onPageSize(+e.target.value)}
-          >
-            {[...new Set([10, 20, 50, 100, pageSize].filter(Boolean))]
+          <DynamicSelect
+            sm
+            ariaLabel="Rows per page"
+            value={String(pageSize)}
+            onChange={(v) => onPageSize(+v)}
+            options={[...new Set([10, 20, 50, 100, pageSize].filter(Boolean))]
               .sort((a, b) => a - b)
-              .map((n) => (
-                <option key={n} value={n}>
-                  {n} / page
-                </option>
-              ))}
-          </select>
+              .map((n) => ({ value: String(n), label: `${n} / page` }))}
+          />
         )}
         {totalPages > 1 && (
           <div className="btn-group btn-group-sm">
@@ -1029,6 +1140,11 @@ export function DynamicSelect({
   options = [],
   placeholder = "Select…",
   searchable = false,
+  sm = false,
+  className = "",
+  style,
+  ariaLabel,
+  disabled = false,
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -1041,12 +1157,12 @@ export function DynamicSelect({
       ? { value: o, label: o }
       : { value: o.value, label: o.label ?? String(o.value) },
   );
-  const selected = norm.find((o) => o.value === value);
+  const selected = norm.find((o) => String(o.value) === String(value));
   useEffect(() => {
     if (!open) return;
     const upd = () => {
       const r = wrapRef.current?.getBoundingClientRect();
-      if (r) setPos(computeDropdownPos(r, Math.max(180, r.width), 260));
+      if (r) setPos(computeDropdownPos(r, Math.max(170, r.width), 260));
     };
     upd();
     if (searchable) setTimeout(() => inputRef.current?.focus(), 20);
@@ -1079,6 +1195,7 @@ export function DynamicSelect({
     open && pos ? (
       <div
         ref={menuRef}
+        onClick={(e) => e.stopPropagation()}
         style={{
           position: "fixed",
           left: pos.left,
@@ -1113,7 +1230,7 @@ export function DynamicSelect({
         >
           {list.length ? (
             list.map((o) => {
-              const act = o.value === value;
+              const act = String(o.value) === String(value);
               return (
                 <button
                   key={String(o.value)}
@@ -1126,7 +1243,8 @@ export function DynamicSelect({
                     fontWeight: act ? 600 : 400,
                     cursor: "pointer",
                   }}
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     onChange(o.value);
                     setOpen(false);
                     setSearch("");
@@ -1148,13 +1266,17 @@ export function DynamicSelect({
         </div>
       </div>
     ) : null;
+  const h = sm ? 31 : 38;
   return (
-    <div ref={wrapRef} className="position-relative">
+    <div ref={wrapRef} className={`position-relative ${className}`} style={style} onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
-        className="form-control d-flex align-items-center justify-content-between text-start bg-white"
-        style={{ minHeight: 38, height: 38, cursor: "pointer" }}
-        onClick={() => setOpen((o) => !o)}
+        disabled={disabled}
+        aria-label={ariaLabel || placeholder}
+        aria-expanded={open}
+        className={`form-control d-flex align-items-center justify-content-between text-start bg-white ${sm ? "form-control-sm py-1 px-2" : ""}`}
+        style={{ minHeight: h, height: h, fontSize: sm ? 13 : 14, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.65 : 1 }}
+        onClick={(e) => { e.stopPropagation(); if (!disabled) setOpen((o) => !o); }}
       >
         <span
           className={`text-truncate ${selected && selected.value !== "" ? "fw-medium text-dark" : "text-muted"}`}

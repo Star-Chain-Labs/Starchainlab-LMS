@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LINES, last10 } from "../lib/store";
-import { PageHead, Empty, Avatar, Lnk, Btn } from "./ui";
+import { PageHead, Empty, Avatar, Lnk, Btn, DynamicSelect } from "./ui";
 import { AutoCallModal } from "./Modals";
 import { toast } from "../lib/toast";
 
@@ -160,22 +160,18 @@ export default function WhatsApp({ crm, openLead }) {
           Auto Call 24h ({open24hLeads.length})
         </Btn>
         {numOpts.length > 0 && (
-          <select
-            className="form-select"
-            style={{ width: "auto" }}
-            value={line}
-            onChange={(e) => {
-              setLine(e.target.value);
+          <DynamicSelect
+            ariaLabel="Filter by WhatsApp number"
+            value={String(line)}
+            onChange={(v) => {
+              setLine(v);
               setSel(null);
             }}
-          >
-            <option value="">All numbers ({numOpts.length})</option>
-            {numOpts.map((n) => (
-              <option key={n.idx} value={n.idx}>
-                {n.label}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: `All numbers (${numOpts.length})` },
+              ...numOpts.map((n) => ({ value: String(n.idx), label: n.label })),
+            ]}
+          />
         )}
       </PageHead>
 

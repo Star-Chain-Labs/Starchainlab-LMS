@@ -52,6 +52,7 @@ model Lead {
   stage         String     @default("New")
   value         Int        @default(0)
   follow        String     @default("") // YYYY-MM-DD (IST), Won/Lost me khaali
+  followPriority String    @default("") @map("follow_priority") // Cold | Warm | Hot | Very Hot
   source        String     @default("Manual")
   adId          String     @default("") @map("ad_id") // Meta Click-to-WhatsApp referral se (pehli baar wala)
   waNumberIndex Int        @default(0) @map("wa_number_index")

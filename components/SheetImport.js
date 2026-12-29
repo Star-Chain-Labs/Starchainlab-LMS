@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { DynamicSelect } from "./ui";
 
 export default function SheetImport({ crm }) {
   const [link, setLink] = useState(""),
@@ -62,15 +63,13 @@ export default function SheetImport({ crm }) {
         </button>
       ) : (
         <>
-          <select
-            className="form-select mb-2"
+          <DynamicSelect
+            className="mb-2"
+            ariaLabel="Sheet tab"
             value={tab}
-            onChange={(e) => setTab(e.target.value)}
-          >
-            {tabs.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+            onChange={setTab}
+            options={tabs}
+          />
           <label className="form-check mb-2">
             <input
               type="checkbox"

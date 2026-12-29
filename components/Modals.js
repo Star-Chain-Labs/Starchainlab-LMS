@@ -1,7 +1,7 @@
 "use client";
 import SheetImport from "./SheetImport";
 import { useEffect, useRef, useState } from "react";
-import { Modal, Field, FollowInput, SearchableLeadSelect } from "./ui";
+import { Modal, Field, FollowInput, SearchableLeadSelect, PriorityDropdown, DynamicSelect } from "./ui";
 import { isOpen, day, USE_API, last10 } from "../lib/store";
 import { playAdd, playNote } from "../lib/sound";
 import { toast } from "../lib/toast";
@@ -10,11 +10,12 @@ export function StageModal({ lead, to, onSave, onClose }) {
   const open = to !== "Won" && to !== "Lost",
     [note, setNote] = useState(""),
     [f, setF] = useState(""),
+    [pr, setPr] = useState(lead?.followPriority || ""),
     [e, setE] = useState("");
   const go = () => {
     if (!note.trim()) return setE("Note is required");
     if (open && !f) return setE("Next follow-up date is required");
-    onSave(note.trim(), f);
+    onSave(note.trim(), f, pr);
   };
   return (
     <Modal title={`${lead.name}: ${lead.stage} → ${to}`} onClose={onClose}>
@@ -28,9 +29,14 @@ export function StageModal({ lead, to, onSave, onClose }) {
         />
       </Field>
       {open && (
-        <Field l="Next follow-up *">
-          <FollowInput min={day()} value={f} onChange={setF} />
-        </Field>
+        <>
+          <Field l="Next follow-up *">
+            <FollowInput min={day()} value={f} onChange={setF} />
+          </Field>
+          <Field l="Follow-up priority">
+            <PriorityDropdown value={pr} onChange={setPr} />
+          </Field>
+        </>
       )}
       {e && <p className="text-danger fw-medium">{e}</p>}
       <button className="btn btn-primary" onClick={go}>
@@ -52,6 +58,7 @@ export function ActModal({
     [txt, setTxt] = useState(""),
     [rec, setRec] = useState(""),
     [f, setF] = useState(initialFollow),
+    [pr, setPr] = useState(lead?.followPriority || ""),
     [e, setE] = useState("");
   const L = leads.find((x) => x.id === lid),
     open = L && isOpen(L);
@@ -61,36 +68,37 @@ export function ActModal({
     if (rec && !/^https?:\/\//i.test(rec.trim()))
       return setE("Recording link must start with http:// or https://");
     if (open && !f) return setE("Next follow-up date is required");
-    onSave(lid, t, txt.trim(), t === "call" ? rec.trim() : "", open ? f : "");
+    onSave(lid, t, txt.trim(), t === "call" ? rec.trim() : "", open ? f : "", open ? pr : "");
   };
   return (
     <Modal title="Add Note" onClose={onClose}>
       {!lead && (
         <Field l="Lead *">
-          <select
-            className="form-select"
+          <DynamicSelect
+            searchable
+            ariaLabel="Select lead"
+            placeholder="Select lead…"
             value={lid}
-            onChange={(x) => setLid(x.target.value)}
-          >
-            <option value="">Select…</option>
-            {leads.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name} ({l.owner})
-              </option>
-            ))}
-          </select>
+            onChange={(id) => {
+              setLid(id);
+              const s = leads.find((l) => l.id === id);
+              setPr(s?.followPriority || "");
+            }}
+            options={leads.map((l) => ({ value: l.id, label: `${l.name} (${l.owner})` }))}
+          />
         </Field>
       )}
       <Field l="Type">
-        <select
-          className="form-select"
+        <DynamicSelect
+          ariaLabel="Activity type"
           value={t}
-          onChange={(x) => setT(x.target.value)}
-        >
-          <option value="call">Call</option>
-          <option value="chat">Chat</option>
-          <option value="note">Note</option>
-        </select>
+          onChange={setT}
+          options={[
+            { value: "call", label: "Call" },
+            { value: "chat", label: "Chat" },
+            { value: "note", label: "Note" },
+          ]}
+        />
       </Field>
       <Field l="Discussion summary *">
         <textarea
@@ -112,9 +120,14 @@ export function ActModal({
         </Field>
       )}
       {open && (
-        <Field l="Next follow-up *">
-          <FollowInput min={day()} value={f} onChange={setF} />
-        </Field>
+        <>
+          <Field l="Next follow-up *">
+            <FollowInput min={day()} value={f} onChange={setF} />
+          </Field>
+          <Field l="Follow-up priority">
+            <PriorityDropdown value={pr} onChange={setPr} />
+          </Field>
+        </>
       )}
       {e && <p className="text-danger fw-medium">{e}</p>}
       <button className="btn btn-primary" onClick={go}>
@@ -345,12 +358,13 @@ export function FollowModal({ leads, crm, onClose }) {
   const open = leads.filter(isOpen),
     [lid, setLid] = useState(""),
     [f, setF] = useState(day()),
+    [pr, setPr] = useState(""),
     [note, setNote] = useState(""),
     [e, setE] = useState("");
   const go = () => {
     if (!lid) return setE("Select a lead");
     if (!f) return setE("Select next follow-up date");
-    if (crm.logAct(lid, "note", note.trim() || "Follow-up scheduled", "", f)) {
+    if (crm.logAct(lid, "note", note.trim() || "Follow-up scheduled", "", f, pr)) {
       playAdd();
       onClose();
     }
@@ -358,25 +372,25 @@ export function FollowModal({ leads, crm, onClose }) {
   return (
     <Modal title="Set Next Follow-up" onClose={onClose}>
       <Field l="Lead *">
-        <select
-          className="form-select"
+        <DynamicSelect
+          searchable
+          ariaLabel="Select lead"
+          placeholder="Select lead…"
           value={lid}
-          onChange={(x) => {
-            setLid(x.target.value);
-            const s = open.find((l) => l.id === x.target.value);
+          onChange={(id) => {
+            setLid(id);
+            const s = open.find((l) => l.id === id);
             if (s?.follow) setF(s.follow);
+            setPr(s?.followPriority || "");
           }}
-        >
-          <option value="">Select…</option>
-          {open.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name} ({l.owner})
-            </option>
-          ))}
-        </select>
+          options={open.map((l) => ({ value: l.id, label: `${l.name} (${l.owner})` }))}
+        />
       </Field>
       <Field l="Next follow-up date & time *">
         <FollowInput min={day()} value={f} onChange={setF} />
+      </Field>
+      <Field l="Follow-up priority">
+        <PriorityDropdown value={pr} onChange={setPr} />
       </Field>
       <Field l="Note (optional)">
         <input
@@ -732,68 +746,52 @@ export function SarvamCallModal({
       <div className="row g-2 mb-3">
         <div className="col-sm-5">
           <Field l="Lead">
-            <select
-              className="form-select"
+            <DynamicSelect
+              searchable
+              ariaLabel="Select Lead"
               value={lid}
-              onChange={(x) => setLid(x.target.value)}
-            >
-              <option value="">Select…</option>
-              {leads.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name} ({l.stage})
-                </option>
-              ))}
-            </select>
+              onChange={setLid}
+              options={[{ value: "", label: "Select…" }, ...leads.map((l) => ({ value: l.id, label: `${l.name} (${l.stage})` }))]}
+            />
           </Field>
         </div>
         <div className="col-sm-4">
           <Field l="Call Goal">
-            <select
-              className="form-select"
+            <DynamicSelect
+              ariaLabel="Call Goal"
               value={goal}
-              onChange={(x) => setGoal(x.target.value)}
-            >
-              {[
+              onChange={setGoal}
+              options={[
                 "Follow-up Call",
                 "Demo Pitch",
                 "Payment Reminder",
                 "Closing Call",
-              ].map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </select>
+              ]}
+            />
           </Field>
         </div>
         {tab === "script" ? (
           <div className="col-sm-3">
             <Field l="Language">
-              <select
-                className="form-select"
+              <DynamicSelect
+                ariaLabel="Language"
                 value={lang}
-                onChange={(x) => setLang(x.target.value)}
-              >
-                {["Hinglish", "Hindi", "English"].map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
+                onChange={setLang}
+                options={["Hinglish", "Hindi", "English"]}
+              />
             </Field>
           </div>
         ) : (
           <div className="col-sm-3">
             <Field l="Voice">
-              <select
-                className="form-select"
+              <DynamicSelect
+                ariaLabel="Voice"
                 value={speaker}
-                onChange={(x) => setSpeaker(x.target.value)}
-              >
-                {["priya", "shubh", "ritu", "aditya", "kavya", "rahul"].map(
-                  (s) => (
-                    <option key={s} value={s}>
-                      {s[0].toUpperCase() + s.slice(1)}
-                    </option>
-                  ),
+                onChange={setSpeaker}
+                options={["priya", "shubh", "ritu", "aditya", "kavya", "rahul"].map(
+                  (s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }),
                 )}
-              </select>
+              />
             </Field>
           </div>
         )}
@@ -802,14 +800,15 @@ export function SarvamCallModal({
         <div className="row g-2 mb-3">
           <div className="col-sm-4">
             <Field l="Spoken Language">
-              <select
-                className="form-select"
+              <DynamicSelect
+                ariaLabel="Spoken Language"
                 value={vLang}
-                onChange={(x) => setVLang(x.target.value)}
-              >
-                <option value="hi-IN">Hindi / Hinglish</option>
-                <option value="en-IN">Indian English</option>
-              </select>
+                onChange={setVLang}
+                options={[
+                  { value: "hi-IN", label: "Hindi / Hinglish" },
+                  { value: "en-IN", label: "Indian English" },
+                ]}
+              />
             </Field>
           </div>
           <div className="col-sm-8">
@@ -1250,42 +1249,38 @@ export function AutoCallModal({ leads, crm, onClose }) {
       <div className="row g-2 mb-3">
         <div className="col-sm-7">
           <Field l="Auto Call Mode">
-            <select
-              className="form-select"
+            <DynamicSelect
               disabled={running}
+              ariaLabel="Auto Call Mode"
               value={mode}
-              onChange={(e) => setMode(e.target.value)}
-            >
-              <option value="ai_exotel">
-                AI Screening First → Connect Sales (Exotel)
-              </option>
-              <option value="exotel">
-                Direct Exotel Cloud Call (Android + iPhone)
-              </option>
-              <option value="dialer">
-                Phone Auto Dialer (tel: + Callyzer)
-              </option>
-              <option value="ai">Sarvam AI Voice Agent Only</option>
-            </select>
+              onChange={setMode}
+              options={[
+                { value: "ai_exotel", label: "AI Screening First → Connect Sales (Exotel)" },
+                { value: "exotel", label: "Direct Exotel Cloud Call (Android + iPhone)" },
+                { value: "dialer", label: "Phone Auto Dialer (tel: + Callyzer)" },
+                { value: "ai", label: "Sarvam AI Voice Agent Only" },
+              ]}
+            />
           </Field>
         </div>
         <div className="col-sm-5">
           <Field l="Auto-Next Delay">
-            <select
-              className="form-select"
-              value={delay}
-              onChange={(e) => {
-                const v = +e.target.value;
+            <DynamicSelect
+              ariaLabel="Auto-Next Delay"
+              value={String(delay)}
+              onChange={(val) => {
+                const v = +val;
                 setDelay(v);
                 if (running) setSecLeft(v);
               }}
-            >
-              <option value={10}>10 sec</option>
-              <option value={20}>20 sec</option>
-              <option value={30}>30 sec</option>
-              <option value={45}>45 sec</option>
-              <option value={60}>60 sec</option>
-            </select>
+              options={[
+                { value: "10", label: "10 sec" },
+                { value: "20", label: "20 sec" },
+                { value: "30", label: "30 sec" },
+                { value: "45", label: "45 sec" },
+                { value: "60", label: "60 sec" },
+              ]}
+            />
           </Field>
         </div>
         {(mode === "exotel" || mode === "ai_exotel") && (
@@ -1353,31 +1348,27 @@ export function AutoCallModal({ leads, crm, onClose }) {
           <>
             <div className="col-sm-3">
               <Field l="Language">
-                <select
-                  className="form-select"
+                <DynamicSelect
+                  ariaLabel="Language"
                   value={vLang}
-                  onChange={(e) => setVLang(e.target.value)}
-                >
-                  <option value="hi-IN">Hindi / Hinglish</option>
-                  <option value="en-IN">Indian English</option>
-                </select>
+                  onChange={setVLang}
+                  options={[
+                    { value: "hi-IN", label: "Hindi / Hinglish" },
+                    { value: "en-IN", label: "Indian English" },
+                  ]}
+                />
               </Field>
             </div>
             <div className="col-sm-3">
               <Field l="Voice">
-                <select
-                  className="form-select"
+                <DynamicSelect
+                  ariaLabel="Voice"
                   value={speaker}
-                  onChange={(e) => setSpeaker(e.target.value)}
-                >
-                  {["priya", "shubh", "ritu", "aditya", "kavya", "rahul"].map(
-                    (s) => (
-                      <option key={s} value={s}>
-                        {s[0].toUpperCase() + s.slice(1)}
-                      </option>
-                    ),
+                  onChange={setSpeaker}
+                  options={["priya", "shubh", "ritu", "aditya", "kavya", "rahul"].map(
+                    (s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }),
                   )}
-                </select>
+                />
               </Field>
             </div>
             <div className="col-sm-6">
@@ -1711,16 +1702,17 @@ export function MeetModal({
           />
         </Field>
         <Field l="Duration">
-          <select
-            className="form-select"
-            value={durationMin}
-            onChange={(e) => setDurationMin(Number(e.target.value))}
-          >
-            <option value={15}>15 min</option>
-            <option value={30}>30 min</option>
-            <option value={45}>45 min</option>
-            <option value={60}>60 min</option>
-          </select>
+          <DynamicSelect
+            ariaLabel="Meeting Duration"
+            value={String(durationMin)}
+            onChange={(v) => setDurationMin(Number(v))}
+            options={[
+              { value: "15", label: "15 min" },
+              { value: "30", label: "30 min" },
+              { value: "45", label: "45 min" },
+              { value: "60", label: "60 min" },
+            ]}
+          />
         </Field>
       </div>
       <Field

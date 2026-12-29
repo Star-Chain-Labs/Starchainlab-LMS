@@ -12,6 +12,7 @@ import {
   Badge,
   Btn,
   DataTable,
+  DynamicSelect,
   Empty,
   Lnk,
   PageHead,
@@ -819,16 +820,14 @@ export default function Quotations({
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <select
-            className="form-select form-select-sm"
+          <DynamicSelect
+            sm
             style={{ maxWidth: 160 }}
+            ariaLabel="Filter by status"
             value={stFlt}
-            onChange={(e) => setStFlt(e.target.value)}
-          >
-            <option value="">All Status</option>
-            <option value="Sent">Sent</option>
-            <option value="Draft">Draft</option>
-          </select>
+            onChange={setStFlt}
+            options={[{ value: "", label: "All Status" }, "Sent", "Draft"]}
+          />
         </div>
       </div>
 

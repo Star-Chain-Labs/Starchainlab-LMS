@@ -28,6 +28,8 @@ import {
   Field,
   PaginationBar,
   Search,
+  PriorityDropdown,
+  DynamicSelect,
   fmtPhone,
 } from "./ui";
 import { StageModal, ActModal, EstimateModal, MeetModal } from "./Modals";
@@ -367,6 +369,19 @@ export default function LeadDetail({ crm, id, back, go }) {
                     ) : null}
                   </span>
                 </div>
+                {isOpen(l) && (
+                  <div className="crm-dt-card-row">
+                    <span className="text-muted">
+                      <i className="ti ti-flame me-1" />
+                      Priority
+                    </span>
+                    <PriorityDropdown
+                      small
+                      value={l.followPriority || ""}
+                      onChange={(v) => crm.updateLead(l.id, { followPriority: v })}
+                    />
+                  </div>
+                )}
                 {l.createdAt && (
                   <div className="crm-dt-card-row">
                     <span className="text-muted">
@@ -433,15 +448,13 @@ export default function LeadDetail({ crm, id, back, go }) {
                 <label className="form-label small text-muted mb-1">
                   Stage
                 </label>
-                <select
-                  className="form-select mb-3"
+                <DynamicSelect
+                  className="mb-3"
+                  ariaLabel="Lead Stage"
                   value={l.stage}
-                  onChange={(e) => setMv(e.target.value)}
-                >
-                  {STAGES.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
+                  onChange={setMv}
+                  options={STAGES}
+                />
                 <div
                   style={{
                     display: "grid",
@@ -938,32 +951,34 @@ export default function LeadDetail({ crm, id, back, go }) {
                     ph="Search UTR, amount, title…"
                   />
                 </div>
-                <select
-                  className="form-select form-select-sm w-auto"
+                <DynamicSelect
+                  sm
+                  ariaLabel="Filter by status"
                   value={payStatus}
-                  onChange={(e) => setPayStatus(e.target.value)}
-                  aria-label="Filter by status"
-                >
-                  <option value="">All Status</option>
-                  <option value="Approved">Approved</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Rejected">Rejected</option>
-                  <option value="Sent">Sent</option>
-                  <option value="Paid">Paid</option>
-                  <option value="Converted">Converted</option>
-                  <option value="Draft">Draft</option>
-                </select>
-                <select
-                  className="form-select form-select-sm w-auto"
+                  onChange={setPayStatus}
+                  options={[
+                    { value: "", label: "All Status" },
+                    "Approved",
+                    "Pending",
+                    "Rejected",
+                    "Sent",
+                    "Paid",
+                    "Converted",
+                    "Draft",
+                  ]}
+                />
+                <DynamicSelect
+                  sm
+                  ariaLabel="Sort by"
                   value={paySort}
-                  onChange={(e) => setPaySort(e.target.value)}
-                  aria-label="Sort by"
-                >
-                  <option value="newest">Newest First</option>
-                  <option value="oldest">Oldest First</option>
-                  <option value="amount_desc">Amount: High → Low</option>
-                  <option value="amount_asc">Amount: Low → High</option>
-                </select>
+                  onChange={setPaySort}
+                  options={[
+                    { value: "newest", label: "Newest First" },
+                    { value: "oldest", label: "Oldest First" },
+                    { value: "amount_desc", label: "Amount: High → Low" },
+                    { value: "amount_asc", label: "Amount: Low → High" },
+                  ]}
+                />
                 {(payQ || payStatus || paySort !== "newest") && (
                   <button
                     type="button"

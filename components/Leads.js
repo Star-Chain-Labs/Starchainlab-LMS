@@ -6,6 +6,7 @@ import {
   OWNERS,
   LINES,
   STAGES,
+  PRIORITIES,
   inr,
   day,
   last10,
@@ -36,6 +37,9 @@ import {
   Td,
   PaginationBar,
   PhoneInput,
+  PriorityDropdown,
+  DynamicSelect,
+  PRIO_META,
   RowContextMenu,
   fmtPhone,
 } from "./ui";
@@ -81,6 +85,7 @@ export function LeadForm({ crm, lead, onClose }) {
         lead?.owner || (crm.me?.role === "sales" ? crm.me.name : OWNERS[0]),
       value: lead?.value || "",
       follow: lead?.follow || "",
+      followPriority: lead?.followPriority || "",
       source: lead?.source || "Manual",
     }),
     [e, setE] = useState("");
@@ -110,6 +115,7 @@ export function LeadForm({ crm, lead, onClose }) {
           owner: f.owner,
           value: +f.value || 0,
           ...(f.follow ? { follow: f.follow } : {}),
+          followPriority: f.followPriority || "",
         })
       )
         return;
@@ -158,29 +164,28 @@ export function LeadForm({ crm, lead, onClose }) {
         />
       </Field>
       <Field l="WhatsApp number (received on)">
-        <select className="form-select" value={f.line} onChange={s("line")}>
-          {LINES.map((n, i) => (
-            <option key={n} value={i}>
-              {n}
-            </option>
-          ))}
-        </select>
+        <DynamicSelect
+          ariaLabel="WhatsApp number"
+          value={String(f.line)}
+          onChange={(v) => setF((p) => ({ ...p, line: +v }))}
+          options={LINES.map((n, i) => ({ value: String(i), label: n }))}
+        />
       </Field>
       <Field l="Owner">
-        <select
-          className="form-select"
-          value={f.owner}
-          onChange={s("owner")}
+        <DynamicSelect
+          ariaLabel="Owner"
           disabled={crm.me?.role === "sales"}
-        >
-          {OWNERS.map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
+          value={f.owner}
+          onChange={(v) => setF((p) => ({ ...p, owner: v }))}
+          options={OWNERS}
+        />
       </Field>
       <Field l="Source">
-        <select className="form-select" value={f.source} onChange={s("source")}>
-          {[
+        <DynamicSelect
+          ariaLabel="Source"
+          value={f.source}
+          onChange={(v) => setF((p) => ({ ...p, source: v }))}
+          options={[
             "Meta Ad",
             "WhatsApp",
             "Call",
@@ -189,10 +194,8 @@ export function LeadForm({ crm, lead, onClose }) {
             "Walk-in",
             "Manual",
             "Other",
-          ].map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
+          ]}
+        />
       </Field>
       <Field l="Deal value (₹)">
         <input
@@ -208,6 +211,12 @@ export function LeadForm({ crm, lead, onClose }) {
           min={day()}
           value={f.follow}
           onChange={(v) => setF((p) => ({ ...p, follow: v }))}
+        />
+      </Field>
+      <Field l="Follow-up priority">
+        <PriorityDropdown
+          value={f.followPriority}
+          onChange={(v) => setF((p) => ({ ...p, followPriority: v }))}
         />
       </Field>
       {e && <p className="text-danger fw-medium">{e}</p>}
@@ -297,6 +306,7 @@ export default function Leads({ crm, openLead, go, filter }) {
   const [q, setQ] = useState(""),
     [o, setO] = useState(filter?.owner || ""),
     [st, setSt] = useState(filter?.stage || ""),
+    [prF, setPrF] = useState(""),
     [adF, setAdF] = useState(""),
     [crF, setCrF] = useState(filter?.createdToday ? "today" : ""),
     [extraF, setExtraF] = useState(filter || null),
@@ -498,6 +508,8 @@ export default function Leads({ crm, openLead, go, filter }) {
     const list = crm.leads.filter((l) => {
       if (o && l.owner !== o) return false;
       if (st && l.stage !== st) return false;
+      if (prF === "__none__" && l.followPriority) return false;
+      if (prF && prF !== "__none__" && l.followPriority !== prF) return false;
       if (
         adF &&
         (adById.get(l.adId)?.adset || adById.get(l.adId)?.ad || "") !== adF
@@ -553,7 +565,7 @@ export default function Leads({ crm, openLead, go, filter }) {
       if (sortBy === "name") return (a.name || "").localeCompare(b.name || "");
       return ts(b) - ts(a);
     });
-  }, [crm.leads, o, st, adF, crF, extraF, sortBy, adById, dq, payByLead]);
+  }, [crm.leads, o, st, prF, adF, crF, extraF, sortBy, adById, dq, payByLead]);
   const pg = usePagination(rows, 20);
   const selSet = useMemo(() => new Set(selIds), [selIds]);
   const selectedLeads = useMemo(
@@ -660,66 +672,65 @@ export default function Leads({ crm, openLead, go, filter }) {
             onChange={(e) => setQ(e.target.value)}
             ph="Search by name or phone"
           />
-          <select
-            className="form-select"
-            aria-label="Owner"
+          <DynamicSelect
+            sm
+            ariaLabel="Owner"
             value={o}
-            onChange={(e) => setO(e.target.value)}
-          >
-            <option value="">All owners</option>
-            {OWNERS.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            className="form-select"
-            aria-label="Stage"
+            onChange={setO}
+            options={[{ value: "", label: "All owners" }, ...OWNERS.map((x) => ({ value: x, label: x }))]}
+          />
+          <DynamicSelect
+            sm
+            ariaLabel="Stage"
             value={st}
-            onChange={(e) => setSt(e.target.value)}
-          >
-            <option value="">All stages</option>
-            {STAGES.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-          <select
-            className="form-select"
-            aria-label="Ad Set"
+            onChange={setSt}
+            options={[{ value: "", label: "All stages" }, ...STAGES.map((x) => ({ value: x, label: x === "Contacted" ? "Connected" : x }))]}
+          />
+          <DynamicSelect
+            sm
+            ariaLabel="Priority"
+            value={prF}
+            onChange={setPrF}
+            options={[
+              { value: "", label: "All priorities" },
+              ...PRIORITIES.map((x) => ({ value: x, label: x })),
+              { value: "__none__", label: "No priority" },
+            ]}
+          />
+          <DynamicSelect
+            sm
+            ariaLabel="Ad Set"
             value={adF}
-            onChange={(e) => setAdF(e.target.value)}
-          >
-            <option value="">All Ad Sets</option>
-            {adSets.map((x) => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-          </select>
-          <select
-            className="form-select"
-            aria-label="Created filter"
+            onChange={setAdF}
+            options={[{ value: "", label: "All Ad Sets" }, ...adSets.map((x) => ({ value: x, label: x }))]}
+          />
+          <DynamicSelect
+            sm
+            ariaLabel="Created filter"
             value={crF}
-            onChange={(e) => setCrF(e.target.value)}
-          >
-            <option value="">Created: All time</option>
-            <option value="today">Created: Today</option>
-            <option value="yesterday">Created: Yesterday</option>
-            <option value="7d">Created: Last 7 days</option>
-            <option value="30d">Created: Last 30 days</option>
-            <option value="month">Created: This month</option>
-          </select>
-          <select
-            className="form-select"
-            aria-label="Sort leads"
+            onChange={setCrF}
+            options={[
+              { value: "", label: "Created: All time" },
+              { value: "today", label: "Created: Today" },
+              { value: "yesterday", label: "Created: Yesterday" },
+              { value: "7d", label: "Created: Last 7 days" },
+              { value: "30d", label: "Created: Last 30 days" },
+              { value: "month", label: "Created: This month" },
+            ]}
+          />
+          <DynamicSelect
+            sm
+            ariaLabel="Sort leads"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-          >
-            <option value="newest">Sort: Newest first</option>
-            <option value="oldest">Sort: Oldest first</option>
-            <option value="follow">Sort: Follow-up date</option>
-            <option value="value_desc">Sort: Value (High → Low)</option>
-            <option value="name">Sort: Name (A → Z)</option>
-          </select>
+            onChange={setSortBy}
+            options={[
+              { value: "newest", label: "Sort: Newest first" },
+              { value: "oldest", label: "Sort: Oldest first" },
+              { value: "follow", label: "Sort: Follow-up date" },
+              { value: "value_desc", label: "Sort: Value (High → Low)" },
+              { value: "name", label: "Sort: Name (A → Z)" },
+            ]}
+          />
           {pg.pagedItems.length > 0 && (
             <button
               type="button"
@@ -745,6 +756,7 @@ export default function Leads({ crm, openLead, go, filter }) {
               "Phone",
               "Owner",
               "Stage",
+              "Priority",
               "Value",
               "Payment Status",
               "UTR No.",
@@ -774,10 +786,12 @@ export default function Leads({ crm, openLead, go, filter }) {
                   : pm.status === "Rejected"
                     ? "danger"
                     : "warning";
+              const rowBg = PRIO_META[l.followPriority]?.rowBg;
               return (
                 <div
                   key={l.id}
                   className="card crm-dt-card mb-0 border shadow-sm h-100 crm-click"
+                  style={rowBg ? { backgroundColor: rowBg } : undefined}
                   onClick={() => openLead(l.id)}
                 >
                   <div className="crm-dt-card-body">
@@ -956,6 +970,11 @@ export default function Leads({ crm, openLead, go, filter }) {
                       className="crm-dt-card-foot"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      <PriorityDropdown
+                        small
+                        value={l.followPriority || ""}
+                        onChange={(v) => crm.updateLead(l.id, { followPriority: v })}
+                      />
                       <a
                         href={`tel:+91${last10(l.phone)}`}
                         onClick={() => crm.startCall?.(l)}
@@ -1009,9 +1028,11 @@ export default function Leads({ crm, openLead, go, filter }) {
                     : "warning";
               const hasEst = estLeads.has(l.id);
               const checked = selSet.has(l.id);
+              const rowBg = PRIO_META[l.followPriority]?.rowBg;
               return (
                 <Tr
                   key={l.id}
+                  style={rowBg ? { backgroundColor: rowBg } : undefined}
                   draggable
                   onDragStart={(e) => {
                     const batch =
@@ -1253,6 +1274,15 @@ export default function Leads({ crm, openLead, go, filter }) {
                   <Td>{l.owner}</Td>
                   <Td>
                     <Badge s={l.stage} />
+                  </Td>
+                  <Td>
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <PriorityDropdown
+                        small
+                        value={l.followPriority || ""}
+                        onChange={(v) => crm.updateLead(l.id, { followPriority: v })}
+                      />
+                    </div>
                   </Td>
                   <Td>
                     {pm.quots.length > 0 ? (

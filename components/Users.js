@@ -13,6 +13,7 @@ import {
   PageHead,
   PageSkeleton,
   Pri,
+  DynamicSelect,
   Avatar,
   DataTable,
   Tr,
@@ -86,10 +87,12 @@ function UserForm({ crm, u, onClose, onDone }) {
             />
           </Field>
           <Field l="Role">
-            <select className="form-select" value={f.role} onChange={s("role")}>
-              <option value="sales">Sales</option>
-              <option value="admin">Admin</option>
-            </select>
+            <DynamicSelect
+              ariaLabel="Role"
+              value={f.role}
+              onChange={(v) => setF({ ...f, role: v })}
+              options={[{ value: "sales", label: "Sales" }, { value: "admin", label: "Admin" }]}
+            />
           </Field>
         </>
       )}

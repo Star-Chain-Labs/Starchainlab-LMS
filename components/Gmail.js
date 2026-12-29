@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "../lib/toast";
 import { startCrmDrag, clearCrmDrag } from "../lib/drag";
-import { Modal, Field, Btn } from "./ui";
+import { Modal, Field, Btn, DynamicSelect } from "./ui";
 
 const FOLDERS = [
   [
@@ -863,22 +863,16 @@ export default function Gmail({ crm, openNav, filter }) {
               {!sel && picked.length > 0 && (
                 <>
                   {folder !== "TRASH" && labels.length > 0 && (
-                    <select
-                      className="form-select form-select-sm"
-                      style={{ width: "auto" }}
+                    <DynamicSelect
+                      sm
+                      ariaLabel="Add Label"
+                      placeholder="+ Label"
                       value=""
-                      onChange={(e) => {
-                        if (e.target.value)
-                          modify(picked, "label", { labelId: e.target.value });
+                      onChange={(v) => {
+                        if (v) modify(picked, "label", { labelId: v });
                       }}
-                    >
-                      <option value="">+ Label</option>
-                      {labels.map((lb) => (
-                        <option key={lb.id} value={lb.id}>
-                          {lb.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={labels.map((lb) => ({ value: lb.id, label: lb.name }))}
+                    />
                   )}
                   <button
                     type="button"
@@ -1191,24 +1185,16 @@ export default function Gmail({ crm, openNav, filter }) {
                           </button>
                         )}
                         {labels.length > 0 && (
-                          <select
-                            className="form-select form-select-sm"
-                            style={{ width: "auto" }}
+                          <DynamicSelect
+                            sm
+                            ariaLabel="Add Label"
+                            placeholder="+ Label"
                             value=""
-                            onChange={(e) => {
-                              if (e.target.value)
-                                modify([selMail.id], "label", {
-                                  labelId: e.target.value,
-                                });
+                            onChange={(v) => {
+                              if (v) modify([selMail.id], "label", { labelId: v });
                             }}
-                          >
-                            <option value="">+ Label</option>
-                            {labels.map((lb) => (
-                              <option key={lb.id} value={lb.id}>
-                                {lb.name}
-                              </option>
-                            ))}
-                          </select>
+                            options={labels.map((lb) => ({ value: lb.id, label: lb.name }))}
+                          />
                         )}
                       </div>
                       <div className="gmail-read-actions">

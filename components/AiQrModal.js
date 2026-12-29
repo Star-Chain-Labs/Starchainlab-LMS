@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Modal, Field, Btn } from "./ui";
+import { Modal, Field, Btn, DynamicSelect } from "./ui";
 import { toast } from "../lib/toast";
 
 const CATS = [
@@ -259,17 +259,13 @@ export default function AiQrModal({ config, onSave, onClose }) {
                 />
               </Field>
               <Field l="Type">
-                <select
-                  className="form-select form-select-sm"
+                <DynamicSelect
+                  sm
+                  ariaLabel="QR Type"
                   value={q.category}
-                  onChange={(e) => upd(idx, { category: e.target.value })}
-                >
-                  {CATS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => upd(idx, { category: v })}
+                  options={CATS.map((c) => ({ value: c.id, label: c.label }))}
+                />
               </Field>
               <Field l="Priority">
                 <input

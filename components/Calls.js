@@ -13,6 +13,7 @@ import {
   DataTable,
   Tr,
   Td,
+  DynamicSelect,
   Lnk,
   Field,
 } from "./ui";
@@ -551,44 +552,41 @@ export default function Calls({ crm, openLead }) {
             </div>
             <div className="col-sm-4">
               <Field l="Link to Lead (optional)">
-                <select
-                  className="form-select"
+                <DynamicSelect
+                  searchable
+                  ariaLabel="Link to Lead"
                   value={upLead}
-                  onChange={(e) => setUpLead(e.target.value)}
-                >
-                  <option value="">None</option>
-                  {crm.leads.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setUpLead}
+                  options={[{ value: "", label: "None" }, ...crm.leads.map((l) => ({ value: l.id, label: l.name }))]}
+                />
               </Field>
             </div>
             <div className="col-sm-4">
               <Field l="Mode">
-                <select
-                  className="form-select"
+                <DynamicSelect
+                  ariaLabel="Mode"
                   value={upMode}
-                  onChange={(e) => setUpMode(e.target.value)}
-                >
-                  <option value="transcribe">Transcribe (Original)</option>
-                  <option value="codemix">Hinglish / Codemix</option>
-                  <option value="translate">Translate to English</option>
-                </select>
+                  onChange={setUpMode}
+                  options={[
+                    { value: "transcribe", label: "Transcribe (Original)" },
+                    { value: "codemix", label: "Hinglish / Codemix" },
+                    { value: "translate", label: "Translate to English" },
+                  ]}
+                />
               </Field>
             </div>
             <div className="col-sm-4">
               <Field l="Audio Language">
-                <select
-                  className="form-select"
+                <DynamicSelect
+                  ariaLabel="Audio Language"
                   value={upLang}
-                  onChange={(e) => setUpLang(e.target.value)}
-                >
-                  <option value="unknown">Auto Detect</option>
-                  <option value="hi-IN">Hindi</option>
-                  <option value="en-IN">English (IN)</option>
-                </select>
+                  onChange={setUpLang}
+                  options={[
+                    { value: "unknown", label: "Auto Detect" },
+                    { value: "hi-IN", label: "Hindi" },
+                    { value: "en-IN", label: "English (IN)" },
+                  ]}
+                />
               </Field>
             </div>
           </div>
