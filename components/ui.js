@@ -1162,7 +1162,11 @@ export function DynamicSelect({
     if (!open) return;
     const upd = () => {
       const r = wrapRef.current?.getBoundingClientRect();
-      if (r) setPos(computeDropdownPos(r, Math.max(170, r.width), 260));
+      if (r) {
+        const maxLen = norm.reduce((m, o) => Math.max(m, String(o.label || "").length), 0);
+        const estW = Math.min(360, Math.max(200, r.width, maxLen * 7.6 + 52));
+        setPos(computeDropdownPos(r, estW, 280));
+      }
     };
     upd();
     if (searchable) setTimeout(() => inputRef.current?.focus(), 20);
@@ -1200,7 +1204,8 @@ export function DynamicSelect({
           position: "fixed",
           left: pos.left,
           ...(pos.top != null ? { top: pos.top } : { bottom: pos.bottom }),
-          width: pos.width,
+          minWidth: pos.width,
+          maxWidth: "calc(100vw - 24px)",
           zIndex: 10060,
           background: "#fff",
           border: "1px solid #cbd5e1",
@@ -1242,6 +1247,7 @@ export function DynamicSelect({
                   style={{
                     fontSize: 13,
                     lineHeight: 1.35,
+                    textAlign: "left",
                     padding: "8px 12px",
                     borderRadius: 7,
                     border: act ? "1px solid #bfdbfe" : "1px solid transparent",
