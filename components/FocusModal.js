@@ -12,6 +12,7 @@ import {
 import { extractItemDay, extractItemTimestamp } from "../lib/dash-series";
 import { STAGES, inr, day, isOpen, followDay } from "../lib/store";
 import EChartBox from "./EChartBox";
+import { DataTable, Tr, Td, Badge, PRIO_META } from "./ui";
 
 function daysSince(ms) {
   if (!ms) return "—";
@@ -452,42 +453,53 @@ export default function FocusModal({ node, data, onChangeNode, onClose, openLead
                 />
               </div>
 
-              <div className="table-responsive border rounded">
-                <table className="table table-sm table-hover mb-0 fs-12">
-                  <thead className="table-light">
-                    <tr>
-                      <th className="crm-click" onClick={() => toggleSort("name")}>Name</th>
-                      <th>Phone</th>
-                      <th>Source</th>
-                      <th>Stage</th>
-                      <th>Owner</th>
-                      <th className="crm-click" onClick={() => toggleSort("value")}>Value</th>
-                      <th>Follow-up</th>
-                      <th>Last Note</th>
-                      <th className="crm-click" onClick={() => toggleSort("date")}>Days Since</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredTable.slice(0, 40).map((r, i) => (
-                      <tr
-                        key={r.id || i}
-                        className={r._lid ? "crm-click" : ""}
-                        onClick={() => r._lid && setSelectedLeadId(r._lid)}
-                      >
-                        <td className="fw-medium">{r.name || r.campaign || r.phone || r.id}</td>
-                        <td className="text-muted">{r.phone || "—"}</td>
-                        <td>{r.source || "—"}</td>
-                        <td>{r.stage || r.status || r.type || "—"}</td>
-                        <td>{r.owner || r.by || "—"}</td>
-                        <td>{r._val ? inr(r._val) : "—"}</td>
-                        <td>{r.follow ? String(r.follow).slice(0, 10) : "—"}</td>
-                        <td className="text-truncate" style={{ maxWidth: 200 }}>{r._lastNote}</td>
-                        <td className="text-muted">{r._daysSince}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                head={[
+                  "Name",
+                  "Phone",
+                  "Source",
+                  "Stage",
+                  "Priority",
+                  "Owner",
+                  "Value",
+                  "Follow-up",
+                  "Last Note",
+                  "Days Since",
+                ]}
+              >
+                {filteredTable.slice(0, 40).map((r, i) => {
+                  const pm = PRIO_META[r.followPriority];
+                  return (
+                    <Tr
+                      key={r.id || i}
+                      onClick={r._lid ? () => setSelectedLeadId(r._lid) : undefined}
+                    >
+                      <Td className="fw-medium">{r.name || r.campaign || r.phone || r.id}</Td>
+                      <Td className="text-muted">{r.phone || "—"}</Td>
+                      <Td>{r.source || "—"}</Td>
+                      <Td><Badge s={r.stage || r.status || r.type || "—"} /></Td>
+                      <Td>
+                        {pm ? (
+                          <span className="badge" style={{ background: pm.bg, color: pm.color, fontWeight: 600 }}>
+                            {r.followPriority}
+                          </span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </Td>
+                      <Td>{r.owner || r.by || "—"}</Td>
+                      <Td>{r._val ? inr(r._val) : "—"}</Td>
+                      <Td>{r.follow ? String(r.follow).slice(0, 10) : "—"}</Td>
+                      <Td>
+                        <span className="d-inline-block text-truncate" style={{ maxWidth: 220 }} title={r._lastNote}>
+                          {r._lastNote}
+                        </span>
+                      </Td>
+                      <Td className="text-muted">{r._daysSince}</Td>
+                    </Tr>
+                  );
+                })}
+              </DataTable>
             </>
           )}
         </div>
