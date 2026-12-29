@@ -11,6 +11,7 @@ import {
 } from "../lib/dash-nodes";
 import EChartBox from "./EChartBox";
 import NumberTreeBox from "./NumberTreeBox";
+import FollowUpTimelineChart from "./FollowUpTimelineChart";
 import { STG, DynamicSelect, PRIO_META } from "./ui";
 
 const sum = (a) => a.reduce((s, l) => s + (+l.value || 0), 0);
@@ -577,6 +578,7 @@ function buildGraphSpec(id, ctx) {
 }
 
 const CHART_TYPES = [
+  "timeline",
   "tree",
   "column",
   "donut",
@@ -601,6 +603,9 @@ export function getValidChartTypes(node, { hasTarget = false, hasTimestamps = tr
   const base = ["column", "hbar", "donut", "treemap", "stacked", "lollipop"];
   if (node?.groupBy === "day" || node?.groupBy === "hour" || node?.source === "activities") {
     base.unshift("area", "line");
+  }
+  if (node?.source === "followups") {
+    base.unshift("timeline");
   }
   if (node?.groupBy === "stage" || node?.groupBy === "priority" || node?.source === "leads" || node?.source === "followups") {
     base.push("funnel", "area", "line", "radar", "sankey");
@@ -1127,6 +1132,10 @@ export function DashboardGraphCard({
           }}
         />
       );
+    }
+    if (chartType === "timeline") {
+      const srcLeads = compResult.primary.records.length ? compResult.primary.records : (ctx.leads || []);
+      return <FollowUpTimelineChart leads={srcLeads} compact />;
     }
     if (chartType === "donut") {
       const R = 50;

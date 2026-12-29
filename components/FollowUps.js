@@ -4,6 +4,7 @@ import {isOpen,day,followDay,fmtFollow,OWNERS,STAGES,PRIORITIES,inr,last10} from
 import {useDebounce} from '../lib/hooks';
 import {Empty,PageHead,Avatar,Lnk,Badge,Search,Pri,PriorityDropdown,PriorityIcon,DynamicSelect,PRIO_META,fmtPhone} from './ui';
 import {ActModal,FollowModal} from './Modals';
+import FollowUpTimelineChart from './FollowUpTimelineChart';
 
 const PRIO_RANK={'Very Hot':4,Hot:3,Warm:2,Cold:1};
 
@@ -103,6 +104,16 @@ export default function FollowUps({crm,openLead}){
    <div className="card mb-0"><div className="card-body"><span className="text-muted">Due Today</span><h4 className="mb-0 text-warning">{stats.today}</h4></div></div>
    <div className="card mb-0"><div className="card-body"><span className="text-muted">Upcoming</span><h4 className="mb-0 text-info">{stats.upcoming}</h4></div></div>
    <div className="card mb-0"><div className="card-body"><span className="text-muted">Hot / Very Hot</span><h4 className="mb-0 text-primary">{stats.hot}</h4></div></div>
+  </div>
+
+  <div className="card mb-3">
+   <div className="card-header d-flex align-items-center justify-content-between flex-wrap gap-2 py-2">
+    <h6 className="mb-0 d-flex align-items-center gap-2"><i className="ti ti-chart-area-line text-primary"/>Follow-ups Timeline (Status & Priority by Date)</h6>
+    <span className="text-muted fs-11">Hover any date to inspect · Click pills to toggle lines</span>
+   </div>
+   <div className="card-body p-3">
+    <FollowUpTimelineChart leads={filtered}/>
+   </div>
   </div>
 
   <div className="card mb-3"><div className="card-body p-3">
