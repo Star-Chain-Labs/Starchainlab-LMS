@@ -490,8 +490,8 @@ export default function FocusModal({ node, data, onChangeNode, onClose, openLead
                       <Td>{r.owner || r.by || "—"}</Td>
                       <Td>{r._val ? inr(r._val) : "—"}</Td>
                       <Td>{r.follow ? String(r.follow).slice(0, 10) : "—"}</Td>
-                      <Td>
-                        <span className="d-inline-block text-truncate" style={{ maxWidth: 220 }} title={r._lastNote}>
+                      <Td wrap>
+                        <span style={{ whiteSpace: "normal", wordBreak: "break-word", display: "block", maxWidth: 320 }}>
                           {r._lastNote}
                         </span>
                       </Td>
