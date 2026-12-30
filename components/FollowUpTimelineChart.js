@@ -271,12 +271,27 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
           border: '1px solid #eef2f7',
           borderRadius: 10,
           padding: '10px 8px 4px',
-          overflow: 'hidden',
         }}
       >
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          style={{ width: '100%', height: H, display: 'block' }}
+          style={{ width: '100%', height: H, display: 'block', cursor: 'crosshair' }}
+          onMouseMove={(e) => {
+            if (!timeline.length) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            const mx = ((e.clientX - r.left) / Math.max(1, r.width)) * W;
+            let best = 0;
+            let bestDist = Infinity;
+            for (let i = 0; i < timeline.length; i++) {
+              const dist = Math.abs(xOf(i) - mx);
+              if (dist < bestDist) {
+                bestDist = dist;
+                best = i;
+              }
+            }
+            setHovIdx(best);
+          }}
+          onMouseLeave={() => setHovIdx(null)}
         >
           <defs>
             {SERIES_META.filter((s) => s.fill).map((s) => (
@@ -347,7 +362,6 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
             const showLbl = i === 0 || i === timeline.length - 1 || i % labelStep === 0;
             const [yy, mm, dd] = r.day.split('-');
             const isToday = r.day === today;
-            const sliceW = timeline.length > 1 ? (W - padL - padR) / timeline.length : W - padL - padR;
             return (
               <g key={r.day}>
                 {showLbl && (
@@ -375,16 +389,6 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
                       strokeWidth="2.3"
                     />
                   ))}
-                <rect
-                  x={x - sliceW / 2}
-                  y={padT}
-                  width={Math.max(20, sliceW)}
-                  height={baseY - padT + 22}
-                  fill="transparent"
-                  style={{ cursor: 'crosshair' }}
-                  onMouseEnter={() => setHovIdx(i)}
-                  onMouseLeave={() => setHovIdx(null)}
-                />
               </g>
             );
           })}
@@ -396,8 +400,8 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
             style={{
               position: 'absolute',
               top: 10,
-              right: 14,
-              zIndex: 20,
+              left: Math.max(8, Math.min(W - 218, xOf(hovIdx) > W * 0.55 ? xOf(hovIdx) - 218 : xOf(hovIdx) + 14)),
+              zIndex: 40,
               minWidth: 205,
               borderRadius: 10,
               background: 'rgba(255,255,255,0.98)',
