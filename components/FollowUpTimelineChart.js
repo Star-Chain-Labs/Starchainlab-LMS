@@ -12,15 +12,34 @@ const SERIES_META = [
   { key: 'cold', label: 'Cold', color: '#0284c7', fill: false, dashed: true },
 ];
 
-function smoothPath(pts) {
+// Monotone-clamped smooth curve so lines never dip below 0 or overshoot peaks
+function smoothPath(pts, baseY) {
   if (!pts.length) return '';
   if (pts.length === 1) return `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
-  return pts.reduce((acc, pt, i) => {
-    if (i === 0) return `M${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+  let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
     const p0 = pts[i - 1];
-    const cx = (p0.x + pt.x) / 2;
-    return `${acc} C${cx.toFixed(1)},${p0.y.toFixed(1)} ${cx.toFixed(1)},${pt.y.toFixed(1)} ${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
-  }, '');
+    const p1 = pts[i];
+    const dx = (p1.x - p0.x) * 0.42;
+    const y0 = Math.min(baseY, p0.y);
+    const y1 = Math.min(baseY, p1.y);
+    d += ` C${(p0.x + dx).toFixed(1)},${y0.toFixed(1)} ${(p1.x - dx).toFixed(1)},${y1.toFixed(1)} ${p1.x.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  return d;
+}
+
+function niceTicks(rawMax) {
+  const m = Math.max(1, rawMax);
+  const rawStep = m / 4;
+  const pow = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const norm = rawStep / pow;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * pow;
+  const intStep = Math.max(1, Math.ceil(step));
+  const niceMax = Math.max(4, Math.ceil(m / intStep) * intStep);
+  const ticks = [];
+  for (let v = 0; v <= niceMax; v += intStep) ticks.push(v);
+  if (ticks[ticks.length - 1] < niceMax) ticks.push(niceMax);
+  return { niceMax, ticks };
 }
 
 export default function FollowUpTimelineChart({ leads = [], compact = false }) {
@@ -71,7 +90,6 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
       else row.unset += 1;
     }
 
-    // Ensure today is always present if there are records
     if (map.size > 0 && !map.has(today)) ensure(today);
 
     let sorted = Array.from(map.values()).sort((a, b) => a.day.localeCompare(b.day));
@@ -103,15 +121,16 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
   }, [timeline]);
 
   const activeSeries = SERIES_META.filter((s) => !hidden.has(s.key));
-  const maxVal = Math.max(
+  const rawMax = Math.max(
     1,
     ...timeline.flatMap((r) => activeSeries.map((s) => r[s.key] || 0)),
   );
+  const { niceMax, ticks } = useMemo(() => niceTicks(rawMax), [rawMax]);
 
-  const W = 720;
-  const H = compact ? 180 : 210;
-  const padL = 36;
-  const padR = 18;
+  const W = 960;
+  const H = compact ? 195 : 230;
+  const padL = 38;
+  const padR = 24;
   const padT = 16;
   const baseY = H - 30;
   const spanH = baseY - padT;
@@ -120,7 +139,7 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
     timeline.length > 1
       ? padL + (i / (timeline.length - 1)) * (W - padL - padR)
       : (padL + W - padR) / 2;
-  const yOf = (v) => baseY - (v ? Math.max(3, (v / maxVal) * spanH) : 0);
+  const yOf = (v) => baseY - (v ? Math.max(2, (v / niceMax) * spanH) : 0);
 
   const toggleSeries = (key) => {
     setHidden((prev) => {
@@ -132,8 +151,7 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
   };
 
   const hov = hovIdx != null ? timeline[hovIdx] : null;
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
-  const labelStep = timeline.length > 10 ? Math.ceil(timeline.length / 7) : timeline.length > 6 ? 2 : 1;
+  const labelStep = timeline.length > 12 ? Math.ceil(timeline.length / 8) : timeline.length > 7 ? 2 : 1;
 
   if (!timeline.length) {
     return (
@@ -145,23 +163,30 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
 
   return (
     <div className="crm-no-drag" style={{ position: 'relative' }}>
-      <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
-        <div className="d-flex align-items-center gap-1 flex-wrap">
+      <div
+        className="d-flex align-items-center justify-content-between flex-wrap mb-3"
+        style={{ gap: 10 }}
+      >
+        <div className="d-flex align-items-center flex-wrap" style={{ gap: 6 }}>
           {SERIES_META.map((s) => {
             const off = hidden.has(s.key);
             return (
               <button
                 key={s.key}
                 type="button"
-                className="btn btn-sm py-0 px-2 d-inline-flex align-items-center gap-1"
+                className="btn btn-sm d-inline-flex align-items-center"
                 style={{
-                  fontSize: 11,
+                  gap: 6,
+                  padding: '4px 11px',
+                  fontSize: 11.5,
                   fontWeight: 600,
                   borderRadius: 999,
                   background: off ? '#f8fafc' : '#fff',
-                  color: off ? '#94a3b8' : '#334155',
-                  border: `1px solid ${off ? '#e2e8f0' : s.color + '88'}`,
-                  opacity: off ? 0.65 : 1,
+                  color: off ? '#94a3b8' : '#1e293b',
+                  border: `1px solid ${off ? '#e2e8f0' : s.color + '77'}`,
+                  boxShadow: off ? 'none' : '0 1px 2px rgba(15,23,42,0.04)',
+                  opacity: off ? 0.6 : 1,
+                  transition: 'all .15s ease',
                 }}
                 onClick={() => toggleSeries(s.key)}
               >
@@ -174,40 +199,66 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
                     flexShrink: 0,
                   }}
                 />
-                {s.label}
+                <span>{s.label}</span>
               </button>
             );
           })}
         </div>
-        <div className="d-flex align-items-center gap-1">
+        <div
+          className="d-flex align-items-center"
+          style={{
+            gap: 4,
+            background: '#f1f5f9',
+            padding: 3,
+            borderRadius: 8,
+            border: '1px solid #e2e8f0',
+          }}
+        >
           {[
             { k: 'all', l: 'All Dates' },
             { k: '7', l: '±7D' },
             { k: '14', l: '±14D' },
             { k: '30', l: '±30D' },
-          ].map((r) => (
-            <button
-              key={r.k}
-              type="button"
-              className="btn btn-sm py-0 px-2"
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                borderRadius: 6,
-                background: range === r.k ? '#eff6ff' : '#fff',
-                color: range === r.k ? '#1d4ed8' : '#64748b',
-                border: `1px solid ${range === r.k ? '#93c5fd' : '#e2e8f0'}`,
-              }}
-              onClick={() => setRange(r.k)}
-            >
-              {r.l}
-            </button>
-          ))}
+          ].map((r) => {
+            const act = range === r.k;
+            return (
+              <button
+                key={r.k}
+                type="button"
+                className="btn btn-sm"
+                style={{
+                  padding: '3px 10px',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  borderRadius: 6,
+                  background: act ? '#fff' : 'transparent',
+                  color: act ? '#1d4ed8' : '#64748b',
+                  border: 'none',
+                  boxShadow: act ? '0 1px 2px rgba(15,23,42,0.08)' : 'none',
+                }}
+                onClick={() => setRange(r.k)}
+              >
+                {r.l}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div style={{ position: 'relative' }}>
-        <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: compact ? 185 : 215, display: 'block' }}>
+      <div
+        style={{
+          position: 'relative',
+          background: 'linear-gradient(180deg, #fafcff 0%, #ffffff 100%)',
+          border: '1px solid #eef2f7',
+          borderRadius: 10,
+          padding: '10px 8px 4px',
+        }}
+      >
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          style={{ width: '100%', height: compact ? 190 : 225, display: 'block' }}
+        >
           <defs>
             {SERIES_META.filter((s) => s.fill).map((s) => (
               <linearGradient key={s.key} id={`fu-grad-${s.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -217,13 +268,19 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
             ))}
           </defs>
 
-          {ticks.map((t) => {
-            const y = baseY - t * spanH;
-            const val = Math.round(t * maxVal);
+          {ticks.map((val) => {
+            const y = yOf(val);
             return (
-              <g key={t}>
-                <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#f1f5f9" strokeDasharray="4 4" />
-                <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#94a3b8">
+              <g key={val}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={W - padR}
+                  y2={y}
+                  stroke={val === 0 ? '#e2e8f0' : '#f1f5f9'}
+                  strokeDasharray={val === 0 ? undefined : '4 4'}
+                />
+                <text x={padL - 10} y={y + 4} textAnchor="end" fontSize="11.5" fill="#94a3b8" fontWeight="500">
                   {val}
                 </text>
               </g>
@@ -232,7 +289,7 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
 
           {activeSeries.map((s) => {
             const pts = timeline.map((r, i) => ({ x: xOf(i), y: yOf(r[s.key] || 0) }));
-            const dLine = smoothPath(pts);
+            const dLine = smoothPath(pts, baseY);
             const dArea = pts.length
               ? `${dLine} L${pts[pts.length - 1].x.toFixed(1)},${baseY} L${pts[0].x.toFixed(1)},${baseY} Z`
               : '';
@@ -244,9 +301,10 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
                     d={dLine}
                     fill="none"
                     stroke={s.color}
-                    strokeWidth={s.key === 'total' ? '2.6' : '2.1'}
-                    strokeDasharray={s.dashed ? '5 4' : undefined}
+                    strokeWidth={s.key === 'total' ? '2.5' : '2'}
+                    strokeDasharray={s.dashed ? '6 4' : undefined}
                     strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
                   />
                 )}
               </g>
@@ -260,6 +318,7 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
               x2={xOf(hovIdx)}
               y2={baseY}
               stroke="#94a3b8"
+              strokeWidth="1.2"
               strokeDasharray="3 3"
             />
           )}
@@ -277,7 +336,7 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
                     x={x}
                     y={baseY + 18}
                     textAnchor="middle"
-                    fontSize="11"
+                    fontSize="11.5"
                     fontWeight={isToday ? '700' : '500'}
                     fill={isToday ? '#1d4ed8' : '#64748b'}
                   >
@@ -291,16 +350,16 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
                       key={s.key}
                       cx={x}
                       cy={yOf(r[s.key] || 0)}
-                      r="4"
+                      r="4.2"
                       fill="#fff"
                       stroke={s.color}
-                      strokeWidth="2.2"
+                      strokeWidth="2.3"
                     />
                   ))}
                 <rect
                   x={x - sliceW / 2}
                   y={padT}
-                  width={Math.max(18, sliceW)}
+                  width={Math.max(20, sliceW)}
                   height={baseY - padT + 22}
                   fill="transparent"
                   style={{ cursor: 'crosshair' }}
@@ -314,20 +373,24 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
 
         {hov && (
           <div
-            className="card shadow-sm border p-2"
+            className="card shadow border p-2"
             style={{
               position: 'absolute',
-              top: 8,
-              right: 12,
+              top: 10,
+              right: 14,
               zIndex: 20,
-              minWidth: 195,
-              background: 'rgba(255,255,255,0.97)',
+              minWidth: 205,
+              borderRadius: 10,
+              background: 'rgba(255,255,255,0.98)',
               pointerEvents: 'none',
-              fontSize: 11.5,
+              fontSize: 12,
             }}
           >
-            <div className="fw-bold text-dark mb-1 border-bottom pb-1">
-              {hov.day} {hov.day === today ? '· Today' : hov.day < today ? '· Overdue' : '· Upcoming'}
+            <div className="fw-bold text-dark mb-1 border-bottom pb-1 d-flex justify-content-between gap-2">
+              <span>{hov.day}</span>
+              <span className={hov.day === today ? 'text-primary' : hov.day < today ? 'text-danger' : 'text-success'}>
+                {hov.day === today ? 'Today' : hov.day < today ? 'Overdue' : 'Upcoming'}
+              </span>
             </div>
             <div className="d-flex justify-content-between"><span>Total Follow-ups</span><b>{hov.total}</b></div>
             <div className="d-flex justify-content-between text-danger"><span>Overdue</span><b>{hov.overdue}</b></div>
@@ -341,13 +404,14 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
         )}
       </div>
 
-      <div className="text-center text-muted fs-12 pt-2 border-top mt-1">
-        Total: <b>{totals.total}</b> Follow-ups · <span className="text-danger"><b>{totals.overdue}</b> Overdue</span> ·{' '}
-        <span className="text-success"><b>{totals.upcoming}</b> Today/Upcoming</span> ·{' '}
-        <span style={{ color: '#b91c1c' }}><b>{totals.veryHot}</b> Very Hot</span> ·{' '}
-        <span style={{ color: '#ea580c' }}><b>{totals.hot}</b> Hot</span> ·{' '}
-        <span style={{ color: '#d97706' }}><b>{totals.warm}</b> Warm</span> ·{' '}
-        <span style={{ color: '#0284c7' }}><b>{totals.cold}</b> Cold</span>
+      <div className="d-flex align-items-center justify-content-center flex-wrap pt-2 mt-2" style={{ gap: 8, fontSize: 12 }}>
+        <span className="badge badge-soft-secondary px-2 py-1">Total: <b>{totals.total}</b></span>
+        <span className="badge badge-soft-danger px-2 py-1">Overdue: <b>{totals.overdue}</b></span>
+        <span className="badge badge-soft-success px-2 py-1">Today/Upcoming: <b>{totals.upcoming}</b></span>
+        <span className="badge px-2 py-1" style={{ background: '#fee2e2', color: '#b91c1c' }}>Very Hot: <b>{totals.veryHot}</b></span>
+        <span className="badge px-2 py-1" style={{ background: '#ffedd5', color: '#ea580c' }}>Hot: <b>{totals.hot}</b></span>
+        <span className="badge px-2 py-1" style={{ background: '#fef3c7', color: '#d97706' }}>Warm: <b>{totals.warm}</b></span>
+        <span className="badge px-2 py-1" style={{ background: '#e0f2fe', color: '#0284c7' }}>Cold: <b>{totals.cold}</b></span>
       </div>
     </div>
   );
