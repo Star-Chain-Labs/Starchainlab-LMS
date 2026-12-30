@@ -150,9 +150,9 @@ export function Modal({ title, onClose, wide, children }) {
   return typeof document !== "undefined" ? createPortal(el, document.body) : el;
 }
 export const Empty = ({ t, children }) => (
-  <div className="text-center text-muted p-4">
-    <i className="ti ti-box fs-24 d-block mb-2" />
-    <p className="mb-2">{t}</p>
+  <div className="text-center text-muted" style={{ padding: "36px 24px" }}>
+    <i className="ti ti-box fs-24 d-block" style={{ marginBottom: 10 }} />
+    <p className="mb-2" style={{ marginBottom: 8 }}>{t}</p>
     {children}
   </div>
 );
