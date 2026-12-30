@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { day, followDay, isOpen } from '../lib/store';
 
 const SERIES_META = [
@@ -46,7 +46,23 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
   const [hovIdx, setHovIdx] = useState(null);
   const [hidden, setHidden] = useState(() => new Set());
   const [range, setRange] = useState('all');
+  const [boxW, setBoxW] = useState(760);
+  const boxRef = useRef(null);
   const today = day();
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w > 120) setBoxW(w);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const openFollowLeads = useMemo(
     () => (leads || []).filter((l) => isOpen(l) && followDay(l.follow)),
@@ -127,10 +143,11 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
   );
   const { niceMax, ticks } = useMemo(() => niceTicks(rawMax), [rawMax]);
 
-  const W = 960;
-  const H = compact ? 195 : 230;
-  const padL = 38;
-  const padR = 24;
+  const W = Math.max(280, boxW);
+  const isMob = W < 480;
+  const H = compact ? (isMob ? 175 : 195) : (isMob ? 195 : 230);
+  const padL = isMob ? 30 : 38;
+  const padR = isMob ? 14 : 20;
   const padT = 16;
   const baseY = H - 30;
   const spanH = baseY - padT;
@@ -151,7 +168,8 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
   };
 
   const hov = hovIdx != null ? timeline[hovIdx] : null;
-  const labelStep = timeline.length > 12 ? Math.ceil(timeline.length / 8) : timeline.length > 7 ? 2 : 1;
+  const maxLabels = isMob ? 4 : W < 760 ? 6 : 9;
+  const labelStep = timeline.length > maxLabels ? Math.ceil(timeline.length / maxLabels) : 1;
 
   if (!timeline.length) {
     return (
@@ -246,18 +264,19 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
       </div>
 
       <div
+        ref={boxRef}
         style={{
           position: 'relative',
           background: 'linear-gradient(180deg, #fafcff 0%, #ffffff 100%)',
           border: '1px solid #eef2f7',
           borderRadius: 10,
           padding: '10px 8px 4px',
+          overflow: 'hidden',
         }}
       >
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          preserveAspectRatio="none"
-          style={{ width: '100%', height: compact ? 190 : 225, display: 'block' }}
+          style={{ width: '100%', height: H, display: 'block' }}
         >
           <defs>
             {SERIES_META.filter((s) => s.fill).map((s) => (
@@ -335,8 +354,8 @@ export default function FollowUpTimelineChart({ leads = [], compact = false }) {
                   <text
                     x={x}
                     y={baseY + 18}
-                    textAnchor="middle"
-                    fontSize="11.5"
+                    textAnchor={i === 0 ? 'start' : i === timeline.length - 1 ? 'end' : 'middle'}
+                    fontSize={isMob ? '10.5' : '11.5'}
                     fontWeight={isToday ? '700' : '500'}
                     fill={isToday ? '#1d4ed8' : '#64748b'}
                   >
