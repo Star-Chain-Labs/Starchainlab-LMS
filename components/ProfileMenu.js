@@ -1,14 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { isSoundOn, setSoundOn } from "../lib/sound";
+import { isTourEnabled, setTourEnabled } from "../lib/dash-tour";
 import { Avatar } from "./ui";
 import { preloadPage } from "../lib/preload";
 export default function ProfileMenu({ crm, go, onLogout, useApi, onStartTour }) {
   const [o, setO] = useState(false),
     [snd, setSnd] = useState(true),
+    [tourOn, setTourOn] = useState(true),
     wrap = useRef(null);
   useEffect(() => {
     setSnd(isSoundOn());
+    setTourOn(isTourEnabled());
   }, []);
   useEffect(() => {
     if (!o) return;
@@ -99,17 +102,38 @@ export default function ProfileMenu({ crm, go, onLogout, useApi, onStartTour }) 
               </button>
             )}
             {onStartTour && (
-              <button
-                type="button"
-                className="crm-profile-item"
-                onClick={() => {
-                  setO(false);
-                  onStartTour();
-                }}
-              >
-                <i className="ti ti-help" />
-                <span>Tour</span>
-              </button>
+              <div className="d-flex align-items-center justify-content-between gap-1">
+                <button
+                  type="button"
+                  className="crm-profile-item flex-grow-1"
+                  onClick={() => {
+                    const next = !tourOn;
+                    setTourOn(next);
+                    setTourEnabled(next);
+                    if (next) {
+                      setO(false);
+                      onStartTour();
+                    }
+                  }}
+                >
+                  <i className={"ti ti-" + (tourOn ? "help" : "help-off")} />
+                  <span>Tour: {tourOn ? "On" : "Off"}</span>
+                </button>
+                {tourOn && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-light py-0 px-2 me-1"
+                    style={{ fontSize: 11 }}
+                    title="Replay tour on this page"
+                    onClick={() => {
+                      setO(false);
+                      onStartTour();
+                    }}
+                  >
+                    Replay
+                  </button>
+                )}
+              </div>
             )}
             <button
               type="button"
