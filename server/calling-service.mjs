@@ -35,7 +35,7 @@ const REC_DIR = path.resolve(env('CALLING_RECORDINGS_DIR') || './data/calling-re
 const TMP_DIR = path.join(REC_DIR, 'tmp');
 const COUNTRY_CODE = env('WHATSAPP_DEFAULT_COUNTRY_CODE') || '91';
 const RATE_LIMIT_PER_MIN = Math.max(1, Number(env('CALLING_RATE_LIMIT_PER_MIN') || 5));
-const SAME_NUM_COOLDOWN_MS = Math.max(5000, Number(env('CALLING_SAME_NUMBER_COOLDOWN_MS') || 60000));
+const SAME_NUM_COOLDOWN_MS = Math.max(5000, Number(env('CALLING_SAME_NUMBER_COOLDOWN_MS') || 15000));
 const MAX_CALL_MS = Math.max(30000, Number(env('CALLING_MAX_DURATION_MS') || 1800000)); // 30 min max
 const CONSENT_ENABLED = env('CALLING_CONSENT_ENABLED').toLowerCase() !== 'false';
 const CONSENT_TEXT = env('CALLING_CONSENT_TEXT') || 'This call may be recorded for quality purposes.';
@@ -43,13 +43,19 @@ const CONSENT_TEXT = env('CALLING_CONSENT_TEXT') || 'This call may be recorded f
 fs.mkdirSync(AUTH_DIR, { recursive: true });
 fs.mkdirSync(TMP_DIR, { recursive: true });
 
+// Async log: sync file write (khaas kar OneDrive folder me) audio loop ko rokta hai
+let logStream = null;
 const log = (msg, extra) => {
   const ts = new Date().toISOString();
   const line = extra !== undefined ? `[calling ${ts}] ${msg} ${typeof extra === 'string' ? extra : JSON.stringify(extra)}` : `[calling ${ts}] ${msg}`;
   console.log(line);
   try {
-    fs.mkdirSync(REC_DIR, { recursive: true });
-    fs.appendFileSync(path.join(REC_DIR, 'call-debug.log'), line + '\n');
+    if (!logStream) {
+      fs.mkdirSync(REC_DIR, { recursive: true });
+      logStream = fs.createWriteStream(path.join(REC_DIR, 'call-debug.log'), { flags: 'a' });
+      logStream.on('error', () => { logStream = null; });
+    }
+    logStream.write(line + '\n');
   } catch {}
 };
 
@@ -65,8 +71,37 @@ const toBareJid = jid => {
 // Dynamic imports of baileys-caller internals (bypasses package.json exports restriction cleanly)
 const bcDist = f => pathToFileURL(path.resolve('node_modules/baileys-caller/dist', f)).href;
 let bcModules = null;
+// WhatsApp engine me group invite hai par library ne expose nahi kiya; test flag on ho to method jodo
+const GROUP_INVITE = env('CALLING_GROUP_INVITE') === '1';
+function patchGroupInvite() {
+  const file = path.resolve('node_modules/baileys-caller/dist/wasm-engine.mjs');
+  const src = fs.readFileSync(file, 'utf8');
+  if (src.includes('inviteToCall = ')) return;
+  const marker = 'setMute = (muted) => {';
+  if (!src.includes(marker)) throw new Error('baileys-caller version badal gaya, group invite patch nahi laga');
+  fs.writeFileSync(file, src.replace(marker, `inviteToCall = (pnJid, lidJid, devices) => {
+        this.#ensureInitialized();
+        if (typeof this.#instance.inviteToCall !== 'function') throw new Error('inviteToCall not available in engine');
+        const list = this.#makeStringList(devices);
+        try { return this.#instance.inviteToCall(pnJid, lidJid, list); } finally { list?.delete?.(); }
+    };
+    ${marker}`));
+}
+async function inviteToActiveCall(s, phone) {
+  const pnJid = `${COUNTRY_CODE}${last10(phone)}@s.whatsapp.net`;
+  const lid = await s.signaling.resolveLid(pnJid);
+  if (!lid) throw new Error('Senior ka WhatsApp LID nahi mila');
+  const found = await s.signaling.discoverPeerDevices(lid);
+  const devices = found.length ? found : [toBareJid(lid)];
+  await s.signaling.ensureSessionsForPeers(devices);
+  const rc = s.engine.inviteToCall(pnJid, lid, devices);
+  log(`[${s.userId}] GROUP_INVITE sent to ${maskPhone(phone)} rc=${rc}`);
+  if (typeof rc === 'number' && rc !== 0) throw new Error(`invite rejected rc=${rc}`);
+}
+
 async function loadBaileysCaller() {
   if (bcModules) return bcModules;
+  if (GROUP_INVITE) try { patchGroupInvite(); } catch (e) { log(`Group invite patch failed: ${e.message}`); }
   const [{ WasmEngine }, { RelayRtcTransport }, { SignalingBridge }, { CallState }, baileys] = await Promise.all([
     import(bcDist('wasm-engine.mjs')),
     import(bcDist('relay-transport.mjs')),
@@ -670,7 +705,7 @@ async function loadVoicePlaybookAndCatalog(leadId = '', currentSession = null) {
     const pb = pbRow?.value ? (typeof pbRow.value === 'string' ? JSON.parse(pbRow.value) : pbRow.value) : null;
     const cat = catRow?.value ? (typeof catRow.value === 'string' ? JSON.parse(catRow.value) : catRow.value) : null;
     const recentChats = (msgs || []).reverse().map(m => ({ dir: m.dir, text: String(m.text || '').slice(0, 200) })).filter(m => m.text);
-    const hasLegB = [...userSessions.values()].some(
+    const hasLegB = GROUP_INVITE || [...userSessions.values()].some(
       u => u !== currentSession && u.sessionState === 'connected' && !u.activeCall && u.engine && u.signaling
     );
     const escalation = {
@@ -719,9 +754,10 @@ function attachDirectVoiceService(s, callCtx, lead) {
         escalation,
         admin_brief_text: callCtx.adminBriefText || '',
       }));
-      for (const raw of callCtx.pendingVoiceMsgs) voiceWs.send(raw);
+      const queued = callCtx.pendingVoiceMsgs;
+      for (const raw of queued) voiceWs.send(raw);
       callCtx.pendingVoiceMsgs = [];
-      if (callCtx.status === 'connected') {
+      if (callCtx.status === 'connected' && !queued.some(r => r.includes('"call_state"'))) {
         voiceWs.send(JSON.stringify({ type: 'call_state', state: 'connected' }));
       }
     } catch {}
@@ -902,6 +938,17 @@ function attachDirectVoiceService(s, callCtx, lead) {
 
             if (!isDialTransfer) return;
 
+            // Same call me senior ko add karo (WhatsApp group call); fail ho to neeche wala tareeka
+            if (GROUP_INVITE && !callCtx.ended) {
+              for (const target of [...new Set([escNum, backupNum])].filter(n => n && n !== last10(callCtx.phone))) {
+                try {
+                  await inviteToActiveCall(s, target);
+                  callCtx.sendVoiceJson({ type: 'transfer_result', status: 'invited', escalationNumber: target });
+                  return;
+                } catch (e) { log(`[ai-voice ${callCtx.callId}] GROUP_INVITE failed: ${e.message}`); }
+              }
+            }
+
             // Try placing Leg B call via another connected WhatsApp session (primary -> backup)
             const legBSession = [...userSessions.values()].find(
               u => u !== s && u.sessionState === 'connected' && !u.activeCall && u.engine && u.signaling
@@ -918,12 +965,12 @@ function attachDirectVoiceService(s, callCtx, lead) {
                   if (act.status === 'connected') {
                     try {
                       const sarvamKey = env('SARVAM_API_KEY');
-                      const briefSpeech = `नमस्ते! लाइन पर क्लाइंट ${lead?.name || 'कस्टमर'} हैं। मैं कॉल मर्ज कर रहा हूँ।`;
+                      const briefSpeech = `नमस्ते! लाइन पर क्लाइंट ${lead?.name || 'कस्टमर'} हैं। मैं कॉल मर्ज कर रही हूँ।`;
                       if (sarvamKey) {
                         const r = await fetch('https://api.sarvam.ai/text-to-speech', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json', 'api-subscription-key': sarvamKey },
-                          body: JSON.stringify({ inputs: [briefSpeech], target_language_code: 'hi-IN', speaker: 'abhilash', model: 'bulbul:v2' }),
+                          body: JSON.stringify({ inputs: [briefSpeech], target_language_code: 'hi-IN', speaker: env('SARVAM_TTS_SPEAKER') || 'priya', model: env('SARVAM_TTS_MODEL') || 'bulbul:v3' }),
                         });
                         if (r.ok) {
                           const j = await r.json();
@@ -940,6 +987,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
                         }
                       }
                     } catch {}
+                    flushUplinkQueue(s);
                     callCtx.bridgedTo = legBSession;
                     legBSession.activeCall.bridgedTo = s;
                     log(`[ai-voice ${callCtx.callId}] BRIDGED Leg A (${maskPhone(callCtx.phone)}) <-> Leg B (${maskPhone(targetPhone)})`);
@@ -1004,6 +1052,7 @@ function attachDirectVoiceService(s, callCtx, lead) {
 
   voiceWs.on('error', (err) => {
     log(`[${s.userId}] Direct voice WS error (${callCtx.callId}): ${err.message}`);
+    if (err.code === 'ECONNREFUSED') log('AI CHUP RAHEGA: voice service band hai. Chalayein: python server/voice_service.py');
   });
 }
 
@@ -1037,6 +1086,8 @@ function finalizeActiveCall(s, reason = 'ended') {
   callIdToUser.delete(ctx.callId);
   s.activeCall = null;
   log(`[${s.userId}] Call ended (${ctx.callId}): ${reason}`);
+  // Merge wali call: ek taraf kate to doosri bhi band karo
+  if (ctx.bridgedTo?.activeCall?.bridgedTo === s) finalizeActiveCall(ctx.bridgedTo, 'bridge_partner_ended');
 
   const wsSet = callWsClients.get(ctx.callId);
   if (wsSet) {
@@ -1711,6 +1762,8 @@ process.on('uncaughtException', err => {
     return;
   }
   log('Uncaught exception in calling-service:', err?.message || err);
+  // Purani call ka band ho chuka relay connection: isme chalu call mat kaato
+  if (/RTCPeerConnection|signalingState is 'closed'/.test(String(err?.message))) return;
   for (const s of userSessions.values()) {
     if (s.activeCall) finalizeActiveCall(s, 'process_error');
   }

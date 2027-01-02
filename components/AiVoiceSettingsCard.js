@@ -26,9 +26,9 @@ export default function AiVoiceSettingsCard({ crm }) {
         body: cfg,
       });
       if (r?.config) setCfg(r.config);
-      toast("AI Voice & Escalation settings saved", "ok");
+      toast.success("AI Voice & Escalation settings saved");
     } catch (err) {
-      toast(err.message || "Failed to save AI Voice settings", "err");
+      toast.error(err?.msg || err?.message || "Failed to save AI Voice settings");
     } finally {
       setSaving(false);
     }

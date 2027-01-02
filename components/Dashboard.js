@@ -38,7 +38,7 @@ import DashboardCharts from "./DashboardCharts";
 import { getStatMeta, DashboardGraphCard } from "./DashboardWidget";
 import FocusModal from "./FocusModal";
 import { LeadForm } from "./Leads";
-import { FollowModal, EstimateModal, SarvamCallModal } from "./Modals";
+import { FollowModal, EstimateModal } from "./Modals";
 
 const sum = (a) => a.reduce((s, l) => s + (+l.value || 0), 0);
 const COLOR_HEX = {
@@ -923,11 +923,6 @@ export default function Dashboard({ crm, openLead, go }) {
           <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("est")} title="Create Estimate" aria-label="Create Estimate">
             <i className="ti ti-file-report" />
           </button>
-          {USE_API && (
-            <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("ai")} title="Sarvam AI Calling Assistant" aria-label="Sarvam AI Calling Assistant">
-              <i className="ti ti-sparkles text-primary" />
-            </button>
-          )}
           {canUndo && (
             <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={handleUndo} title="Undo Layout (Ctrl+Z)" aria-label="Undo Layout">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1262,7 +1257,6 @@ export default function Dashboard({ crm, openLead, go }) {
       {qa === "lead" && <LeadForm crm={crm} onClose={() => setQa(null)} />}
       {qa === "follow" && <FollowModal leads={leads} crm={crm} onClose={() => setQa(null)} />}
       {qa === "est" && <EstimateModal leads={leads} crm={crm} onClose={() => setQa(null)} />}
-      {qa === "ai" && <SarvamCallModal leads={leads} crm={crm} onClose={() => setQa(null)} />}
     </>
   );
 }

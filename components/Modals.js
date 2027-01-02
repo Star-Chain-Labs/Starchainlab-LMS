@@ -531,440 +531,16 @@ export function LeadImportModal({ crm, onClose }) {
     </Modal>
   );
 }
-export function SarvamCallModal({
-  leads,
-  crm,
-  onClose,
-  initialTab = "script",
-}) {
-  const [tab, setTab] = useState(initialTab);
-  const [lid, setLid] = useState(leads[0]?.id || ""),
-    [goal, setGoal] = useState("Follow-up Call"),
-    [lang, setLang] = useState("Hinglish"),
-    [res, setRes] = useState(null),
-    [bz, setBz] = useState(false),
-    [e, setE] = useState("");
-  const [speaker, setSpeaker] = useState("priya"),
-    [vLang, setVLang] = useState("hi-IN"),
-    [topic, setTopic] = useState(""),
-    [turns, setTurns] = useState([]),
-    [msg, setMsg] = useState(""),
-    [rec, setRec] = useState(false),
-    [saving, setSaving] = useState(false);
-  const mrRef = useRef(null),
-    chunksRef = useRef([]),
-    audioRef = useRef(null);
-  const cur = leads.find((l) => l.id === lid);
-  const playAudio = (b64) => {
-    if (!b64) return;
-    try {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-      const a = new Audio(`data:audio/wav;base64,${b64}`);
-      audioRef.current = a;
-      a.play().catch(() => {});
-    } catch {}
-  };
-  const gen = async () => {
-    if (!lid) {
-      toast.error("Select a lead");
-      return setE("Select a lead");
-    }
-    setBz(true);
-    setE("");
-    setRes(null);
-    try {
-      const r = await crm.api("/ai/call-script", {
-        method: "POST",
-        body: { leadId: lid, goal, language: lang },
-      });
-      setRes(r);
-      toast.success("AI calling script ready");
-    } catch (x) {
-      const m = x.msg || "Failed to generate script";
-      setE(m);
-      toast.error(m);
-    }
-    setBz(false);
-  };
-  const startLive = async () => {
-    setBz(true);
-    setE("");
-    setTurns([]);
-    try {
-      const r = await crm.api("/ai/voice-agent", {
-        method: "POST",
-        body: {
-          leadId: lid,
-          goal,
-          topic,
-          languageCode: vLang,
-          speaker,
-          action: "start",
-          history: [],
-        },
-      });
-      setTurns([
-        { role: "assistant", content: r.replyText, audio: r.audioBase64 },
-      ]);
-      playAudio(r.audioBase64);
-    } catch (x) {
-      const m = x.msg || "Failed to start live voice agent";
-      setE(m);
-      toast.error(m);
-    }
-    setBz(false);
-  };
-  const sendTurn = async ({ text: tx, blob } = {}) => {
-    const clean = String(tx || "").trim();
-    if (!clean && !blob) return;
-    setBz(true);
-    setE("");
-    const hist = turns.map((t) => ({ role: t.role, content: t.content }));
-    try {
-      let r;
-      if (blob) {
-        const fd = new FormData();
-        fd.append("audio", blob, "voice.webm");
-        fd.append("leadId", lid);
-        fd.append("goal", goal);
-        fd.append("topic", topic);
-        fd.append("languageCode", vLang);
-        fd.append("speaker", speaker);
-        fd.append("history", JSON.stringify(hist));
-        const resp = await fetch("/api/ai/voice-agent", {
-          method: "POST",
-          credentials: "same-origin",
-          body: fd,
-        });
-        r = await resp.json().catch(() => ({}));
-        if (!resp.ok) throw { msg: r.error || `Failed (${resp.status})` };
-      } else {
-        r = await crm.api("/ai/voice-agent", {
-          method: "POST",
-          body: {
-            leadId: lid,
-            goal,
-            topic,
-            languageCode: vLang,
-            speaker,
-            text: clean,
-            history: hist,
-          },
-        });
-      }
-      setTurns((p) => [
-        ...p,
-        { role: "user", content: r.userText || clean },
-        { role: "assistant", content: r.replyText, audio: r.audioBase64 },
-      ]);
-      setMsg("");
-      playAudio(r.audioBase64);
-    } catch (x) {
-      const m = x.msg || "Voice agent turn failed";
-      setE(m);
-      toast.error(m);
-    }
-    setBz(false);
-  };
-  const toggleMic = async () => {
-    if (rec) {
-      mrRef.current?.stop();
-      setRec(false);
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      chunksRef.current = [];
-      mr.ondataavailable = (ev) => {
-        if (ev.data?.size) chunksRef.current.push(ev.data);
-      };
-      mr.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, {
-          type: mr.mimeType || "audio/webm",
-        });
-        if (blob.size > 0) sendTurn({ blob });
-      };
-      mrRef.current = mr;
-      mr.start();
-      setRec(true);
-    } catch {
-      const m = "Microphone permission denied or unavailable";
-      setE(m);
-      toast.error(m);
-    }
-  };
-  const saveToLead = async () => {
-    if (!lid || !turns.length) return;
-    setSaving(true);
-    const log = turns
-      .map(
-        (t) =>
-          `${t.role === "assistant" ? "AI Agent" : "Client"}: ${t.content}`,
-      )
-      .join("\n");
-    try {
-      await crm.logAct?.(lid, "call", `Live AI Voice Call (${goal}):\n${log}`);
-      toast.success("Live voice call saved to lead");
-      onClose();
-    } catch (x) {
-      toast.error(x.msg || "Failed to save call log");
-    }
-    setSaving(false);
-  };
-  return (
-    <Modal
-      title="Sarvam AI — Calling & Live Voice Agent"
-      onClose={() => {
-        if (bz || rec) return;
-        audioRef.current?.pause();
-        onClose();
-      }}
-    >
-      <div className="btn-group btn-group-sm mb-3 w-100">
-        <button
-          type="button"
-          className={`btn ${tab === "script" ? "btn-primary" : "btn-outline-light"}`}
-          onClick={() => setTab("script")}
-        >
-          <i className="ti ti-file-text me-1" />
-          Call Script
-        </button>
-        <button
-          type="button"
-          className={`btn ${tab === "voice" ? "btn-primary" : "btn-outline-light"}`}
-          onClick={() => setTab("voice")}
-        >
-          <i className="ti ti-microphone me-1" />
-          Live Voice Agent
-        </button>
-      </div>
-      <div className="row g-2 mb-3">
-        <div className="col-sm-5">
-          <Field l="Lead">
-            <DynamicSelect
-              searchable
-              ariaLabel="Select Lead"
-              value={lid}
-              onChange={setLid}
-              options={[{ value: "", label: "Select…" }, ...leads.map((l) => ({ value: l.id, label: `${l.name} (${l.stage})` }))]}
-            />
-          </Field>
-        </div>
-        <div className="col-sm-4">
-          <Field l="Call Goal">
-            <DynamicSelect
-              ariaLabel="Call Goal"
-              value={goal}
-              onChange={setGoal}
-              options={[
-                "Follow-up Call",
-                "Demo Pitch",
-                "Payment Reminder",
-                "Closing Call",
-              ]}
-            />
-          </Field>
-        </div>
-        {tab === "script" ? (
-          <div className="col-sm-3">
-            <Field l="Language">
-              <DynamicSelect
-                ariaLabel="Language"
-                value={lang}
-                onChange={setLang}
-                options={["Hinglish", "Hindi", "English"]}
-              />
-            </Field>
-          </div>
-        ) : (
-          <div className="col-sm-3">
-            <Field l="Voice">
-              <DynamicSelect
-                ariaLabel="Voice"
-                value={speaker}
-                onChange={setSpeaker}
-                options={["priya", "shubh", "ritu", "aditya", "kavya", "rahul"].map(
-                  (s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }),
-                )}
-              />
-            </Field>
-          </div>
-        )}
-      </div>
-      {tab === "voice" && (
-        <div className="row g-2 mb-3">
-          <div className="col-sm-4">
-            <Field l="Spoken Language">
-              <DynamicSelect
-                ariaLabel="Spoken Language"
-                value={vLang}
-                onChange={setVLang}
-                options={[
-                  { value: "hi-IN", label: "Hindi / Hinglish" },
-                  { value: "en-IN", label: "Indian English" },
-                ]}
-              />
-            </Field>
-          </div>
-          <div className="col-sm-8">
-            <Field l="What should AI talk about? (optional)">
-              <input
-                className="form-control"
-                placeholder="Auto uses Lead stage & history, or type exact topic…"
-                value={topic}
-                onChange={(x) => setTopic(x.target.value)}
-              />
-            </Field>
-          </div>
-          <div className="col-12 d-flex align-items-center gap-2">
-            <button
-              type="button"
-              data-sound="none"
-              className="btn btn-primary"
-              disabled={bz || rec}
-              onClick={startLive}
-            >
-              <i className="ti ti-phone-call me-1" />
-              {turns.length ? "Restart Call" : "Start Live AI Call"}
-            </button>
-            {turns.length > 0 && lid && (
-              <button
-                type="button"
-                data-sound="none"
-                className="btn btn-outline-light"
-                disabled={saving || bz}
-                onClick={saveToLead}
-              >
-                <i className="ti ti-check me-1" />
-                {saving ? "Saving…" : "Save to Lead"}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      {e && <p className="text-danger fw-medium mb-2">{e}</p>}
-      {tab === "script" ? (
-        <>
-          <div className="d-flex gap-2 mb-3">
-            <button
-              type="button"
-              data-sound="none"
-              className="btn btn-primary"
-              disabled={bz}
-              onClick={gen}
-            >
-              <i className="ti ti-sparkles me-1" />
-              {bz ? "Generating…" : "Generate Call Script"}
-            </button>
-            {cur && (
-              <a
-                href={`tel:+91${String(cur.phone || "")
-                  .replace(/\D/g, "")
-                  .slice(-10)}`}
-                onClick={() => crm.startCall?.(cur)}
-                className="btn btn-success"
-              >
-                <i className="ti ti-phone-call me-1" />
-                Call {cur.name}
-              </a>
-            )}
-          </div>
-          {res && (
-            <div
-              className="p-3 rounded border bg-light"
-              style={{ whiteSpace: "pre-wrap", fontSize: 13 }}
-            >
-              <small className="text-muted d-block mb-1">
-                Model: {res.model}
-              </small>
-              {res.script}
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <div
-            className="p-2 rounded border bg-light mb-3"
-            style={{ maxHeight: 240, minHeight: 120, overflowY: "auto" }}
-          >
-            {!turns.length ? (
-              <p className="text-muted text-center my-4 fs-13">
-                Click <b>Start Live AI Call</b> to begin a real-time Sarvam
-                Voice conversation (Saaras STT + Sarvam-105B + Bulbul TTS).
-              </p>
-            ) : (
-              turns.map((t, i) => (
-                <div
-                  key={i}
-                  className={`mb-2 d-flex ${t.role === "user" ? "justify-content-end" : "justify-content-start"}`}
-                >
-                  <div
-                    className={`p-2 rounded ${t.role === "user" ? "bg-primary text-white" : "bg-white border"}`}
-                    style={{ maxWidth: "85%", fontSize: 13 }}
-                  >
-                    <div className="d-flex align-items-center justify-content-between gap-2 mb-1">
-                      <small style={{ opacity: 0.75, fontWeight: 600 }}>
-                        {t.role === "user" ? "Client / You" : "Sarvam AI Agent"}
-                      </small>
-                      {t.audio && (
-                        <button
-                          type="button"
-                          className="btn btn-sm py-0 px-1 btn-outline-light"
-                          onClick={() => playAudio(t.audio)}
-                          title="Replay voice"
-                        >
-                          <i className="ti ti-volume" />
-                        </button>
-                      )}
-                    </div>
-                    <div>{t.content}</div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-          <div className="d-flex gap-2">
-            <button
-              type="button"
-              data-sound="none"
-              className={`btn ${rec ? "btn-danger" : "btn-success"}`}
-              disabled={bz}
-              onClick={toggleMic}
-            >
-              <i
-                className={`ti ${rec ? "ti-player-stop" : "ti-microphone"} me-1`}
-              />
-              {rec ? "Stop & Send" : bz ? "Thinking…" : "Speak"}
-            </button>
-            <input
-              className="form-control"
-              placeholder="Or type client reply…"
-              value={msg}
-              onChange={(x) => setMsg(x.target.value)}
-              onKeyDown={(x) => {
-                if (x.key === "Enter" && !bz && !rec) sendTurn({ text: msg });
-              }}
-            />
-            <button
-              type="button"
-              data-sound="none"
-              className="btn btn-primary"
-              disabled={bz || rec || !msg.trim()}
-              onClick={() => sendTurn({ text: msg })}
-            >
-              Send
-            </button>
-          </div>
-        </>
-      )}
-    </Modal>
-  );
-}
+const WA_CALL_ERRORS = {
+  worker_offline: "Calling service band hai",
+  whatsapp_session_disconnected: "WhatsApp Calling connect nahi hai (QR scan karein)",
+  worker_busy_on_another_call: "Ek call pehle se chal rahi hai",
+  outside_calling_hours: "AI calling hours ke bahar hai",
+  daily_lead_cap: "Is lead ki aaj ki call limit poori ho gayi",
+  daily_global_cap: "Aaj ki total AI call limit poori ho gayi",
+  opted_out: "Is lead ne call ke liye mana kiya hai",
+  kill_switch_active: "AI calling settings me band hai",
+};
 export function AutoCallModal({ leads, crm, onClose }) {
   const salesList = (crm.numbers || [])
     .filter((n) => last10(n.display).length === 10)
@@ -975,7 +551,8 @@ export function AutoCallModal({ leads, crm, onClose }) {
     }));
   const [idx, setIdx] = useState(0),
     [running, setRunning] = useState(false),
-    [mode, setMode] = useState("exotel");
+    [mode, setMode] = useState("wa_ai"),
+    [waCall, setWaCall] = useState("");
   const [selNums, setSelNums] = useState(() => salesList.map((s) => s.phone));
   const [useOther, setUseOther] = useState(false),
     [otherPhone, setOtherPhone] = useState(() => {
@@ -989,17 +566,7 @@ export function AutoCallModal({ leads, crm, onClose }) {
     [secLeft, setSecLeft] = useState(0),
     [doneMap, setDoneMap] = useState({}),
     [note, setNote] = useState(""),
-    [aiTurns, setAiTurns] = useState([]),
-    [aiTopic, setAiTopic] = useState(""),
-    [vLang, setVLang] = useState("hi-IN"),
-    [speaker, setSpeaker] = useState("priya"),
-    [replyMsg, setReplyMsg] = useState(""),
-    [readyConn, setReadyConn] = useState(false),
-    [rec, setRec] = useState(false),
     [bz, setBz] = useState(false);
-  const audioRef = useRef(null),
-    mrRef = useRef(null),
-    chunksRef = useRef([]);
   const cur = leads[idx] || null,
     total = leads.length,
     finished = idx >= total;
@@ -1016,15 +583,6 @@ export function AutoCallModal({ leads, crm, onClose }) {
     setSelNums((prev) =>
       prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p],
     );
-  const playAudio = (b64) => {
-    if (!b64) return;
-    try {
-      audioRef.current?.pause();
-      const a = new Audio(`data:audio/wav;base64,${b64}`);
-      audioRef.current = a;
-      a.play().catch(() => {});
-    } catch {}
-  };
   const dialLead = (l) => {
     if (!l) return;
     const p = last10(l.phone);
@@ -1063,130 +621,47 @@ export function AutoCallModal({ leads, crm, onClose }) {
     }
     setBz(false);
   };
-  const runAiForLead = async (l) => {
+  const runWaAiForLead = async (l) => {
     if (!l) return;
     setBz(true);
-    setAiTurns([]);
-    setReadyConn(false);
+    setWaCall("");
+    const fail = (reason) => {
+      setRunning(false);
+      toast.error(WA_CALL_ERRORS[reason] || reason || "WhatsApp AI call failed");
+    };
     try {
-      const r = await crm.api("/ai/voice-agent", {
+      const r = await crm.api("/ai-voice/trigger", {
         method: "POST",
-        body: {
-          leadId: l.id,
-          goal:
-            l.stage === "New"
-              ? "Software Requirement Screening"
-              : "Follow-up Call",
-          topic: aiTopic,
-          languageCode: vLang,
-          speaker,
-          action: "start",
-          history: [],
-        },
+        body: { trigger: "auto_queue", phone: last10(l.phone), leadId: l.id },
       });
-      setAiTurns([
-        { role: "assistant", content: r.replyText || "", audio: r.audioBase64 },
-      ]);
-      playAudio(r.audioBase64);
+      if (r?.triggered) setWaCall(r.callId);
+      else fail(r?.reason);
     } catch (e) {
-      toast.error(e.msg || "AI call failed");
+      fail(e.msg);
     }
     setBz(false);
-  };
-  const sendCustomerTurn = async ({ text: tx, blob } = {}) => {
-    if (!cur) return;
-    const clean = String(tx || "").trim();
-    if (!clean && !blob) return;
-    setBz(true);
-    const hist = aiTurns.map((t) => ({ role: t.role, content: t.content }));
-    try {
-      let r;
-      if (blob) {
-        const fd = new FormData();
-        fd.append("audio", blob, "voice.webm");
-        fd.append("leadId", cur.id);
-        fd.append(
-          "goal",
-          cur.stage === "New"
-            ? "New Lead Requirement Discovery"
-            : "Follow-up Call",
-        );
-        fd.append("topic", aiTopic);
-        fd.append("languageCode", vLang);
-        fd.append("speaker", speaker);
-        fd.append("history", JSON.stringify(hist));
-        const resp = await fetch("/api/ai/voice-agent", {
-          method: "POST",
-          credentials: "same-origin",
-          body: fd,
-        });
-        r = await resp.json().catch(() => ({}));
-        if (!resp.ok) throw { msg: r.error || `Failed (${resp.status})` };
-      } else {
-        r = await crm.api("/ai/voice-agent", {
-          method: "POST",
-          body: {
-            leadId: cur.id,
-            goal:
-              cur.stage === "New"
-                ? "New Lead Requirement Discovery"
-                : "Follow-up Call",
-            topic: aiTopic,
-            languageCode: vLang,
-            speaker,
-            text: clean,
-            history: hist,
-          },
-        });
-      }
-      setAiTurns((p) => [
-        ...p,
-        { role: "user", content: r.userText || clean },
-        { role: "assistant", content: r.replyText, audio: r.audioBase64 },
-      ]);
-      if (r.readyToConnect) setReadyConn(true);
-      setReplyMsg("");
-      setSecLeft(delay);
-      playAudio(r.audioBase64);
-    } catch (e) {
-      toast.error(e.msg || "Voice agent reply failed");
-    }
-    setBz(false);
-  };
-  const toggleMic = async () => {
-    if (rec) {
-      mrRef.current?.stop();
-      setRec(false);
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      chunksRef.current = [];
-      mr.ondataavailable = (ev) => {
-        if (ev.data?.size) chunksRef.current.push(ev.data);
-      };
-      mr.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, {
-          type: mr.mimeType || "audio/webm",
-        });
-        if (blob.size > 0) sendCustomerTurn({ blob });
-      };
-      mrRef.current = mr;
-      mr.start();
-      setRec(true);
-    } catch {
-      toast.error("Microphone permission denied or unavailable");
-    }
   };
   const triggerCurrent = (l) => {
     if (!l) return;
-    if (mode === "exotel") runExotelForLead(l);
-    else if (mode === "ai" || mode === "ai_exotel") runAiForLead(l);
+    if (mode === "wa_ai") runWaAiForLead(l);
+    else if (mode === "exotel") runExotelForLead(l);
     else dialLead(l);
     setSecLeft(delay);
   };
+  // WhatsApp AI: call khatam hone tak agla number dial nahi hota
+  useEffect(() => {
+    if (!waCall) return;
+    const iv = setInterval(async () => {
+      try {
+        const st = await crm.api("/calling/session/status");
+        if (st?.activeCall?.callId !== waCall) {
+          setWaCall("");
+          setSecLeft(delay);
+        }
+      } catch {}
+    }, 3000);
+    return () => clearInterval(iv);
+  }, [waCall, delay]);
   const startQueue = () => {
     if (!leads.length) return;
     setRunning(true);
@@ -1195,16 +670,10 @@ export function AutoCallModal({ leads, crm, onClose }) {
   const advance = async (outcome = "Called", skip = false) => {
     if (cur && !skip) {
       setDoneMap((m) => ({ ...m, [cur.id]: outcome }));
-      const conv = aiTurns
-        .map(
-          (t) =>
-            `${t.role === "assistant" ? "AI Agent" : "Customer"}: ${t.content}`,
-        )
-        .join("\n");
-      const via = assignedAgent
+      const via = mode === "exotel" && assignedAgent
         ? ` [${assignedAgent.name}: ${assignedAgent.phone}]`
         : "";
-      const msg = `Auto Call (${outcome})${via}${note ? ": " + note : ""}${conv ? "\n" + conv : ""}`;
+      const msg = `Auto Call (${outcome})${via}${note ? ": " + note : ""}`;
       try {
         await crm.logAct?.(cur.id, "call", msg);
       } catch {}
@@ -1212,9 +681,10 @@ export function AutoCallModal({ leads, crm, onClose }) {
       setDoneMap((m) => ({ ...m, [cur.id]: "Skipped" }));
     }
     setNote("");
-    setAiTurns([]);
-    setReplyMsg("");
-    setReadyConn(false);
+    if (waCall) {
+      setWaCall("");
+      await crm.api("/calling/hangup", { method: "POST", body: { callId: waCall } }).catch(() => {});
+    }
     const next = idx + 1;
     setIdx(next);
     if (next >= total) {
@@ -1226,23 +696,20 @@ export function AutoCallModal({ leads, crm, onClose }) {
     }
   };
   useEffect(() => {
-    if (!running || finished || rec || bz || mode === "ai_exotel") return;
+    if (!running || finished || bz || waCall) return;
     if (secLeft <= 0) {
       advance("Auto-dialed");
       return;
     }
     const t = setTimeout(() => setSecLeft((s) => s - 1), 1000);
     return () => clearTimeout(t);
-  }, [running, secLeft, finished, rec, bz, mode]);
-  const isAiMode = mode === "ai" || mode === "ai_exotel";
+  }, [running, secLeft, finished, bz, waCall, mode]);
   return (
     <Modal
       title={`Auto Call Queue (${Math.min(idx + 1, total)}/${total})`}
       wide
       onClose={() => {
-        if (rec) mrRef.current?.stop();
         setRunning(false);
-        audioRef.current?.pause();
         onClose();
       }}
     >
@@ -1255,10 +722,9 @@ export function AutoCallModal({ leads, crm, onClose }) {
               value={mode}
               onChange={setMode}
               options={[
-                { value: "ai_exotel", label: "AI Screening First → Connect Sales (Exotel)" },
+                { value: "wa_ai", label: "WhatsApp AI Call" },
                 { value: "exotel", label: "Direct Exotel Cloud Call (Android + iPhone)" },
                 { value: "dialer", label: "Phone Auto Dialer (tel: + Callyzer)" },
-                { value: "ai", label: "Sarvam AI Voice Agent Only" },
               ]}
             />
           </Field>
@@ -1283,7 +749,7 @@ export function AutoCallModal({ leads, crm, onClose }) {
             />
           </Field>
         </div>
-        {(mode === "exotel" || mode === "ai_exotel") && (
+        {mode === "exotel" && (
           <div className="col-12">
             <Field l="Sales Team Numbers to Connect (multi-select — rotates across selected)">
               <div className="d-flex flex-wrap gap-2 align-items-center p-2 rounded border bg-light">
@@ -1344,45 +810,6 @@ export function AutoCallModal({ leads, crm, onClose }) {
             </Field>
           </div>
         )}
-        {isAiMode && (
-          <>
-            <div className="col-sm-3">
-              <Field l="Language">
-                <DynamicSelect
-                  ariaLabel="Language"
-                  value={vLang}
-                  onChange={setVLang}
-                  options={[
-                    { value: "hi-IN", label: "Hindi / Hinglish" },
-                    { value: "en-IN", label: "Indian English" },
-                  ]}
-                />
-              </Field>
-            </div>
-            <div className="col-sm-3">
-              <Field l="Voice">
-                <DynamicSelect
-                  ariaLabel="Voice"
-                  value={speaker}
-                  onChange={setSpeaker}
-                  options={["priya", "shubh", "ritu", "aditya", "kavya", "rahul"].map(
-                    (s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) }),
-                  )}
-                />
-              </Field>
-            </div>
-            <div className="col-sm-6">
-              <Field l="Call Topic (optional)">
-                <input
-                  className="form-control"
-                  placeholder="Auto asks software requirement & ad/reference…"
-                  value={aiTopic}
-                  onChange={(e) => setAiTopic(e.target.value)}
-                />
-              </Field>
-            </div>
-          </>
-        )}
       </div>
       {cur && !finished ? (
         <div className="p-3 rounded border bg-light mb-3">
@@ -1391,7 +818,7 @@ export function AutoCallModal({ leads, crm, onClose }) {
               <h5 className="mb-0">{cur.name}</h5>
               <small className="text-muted">
                 +91 {last10(cur.phone)} · {cur.stage} · {cur.owner}
-                {assignedAgent
+                {mode === "exotel" && assignedAgent
                   ? ` → Connect: ${assignedAgent.name} (${assignedAgent.phone})`
                   : ""}
               </small>
@@ -1399,80 +826,15 @@ export function AutoCallModal({ leads, crm, onClose }) {
             <span
               className={`badge ${running ? "badge-soft-success" : "badge-soft-warning"}`}
             >
-              {rec
-                ? "Listening…"
-                : bz
-                  ? "Working…"
-                  : mode === "ai_exotel" && running
-                    ? "AI Screening"
-                    : running
-                      ? `Next in ${secLeft}s`
-                      : "Paused"}
+              {bz
+                ? "Working…"
+                : waCall
+                  ? "AI call chal rahi hai"
+                  : running
+                    ? `Next in ${secLeft}s`
+                    : "Paused"}
             </span>
           </div>
-          {isAiMode && aiTurns.length > 0 && (
-            <div
-              className="p-2 rounded bg-white border mb-2"
-              style={{ maxHeight: 150, overflowY: "auto", fontSize: 13 }}
-            >
-              {aiTurns.map((t, i) => (
-                <div
-                  key={i}
-                  className="mb-1 d-flex justify-content-between align-items-start gap-2"
-                >
-                  <div>
-                    <b>{t.role === "assistant" ? "AI" : "Customer"}:</b>{" "}
-                    <span>{t.content}</span>
-                  </div>
-                  {t.audio && (
-                    <button
-                      type="button"
-                      className="btn btn-sm py-0 px-1 btn-outline-light"
-                      onClick={() => playAudio(t.audio)}
-                      title="Replay voice"
-                    >
-                      <i className="ti ti-volume" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {isAiMode && (
-            <div className="d-flex gap-2 mb-2">
-              <button
-                type="button"
-                data-sound="none"
-                className={`btn btn-sm ${rec ? "btn-danger" : "btn-outline-success"}`}
-                disabled={bz}
-                onClick={toggleMic}
-              >
-                <i
-                  className={`ti ${rec ? "ti-player-stop" : "ti-microphone"} me-1`}
-                />
-                {rec ? "Stop & Send" : "Record Reply"}
-              </button>
-              <input
-                className="form-control form-control-sm"
-                placeholder="Or type customer reply / requirement…"
-                value={replyMsg}
-                onChange={(e) => setReplyMsg(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !bz && !rec)
-                    sendCustomerTurn({ text: replyMsg });
-                }}
-              />
-              <button
-                type="button"
-                data-sound="none"
-                className="btn btn-sm btn-primary"
-                disabled={bz || rec || !replyMsg.trim()}
-                onClick={() => sendCustomerTurn({ text: replyMsg })}
-              >
-                Send
-              </button>
-            </div>
-          )}
           <input
             className="form-control form-control-sm mb-2"
             placeholder="Optional quick call note…"
@@ -1503,26 +865,15 @@ export function AutoCallModal({ leads, crm, onClose }) {
                 Pause
               </button>
             )}
-            {mode === "ai_exotel" && (
-              <button
-                type="button"
-                data-sound="none"
-                className={`btn btn-sm ${readyConn ? "btn-success" : "btn-outline-primary"}`}
-                disabled={bz || !assignedAgent}
-                onClick={() => runExotelForLead(cur)}
-              >
-                <i className="ti ti-phone-call me-1" />
-                Connect to {assignedAgent?.name || "Sales"} (Exotel)
-              </button>
-            )}
             <button
               type="button"
               data-sound="none"
               className="btn btn-outline-light btn-sm"
+              disabled={bz || Boolean(waCall)}
               onClick={() => triggerCurrent(cur)}
             >
               <i className="ti ti-refresh me-1" />
-              {mode === "ai_exotel" ? "Re-run AI" : "Redial Now"}
+              Redial Now
             </button>
             <button
               type="button"

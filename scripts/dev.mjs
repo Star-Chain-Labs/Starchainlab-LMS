@@ -1,5 +1,6 @@
 // Ek hi command: npm run dev = CRM + calling service + har minute ke auto kaam
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import 'dotenv/config';
 
 const win = process.platform === 'win32';
@@ -15,6 +16,13 @@ const startCalling = () => {
   });
 };
 startCalling();
+// AI ki awaaz wali service; iske bina call connect hoti hai par AI chup rehta hai
+let voice;
+if (process.env.VOICE_AUTO !== 'false') {
+  const venv = win ? '.venv-voice\\Scripts\\python.exe' : '.venv-voice/bin/python';
+  voice = run(process.env.PYTHON || (existsSync(venv) ? venv : win ? 'python' : 'python3'), ['server/voice_service.py']);
+  voice.on('exit', code => { if (!stopping && code) console.log(`[voice] service band ho gayi (code ${code}). npm i dobara chalayein`); });
+}
 const next = run('npx', ['next', 'dev', '-H', '0.0.0.0']);
 
 // AUTO_TASKS=false se band kar sakte ho (jab live server par cron pehle se chal raha ho)
@@ -37,7 +45,7 @@ if (secret && process.env.AUTO_TASKS !== 'false') {
 
 const stop = code => {
   stopping = true;
-  for (const p of [calling, next]) try { p.kill('SIGTERM'); } catch {}
+  for (const p of [calling, voice, next]) try { p.kill('SIGTERM'); } catch {}
   setTimeout(() => process.exit(code), 1200);
 };
 process.on('SIGINT', () => stop(0));

@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY server/requirements-voice.txt ./server/requirements-voice.txt
 RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r server/requirements-voice.txt --extra-index-url https://download.pytorch.org/whl/cpu \
     && python -m piper.download_voices hi_IN-pratham-medium --download-dir /app/.cache-voice
 

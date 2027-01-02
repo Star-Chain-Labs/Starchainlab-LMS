@@ -41,11 +41,19 @@ import {
 
 const Skel = () => <PageSkeleton />;
 const retry = (fn, n = 2) =>
-  fn().catch((e) =>
-    n > 0
-      ? new Promise((r) => setTimeout(r, 250)).then(() => retry(fn, n - 1))
-      : Promise.reject(e),
-  );
+  fn().catch((e) => {
+    if (n > 0) return new Promise((r) => setTimeout(r, 250)).then(() => retry(fn, n - 1));
+    const msg = String(e?.message || e || "");
+    if (typeof window !== "undefined" && /ChunkLoadError|Loading chunk|dynamically imported module/i.test(msg)) {
+      try {
+        if (!sessionStorage.getItem("crm_chunk_reload")) {
+          sessionStorage.setItem("crm_chunk_reload", "1");
+          window.location.reload();
+        }
+      } catch {}
+    }
+    return Promise.reject(e);
+  });
 const Dashboard = dynamic(
   () => retry(() => import("../components/Dashboard")),
   { loading: Skel },

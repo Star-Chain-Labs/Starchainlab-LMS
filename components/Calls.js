@@ -17,23 +17,15 @@ import {
   Lnk,
   Field,
 } from "./ui";
-import { ActModal, SarvamCallModal } from "./Modals";
+import { ActModal } from "./Modals";
 import AiVoiceMonitor from "./AiVoiceMonitor";
 export default function Calls({ crm, openLead }) {
   const [am, setAm] = useState(false),
-    [tm, setTm] = useState(false),
-    [va, setVa] = useState(false),
     [bz, setBz] = useState(false),
     [tbz, setTbz] = useState(""),
     [calls, setCalls] = useState([]),
     [view, setView] = useState(null),
     [tick, setTick] = useState(0);
-  const [upFile, setUpFile] = useState(null),
-    [upLead, setUpLead] = useState(""),
-    [upMode, setUpMode] = useState("transcribe"),
-    [upLang, setUpLang] = useState("unknown"),
-    [upRes, setUpRes] = useState(null),
-    [upBz, setUpBz] = useState(false);
   const rows = crm.acts
       .filter((a) => a.type === "call")
       .sort((a, b) => (a.at < b.at ? 1 : -1)),
@@ -97,36 +89,11 @@ export default function Calls({ crm, openLead }) {
         setCalls((p) => p.map((x) => (x.id === r.call.id ? r.call : x)));
         if (view?.id === r.call.id) setView(r.call);
       }
-      toast.success("Call transcribed with Sarvam AI");
+      toast.success("Call transcribed");
     } catch (e) {
       toast.error(e.msg || "Transcription failed");
     }
     setTbz("");
-  };
-  const runUpload = async () => {
-    if (!upFile) return toast.error("Select an audio recording file first");
-    setUpBz(true);
-    setUpRes(null);
-    try {
-      const fd = new FormData();
-      fd.append("file", upFile);
-      if (upLead) fd.append("leadId", upLead);
-      fd.append("mode", upMode);
-      fd.append("languageCode", upLang);
-      const resp = await fetch("/api/ai/transcribe", {
-        method: "POST",
-        credentials: "same-origin",
-        body: fd,
-      });
-      const r = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw { msg: r.error || `Failed (${resp.status})` };
-      setUpRes(r);
-      if (upLead) crm.refresh?.();
-      toast.success("Recording transcribed with Sarvam AI");
-    } catch (e) {
-      toast.error(e.msg || "Transcription failed");
-    }
-    setUpBz(false);
   };
   return (
     <>
@@ -134,23 +101,6 @@ export default function Calls({ crm, openLead }) {
         {USE_API && crm.isAdmin && (
           <Btn i="refresh" disabled={bz} onClick={sync}>
             {bz ? "Syncing…" : "Sync Callyzer"}
-          </Btn>
-        )}
-        {USE_API && (
-          <Btn
-            i="microphone"
-            onClick={() => {
-              setUpRes(null);
-              setUpFile(null);
-              setTm(true);
-            }}
-          >
-            Transcribe Audio
-          </Btn>
-        )}
-        {USE_API && (
-          <Btn i="sparkles" onClick={() => setVa(true)}>
-            Live Voice Agent
           </Btn>
         )}
         <Btn
@@ -533,113 +483,6 @@ export default function Calls({ crm, openLead }) {
             )}
           </div>
         </Modal>
-      )}
-      {tm && (
-        <Modal
-          title="Sarvam AI — Free Call Transcriber"
-          onClose={() => !upBz && setTm(false)}
-        >
-          <div className="row g-2 mb-3">
-            <div className="col-12">
-              <Field l="Call Recording File (.mp3, .wav, .m4a, .ogg, .webm)">
-                <input
-                  type="file"
-                  accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac"
-                  className="form-control"
-                  onChange={(e) => setUpFile(e.target.files?.[0] || null)}
-                />
-              </Field>
-            </div>
-            <div className="col-sm-4">
-              <Field l="Link to Lead (optional)">
-                <DynamicSelect
-                  searchable
-                  ariaLabel="Link to Lead"
-                  value={upLead}
-                  onChange={setUpLead}
-                  options={[{ value: "", label: "None" }, ...crm.leads.map((l) => ({ value: l.id, label: l.name }))]}
-                />
-              </Field>
-            </div>
-            <div className="col-sm-4">
-              <Field l="Mode">
-                <DynamicSelect
-                  ariaLabel="Mode"
-                  value={upMode}
-                  onChange={setUpMode}
-                  options={[
-                    { value: "transcribe", label: "Transcribe (Original)" },
-                    { value: "codemix", label: "Hinglish / Codemix" },
-                    { value: "translate", label: "Translate to English" },
-                  ]}
-                />
-              </Field>
-            </div>
-            <div className="col-sm-4">
-              <Field l="Audio Language">
-                <DynamicSelect
-                  ariaLabel="Audio Language"
-                  value={upLang}
-                  onChange={setUpLang}
-                  options={[
-                    { value: "unknown", label: "Auto Detect" },
-                    { value: "hi-IN", label: "Hindi" },
-                    { value: "en-IN", label: "English (IN)" },
-                  ]}
-                />
-              </Field>
-            </div>
-          </div>
-          <button
-            type="button"
-            data-sound="none"
-            className="btn btn-primary mb-3"
-            disabled={upBz || !upFile}
-            onClick={runUpload}
-          >
-            <i className="ti ti-sparkles me-1" />
-            {upBz ? "Transcribing…" : "Transcribe & Summarize"}
-          </button>
-          {upRes && (
-            <>
-              {upRes.summary && (
-                <div className="mb-3">
-                  <h6 className="mb-1">AI Summary</h6>
-                  <div
-                    className="p-2 rounded border bg-light"
-                    style={{ whiteSpace: "pre-wrap", fontSize: 13 }}
-                  >
-                    {upRes.summary}
-                  </div>
-                </div>
-              )}
-              <div>
-                <h6 className="mb-1">
-                  Transcript{" "}
-                  {upRes.languageCode ? `(${upRes.languageCode})` : ""}
-                </h6>
-                <div
-                  className="p-2 rounded border bg-light"
-                  style={{ maxHeight: 240, overflowY: "auto", fontSize: 13 }}
-                >
-                  {toDialogue(upRes.transcript).map((d, i) => (
-                    <div key={i} className="mb-1">
-                      <b>{d.who}:</b> <span>{d.text}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-        </Modal>
-      )}
-      {va && (
-        <SarvamCallModal
-          leads={crm.leads}
-          crm={crm}
-          initialTab="voice"
-          onClose={() => setVa(false)}
-        />
       )}
       {am && (
         <ActModal
