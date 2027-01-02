@@ -30,6 +30,8 @@ import HeaderSearch from "../components/HeaderSearch";
 import ProfileMenu from "../components/ProfileMenu";
 import Toaster from "../components/Toast";
 import NotFoundView from "../components/NotFoundView";
+import "driver.js/dist/driver.css";
+import { startPageTour } from "../lib/dash-tour";
 import {
   installUiSounds,
   playSidebar,
@@ -381,6 +383,14 @@ export default function Page() {
     window.addEventListener("crm-open-wa", h);
     return () => window.removeEventListener("crm-open-wa", h);
   }, []);
+  useEffect(() => {
+    if (crm.loading || crm.needLogin || !crm.me) return;
+    const key = lid ? "leaddetail" : pg;
+    if (!key || key === "notFound") return;
+    const timer = setTimeout(() => startPageTour(key), 800);
+    return () => clearTimeout(timer);
+  }, [crm.loading, crm.needLogin, crm.me, pg, lid]);
+
   if (crm.loading)
     return (
       <>
@@ -606,6 +616,7 @@ export default function Page() {
               go={go}
               onLogout={doLogout}
               useApi={USE_API}
+              onStartTour={() => startPageTour(lid ? "leaddetail" : curPg, { force: true })}
             />
           </div>
         </div>

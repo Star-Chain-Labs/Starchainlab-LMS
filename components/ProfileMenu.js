@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { isSoundOn, setSoundOn } from "../lib/sound";
 import { Avatar } from "./ui";
 import { preloadPage } from "../lib/preload";
-export default function ProfileMenu({ crm, go, onLogout, useApi }) {
+export default function ProfileMenu({ crm, go, onLogout, useApi, onStartTour }) {
   const [o, setO] = useState(false),
     [snd, setSnd] = useState(true),
     wrap = useRef(null);
@@ -96,6 +96,19 @@ export default function ProfileMenu({ crm, go, onLogout, useApi }) {
               >
                 <i className="ti ti-refresh" />
                 <span>Refresh data</span>
+              </button>
+            )}
+            {onStartTour && (
+              <button
+                type="button"
+                className="crm-profile-item"
+                onClick={() => {
+                  setO(false);
+                  onStartTour();
+                }}
+              >
+                <i className="ti ti-help" />
+                <span>Tour</span>
               </button>
             )}
             <button

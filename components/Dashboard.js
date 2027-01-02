@@ -3,8 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GridLayout, useContainerWidth, verticalCompactor, noCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import "driver.js/dist/driver.css";
-import { startDashboardTour, DASH_TOUR_KEY } from "../lib/dash-tour";
 import {
   STAGES,
   OWNERS,
@@ -149,17 +147,6 @@ export default function Dashboard({ crm, openLead, go }) {
     window.addEventListener("crm-dash-layout-changed", syncLayout);
     return () => window.removeEventListener("crm-dash-layout-changed", syncLayout);
   }, []);
-
-  useEffect(() => {
-    if (!mounted || !width) return;
-    try {
-      if (localStorage.getItem(DASH_TOUR_KEY)) return;
-    } catch {
-      return;
-    }
-    const timer = setTimeout(() => startDashboardTour(), 800);
-    return () => clearTimeout(timer);
-  }, [mounted, width]);
 
   useEffect(() => {
     if (!USE_API) return;
@@ -963,10 +950,6 @@ export default function Dashboard({ crm, openLead, go }) {
               Reset Layout
             </button>
           )}
-          <button type="button" className="btn btn-sm btn-primary shadow" onClick={() => startDashboardTour()} title="Dashboard Guide Tour" aria-label="Dashboard Guide Tour">
-            <i className="ti ti-help me-1" />
-            Tour
-          </button>
         </span>
       </PageHead>
 
