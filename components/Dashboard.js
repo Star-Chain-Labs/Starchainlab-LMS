@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GridLayout, useContainerWidth, verticalCompactor, noCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
+import "driver.js/dist/driver.css";
+import { startDashboardTour, DASH_TOUR_KEY } from "../lib/dash-tour";
 import {
   STAGES,
   OWNERS,
@@ -147,6 +149,17 @@ export default function Dashboard({ crm, openLead, go }) {
     window.addEventListener("crm-dash-layout-changed", syncLayout);
     return () => window.removeEventListener("crm-dash-layout-changed", syncLayout);
   }, []);
+
+  useEffect(() => {
+    if (!mounted || !width) return;
+    try {
+      if (localStorage.getItem(DASH_TOUR_KEY)) return;
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => startDashboardTour(), 800);
+    return () => clearTimeout(timer);
+  }, [mounted, width]);
 
   useEffect(() => {
     if (!USE_API) return;
@@ -684,7 +697,7 @@ export default function Dashboard({ crm, openLead, go }) {
         ? ["Owner", "Leads", "Won", "Revenue"]
         : ["Owner", "Leads", "Open", "Won", "Revenue", "Overdue"];
       return (
-        <div className="card mb-0 h-100 d-flex flex-column">
+        <div data-tour="team-widget" className="card mb-0 h-100 d-flex flex-column">
           <div className="card-header d-flex justify-content-between align-items-center gap-2 crm-rgl-handle">
             <h5 className="mb-0 text-truncate">Team performance</h5>
             {tools}
@@ -716,7 +729,7 @@ export default function Dashboard({ crm, openLead, go }) {
 
     if (id === "widget:callbacks") {
       return (
-        <div className="card mb-0 h-100 d-flex flex-column">
+        <div data-tour="team-widget" className="card mb-0 h-100 d-flex flex-column">
           <div className="card-header d-flex justify-content-between align-items-center gap-2 crm-rgl-handle">
             <h5 className="mb-0 text-truncate">WhatsApp Callback Requests</h5>
             <div className="d-flex align-items-center gap-2">
@@ -761,7 +774,7 @@ export default function Dashboard({ crm, openLead, go }) {
 
     if (id === "widget:due") {
       return (
-        <div className="card mb-0 h-100 d-flex flex-column">
+        <div data-tour="team-widget" className="card mb-0 h-100 d-flex flex-column">
           <div className="card-header d-flex justify-content-between align-items-center gap-2 crm-rgl-handle">
             <h5 className="mb-0 text-truncate">Due follow-ups</h5>
             <div className="d-flex align-items-center gap-2">
@@ -808,7 +821,7 @@ export default function Dashboard({ crm, openLead, go }) {
 
     if (id === "widget:aichats") {
       return (
-        <div className="card mb-0 h-100 d-flex flex-column">
+        <div data-tour="team-widget" className="card mb-0 h-100 d-flex flex-column">
           <div className="card-header d-flex justify-content-between align-items-center gap-2 crm-rgl-handle">
             <h5 className="mb-0 text-truncate">
               <i className="ti ti-sparkles text-primary me-1" />
@@ -858,7 +871,7 @@ export default function Dashboard({ crm, openLead, go }) {
 
     if (id === "widget:funnel") {
       return (
-        <div className="card mb-0 h-100 d-flex flex-column">
+        <div data-tour="team-widget" className="card mb-0 h-100 d-flex flex-column">
           <div className="card-header d-flex justify-content-between align-items-center gap-2 crm-rgl-handle">
             <h5 className="mb-0 text-truncate">Stage funnel</h5>
             {tools}
@@ -913,45 +926,51 @@ export default function Dashboard({ crm, openLead, go }) {
   return (
     <>
       <PageHead title="Dashboard">
-        <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("lead")} title="Add Lead" aria-label="Add Lead">
-          <i className="ti ti-user-plus" />
-        </button>
-        <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("follow")} title="Set Next Follow-up" aria-label="Set Next Follow-up">
-          <i className="ti ti-calendar-time" />
-        </button>
-        <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("est")} title="Create Estimate" aria-label="Create Estimate">
-          <i className="ti ti-file-report" />
-        </button>
-        {USE_API && (
-          <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("ai")} title="Sarvam AI Calling Assistant" aria-label="Sarvam AI Calling Assistant">
-            <i className="ti ti-sparkles text-primary" />
+        <span data-tour="dash-actions" className="d-inline-flex align-items-center gap-2 flex-wrap">
+          <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("lead")} title="Add Lead" aria-label="Add Lead">
+            <i className="ti ti-user-plus" />
           </button>
-        )}
-        {canUndo && (
-          <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={handleUndo} title="Undo Layout (Ctrl+Z)" aria-label="Undo Layout">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 14L4 9l5-5" />
-              <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
-            </svg>
+          <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("follow")} title="Set Next Follow-up" aria-label="Set Next Follow-up">
+            <i className="ti ti-calendar-time" />
           </button>
-        )}
-        {canRedo && (
-          <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={handleRedo} title="Redo Layout (Ctrl+Y)" aria-label="Redo Layout">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M15 14l5-5-5-5" />
-              <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" />
-            </svg>
+          <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("est")} title="Create Estimate" aria-label="Create Estimate">
+            <i className="ti ti-file-report" />
           </button>
-        )}
-        {customLayout && (
-          <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => resetAllDashLayouts()} title="Reset Dashboard Layout" aria-label="Reset Dashboard Layout">
-            <i className="ti ti-layout-grid-remove me-1" />
-            Reset Layout
+          {USE_API && (
+            <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => setQa("ai")} title="Sarvam AI Calling Assistant" aria-label="Sarvam AI Calling Assistant">
+              <i className="ti ti-sparkles text-primary" />
+            </button>
+          )}
+          {canUndo && (
+            <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={handleUndo} title="Undo Layout (Ctrl+Z)" aria-label="Undo Layout">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 14L4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+              </svg>
+            </button>
+          )}
+          {canRedo && (
+            <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={handleRedo} title="Redo Layout (Ctrl+Y)" aria-label="Redo Layout">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 14l5-5-5-5" />
+                <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" />
+              </svg>
+            </button>
+          )}
+          {customLayout && (
+            <button type="button" className="btn btn-sm btn-outline-light shadow" onClick={() => resetAllDashLayouts()} title="Reset Dashboard Layout" aria-label="Reset Dashboard Layout">
+              <i className="ti ti-layout-grid-remove me-1" />
+              Reset Layout
+            </button>
+          )}
+          <button type="button" className="btn btn-sm btn-primary shadow" onClick={() => startDashboardTour()} title="Dashboard Guide Tour" aria-label="Dashboard Guide Tour">
+            <i className="ti ti-help me-1" />
+            Tour
           </button>
-        )}
+        </span>
       </PageHead>
 
-      <div ref={containerRef} className={mergeTarget ? "crm-rgl-merging" : ""} style={{ width: "100%", minWidth: 0 }}>
+      <div ref={containerRef} data-tour="dash-grid" className={mergeTarget ? "crm-rgl-merging" : ""} style={{ width: "100%", minWidth: 0 }}>
         {mounted && width > 0 && (
           <GridLayout
             width={width}
@@ -1138,13 +1157,26 @@ export default function Dashboard({ crm, openLead, go }) {
                 }}
               >
                 <AdaptiveCardFrame gridW={item.w} gridH={item.h}>
-                  {({ tier }) =>
-                    tier === "micro"
-                      ? renderSmallStatCard(item)
-                      : tier === "small"
-                        ? renderSparkStatCard(item)
-                        : renderRichCard(item, tier)
-                  }
+                  {({ tier }) => (
+                    <div
+                      className="h-100"
+                      data-tour={
+                        item.i === "stat:Total leads"
+                          ? "stat-card"
+                          : item.i === "stat:Today's follow-ups" || item.i === "widget:due" || item.i === "nav:follow"
+                            ? "followups-widget"
+                            : item.i.startsWith("chart:")
+                              ? "graph-card"
+                              : undefined
+                      }
+                    >
+                      {tier === "micro"
+                        ? renderSmallStatCard(item)
+                        : tier === "small"
+                          ? renderSparkStatCard(item)
+                          : renderRichCard(item, tier)}
+                    </div>
+                  )}
                 </AdaptiveCardFrame>
                 {mergeTarget === item.i && (
                   <div className="crm-merge-badge">Drop to merge</div>
