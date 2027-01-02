@@ -1134,8 +1134,11 @@ class CallSession:
                         if self.total_silence_ms >= 6000 and not self.silence_6s_sent:
                             self.silence_6s_sent = True
                             self.start_speaking_pcm(self.res.cache["silence_6s"], "हैलो, क्या आप लाइन पर हैं?")
-                        elif self.total_silence_ms >= 15000:
-                            self.start_speaking_pcm(self.res.cache["silence_15s"], "लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देती हूँ। धन्यवाद!")
+                        elif self.total_silence_ms >= 15000 and not self.ending:
+                            self.ending = True
+                            pcm = self.res.cache["silence_15s"]
+                            self.start_speaking_pcm(pcm, "लगता है अभी आप व्यस्त हैं, मैं आपका कॉलबैक शेड्यूल कर देती हूँ। धन्यवाद!")
+                            await asyncio.sleep(max(1.0, (len(pcm) / 32000.0) + 0.35))
                             await self.send_event({"type": "end_call", "reason": "silence_timeout"})
 
     async def silence_watchdog(self):
@@ -1202,7 +1205,11 @@ class CallSession:
                         await asyncio.sleep(max(2.0, min(14.0, (len(pcm) / 32000.0) + 0.5)))
                     await self.send_event({"type": "end_call", "reason": "admin_brief_done"})
                 elif self.custom_greeting:
-                    pcm = await asyncio.to_thread(self.res.synth_pcm, self.custom_greeting)
+                    try:
+                        pcm = await asyncio.to_thread(self.res.synth_pcm, self.custom_greeting)
+                    except Exception as e:
+                        vlog(f"GREETING_SYNTH_ERR ({self.call_id}): {e!r}")
+                        pcm = b""
                     self.start_speaking_pcm(pcm or self.res.cache["greeting"], self.custom_greeting)
                 else:
                     self.start_speaking_pcm(

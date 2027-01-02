@@ -1053,6 +1053,36 @@ function attachDirectVoiceService(s, callCtx, lead) {
   voiceWs.on('error', (err) => {
     log(`[${s.userId}] Direct voice WS error (${callCtx.callId}): ${err.message}`);
     if (err.code === 'ECONNREFUSED') log('AI CHUP RAHEGA: voice service band hai. Chalayein: python server/voice_service.py');
+    if (s.activeCall?.callId === callCtx.callId && !callCtx.ended) {
+      finalizeActiveCall(s, 'voice_service_error');
+    }
+  });
+
+  voiceWs.on('close', () => {
+    if (s.activeCall?.callId === callCtx.callId && !callCtx.ended) {
+      log(`[${s.userId}] Direct voice WS closed unexpectedly (${callCtx.callId}) — ending call`);
+      finalizeActiveCall(s, 'voice_service_closed');
+    }
+  });
+}
+
+function checkVoiceServiceAlive(timeoutMs = 1500) {
+  const voiceUrl = env('VOICE_SERVICE_WS_URL') || 'ws://127.0.0.1:8095';
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    try {
+      const ws = new WebSocket(voiceUrl, { perMessageDeflate: false });
+      const timer = setTimeout(() => { try { ws.terminate(); } catch {} done(false); }, timeoutMs);
+      ws.once('open', () => { clearTimeout(timer); try { ws.close(); } catch {} done(true); });
+      ws.once('error', () => { clearTimeout(timer); done(false); });
+    } catch {
+      done(false);
+    }
   });
 }
 
@@ -1468,6 +1498,12 @@ async function placeCall({ userId, leadId = '', phone, mode = 'manual', adminBri
   const p10 = last10(phone);
   if (p10.length !== 10) {
     throw Object.assign(new Error('Valid 10-digit phone number is required'), { status: 400 });
+  }
+  if (mode === 'ai') {
+    const voiceAlive = await checkVoiceServiceAlive();
+    if (!voiceAlive) {
+      throw Object.assign(new Error('AI Voice Service is offline (port 8095 not reachable). Start voice_service.py first.'), { status: 503 });
+    }
   }
   const tNow = Date.now();
   while (s.recentCallTimes.length && tNow - s.recentCallTimes[0] > 60000) s.recentCallTimes.shift();

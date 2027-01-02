@@ -19,7 +19,7 @@ export const GET=route(async({user,url})=>{
   res.messages=res.messages.filter(m=>!isBcMsg({phone10:p10,msgId:m.id,body:m.body,at:m.at,out:m.out}));
  }
  if(p10.length===10&&Array.isArray(res?.messages)){
-  const waCalls=await db.call.findMany({where:{source:'wa_calling',clientNumber:p10},orderBy:{at:'asc'},take:30}).catch(()=>[]);
+  const waCalls=await db.call.findMany({where:{source:'wa_calling',clientNumber:p10},orderBy:{at:'desc'},take:30}).catch(()=>[]);
   if(waCalls.length){
    const callItems=waCalls.map(c=>({
     id:'wacall_'+c.id,
