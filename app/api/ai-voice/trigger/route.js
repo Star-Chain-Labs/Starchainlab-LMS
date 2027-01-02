@@ -74,12 +74,14 @@ export async function POST(req) {
     } catch (e) {
       await markAiCallEnded(p10).catch(() => {});
       console.log(`[wa-call-trace] step=result ok=false reason=${e.message}`);
-      return NextResponse.json({ ok: false, triggered: false, reason: e.message || 'Calling service unavailable', contextCached: true }, { status: e.status || 502 });
+      const errMsg = e.message || 'Calling service unavailable';
+      return NextResponse.json({ ok: false, triggered: false, reason: errMsg, error: errMsg, contextCached: true }, { status: e.status || 502 });
     }
     if (!callData?.callId) {
       await markAiCallEnded(p10).catch(() => {});
       console.log(`[wa-call-trace] step=result ok=false reason=no_call_id`);
-      return NextResponse.json({ ok: false, triggered: false, reason: callData?.error || 'Calling service unavailable', contextCached: true }, { status: 502 });
+      const errMsg = callData?.error || 'Calling service unavailable';
+      return NextResponse.json({ ok: false, triggered: false, reason: errMsg, error: errMsg, contextCached: true }, { status: 502 });
     }
 
     await markAiCallStarted(p10, callData.callId);
