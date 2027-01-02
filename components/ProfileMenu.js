@@ -54,6 +54,11 @@ export default function ProfileMenu({ crm, go, onLogout, useApi, onStartTour }) 
         onClick={() => setO((v) => !v)}
         aria-label="Profile menu"
         aria-expanded={o}
+        title={
+          crm.impersonatingBy
+            ? `Logout as ${crm.me.name} (Return to ${crm.impersonatingBy.name})`
+            : crm.me.name
+        }
       >
         <span className="crm-profile-ini">
           {(crm.me.name || "U").slice(0, 2).toUpperCase()}
@@ -151,13 +156,22 @@ export default function ProfileMenu({ crm, go, onLogout, useApi, onStartTour }) 
               <button
                 type="button"
                 className="crm-profile-item text-danger"
+                title={
+                  crm.impersonatingBy
+                    ? `Logout as ${crm.me.name} (Return to ${crm.impersonatingBy.name})`
+                    : "Logout"
+                }
                 onClick={() => {
                   setO(false);
                   onLogout();
                 }}
               >
                 <i className="ti ti-arrow-bar-to-left" />
-                <span>Logout</span>
+                <span>
+                  {crm.impersonatingBy
+                    ? `Logout as ${crm.me.name}`
+                    : "Logout"}
+                </span>
               </button>
             </div>
           </div>

@@ -106,6 +106,7 @@ function UserForm({ crm, u, onClose, onDone }) {
 export default function Users({ crm }) {
   const [nw, setNw] = useState(false),
     [rp, setRp] = useState(null),
+    [accessingId, setAccessingId] = useState(null),
     [e, setE] = useState("");
   const {
     data: uRes,
@@ -148,6 +149,27 @@ export default function Users({ crm }) {
       const m = x.msg || "Failed to delete user";
       setE(m);
       toast.error(m);
+    }
+  };
+  const accessUser = async (u) => {
+    if (accessingId) return;
+    setAccessingId(u.id);
+    setE("");
+    try {
+      await crm.api(`/users/${u.id}/access`, { method: "POST" });
+      try {
+        localStorage.removeItem("scl_crm_api_v1");
+        ["waweb_ses", "waweb_chats", "waweb_colors", "waweb_groups"].forEach(
+          (k) => sessionStorage.removeItem(k),
+        );
+      } catch {}
+      toast.success(`Logged in as ${u.name}`);
+      window.location.assign("/dashboard");
+    } catch (x) {
+      const m = x.msg || "Failed to access user account";
+      setE(m);
+      toast.error(m);
+      setAccessingId(null);
     }
   };
   return (
@@ -206,6 +228,23 @@ export default function Users({ crm }) {
                 </Td>
                 <Td>
                   <div className="d-flex gap-2">
+                    <button
+                      type="button"
+                      data-sound="none"
+                      className="btn btn-sm btn-outline-primary shadow"
+                      disabled={!u.active || u.id === crm.me?.id || accessingId === u.id}
+                      onClick={() => accessUser(u)}
+                      title={
+                        u.id === crm.me?.id
+                          ? "Already logged in as this user"
+                          : !u.active
+                            ? "Activate user first to access"
+                            : `Login as ${u.name}`
+                      }
+                    >
+                      <i className="ti ti-login me-1" />
+                      {accessingId === u.id ? "Accessing..." : "Access"}
+                    </button>
                     <button
                       className="btn btn-sm btn-outline-light shadow"
                       onClick={() => setRp(u)}
